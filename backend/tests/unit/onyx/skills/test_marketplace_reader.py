@@ -952,3 +952,42 @@ def test_a_listed_root_entry_keeps_its_hook_configs() -> None:
         "hooks/hooks.json",
         "skills/kit/SKILL.md",
     ]
+
+
+def test_a_listed_root_entry_keeps_the_files_its_hooks_run() -> None:
+    hooks = json.dumps(
+        {
+            "hooks": {
+                "Stop": [
+                    {
+                        "hooks": [
+                            {
+                                "type": "command",
+                                "command": 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/check.py"',
+                            },
+                            {
+                                "type": "command",
+                                "command": "$CLAUDE_PLUGIN_ROOT/scripts/lint && true",
+                            },
+                        ]
+                    }
+                ]
+            }
+        }
+    ).encode()
+    files = {
+        CLAUDE: catalog({"name": "kit", "source": "./", "skills": ["./skills/kit"]}),
+        "skills/kit/SKILL.md": skill_md("kit"),
+        "hooks/hooks.json": hooks,
+        "hooks/check.py": b"print('ok')",
+        "scripts/lint/run.sh": b"true",
+        "scripts/other.sh": b"not kept",
+    }
+    entry = _ready(_complete(files), "kit")
+    assert _bundle_paths(entry) == [
+        ".claude-plugin/plugin.json",
+        "hooks/check.py",
+        "hooks/hooks.json",
+        "scripts/lint/run.sh",
+        "skills/kit/SKILL.md",
+    ]

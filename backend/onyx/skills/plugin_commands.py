@@ -79,9 +79,20 @@ def _command_skill_md(
 
 
 def _frontmatter(text: str) -> tuple[dict[object, object], str, str | None]:
-    """A command's frontmatter, body and argument hint. The hint is the text of
-    its line, so an unquoted `[arg]` neither fails the parse nor becomes a
-    list."""
+    """A command's frontmatter, body and argument hint. When the YAML gives no
+    text hint, the hint is the text of its line, so an unquoted `[arg]`
+    neither fails the parse nor becomes a list."""
+    try:
+        parsed = parse_skill_md_frontmatter(text.encode("utf-8"))
+    except OnyxError:
+        parsed = None
+    if parsed is not None:
+        frontmatter, body = parsed
+        parsed_hint = frontmatter.get("argument-hint")
+        if parsed_hint is None:
+            return frontmatter, body, None
+        if isinstance(parsed_hint, str):
+            return frontmatter, body, parsed_hint.strip() or None
     header = text.split("\n---", 1)[0]
     match = _ARGUMENT_HINT_LINE.search(header)
     hint = match.group(1).strip() if match else None

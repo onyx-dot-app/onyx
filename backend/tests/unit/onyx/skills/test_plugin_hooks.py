@@ -278,6 +278,8 @@ def test_a_bundle_without_commands_is_stored_as_normalized() -> None:
         ("argument-hint: [pr-number] [priority]", "[pr-number] [priority]"),
         ("argument-hint: [message]", "[message]"),
         ("argument-hint: '<branch>'", "<branch>"),
+        ("argument-hint: >\n  <branch>\n  [remote]", "<branch> [remote]"),
+        ("argument-hint: |\n  <branch>", "<branch>"),
     ],
 )
 def test_an_argument_hint_keeps_the_text_as_written(hint_line: str, hint: str) -> None:

@@ -1,6 +1,7 @@
 import io
 import json
 import math
+import re
 import zipfile
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import suppress
@@ -101,6 +102,10 @@ def _unique_object(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
     return result
 
 
+# A path that a hook command reads from the plugin's files.
+_PLUGIN_ROOT_PATH: Final = re.compile(
+    r"\$\{?CLAUDE_PLUGIN_ROOT\}?/([^\s\"'`;|&<>()$\\]+)"
+)
 _NESTED_TOO_DEEPLY: Final = "The marketplace files are nested too deeply."
 SKILLS_AND_MCP_ONLY_REASON: Final = (
     "Onyx runs only skills, commands, command hooks and MCP servers."
@@ -152,6 +157,7 @@ def _plugin_files(
     marketplace root, the bundle keeps only those folders, the MCP files and
     plugin.json. Otherwise it keeps the whole folder, so skills/ loads too."""
     listed_only = listed_skills_only and "skills" in entry
+    hook_paths: set[str] = set()
     if not listed_only and not is_repository_folder(repository, root):
         raise ValueError(f"The plugin folder '{root or '.'}' is missing.")
     manifest_file = first_repository_file(repository, root, PLUGIN_MANIFEST_PATHS)
@@ -191,15 +197,28 @@ def _plugin_files(
                         server_paths.add(relative_bundle_path(server_file))
             # Hook configs too: hooks/hooks.json and the files that 'hooks'
             # names.
-            server_paths.add(HOOKS_JSON_PATH)
+            hook_configs = {HOOKS_JSON_PATH}
             declared_hooks = manifest.get("hooks")
             for hook_file in (
                 declared_hooks if isinstance(declared_hooks, list) else [declared_hooks]
             ):
                 if isinstance(hook_file, str):
                     with suppress(ValueError):
-                        server_paths.add(relative_bundle_path(hook_file))
+                        hook_configs.add(relative_bundle_path(hook_file))
+            hook_configs.discard("")
+            server_paths |= hook_configs
             server_paths.discard("")
+            hook_texts = [
+                content.decode("utf-8", "replace")
+                for content in copy_repository_paths(
+                    repository,
+                    root,
+                    repository_file_paths(repository, root, sorted(hook_configs)),
+                ).values()
+            ]
+            if isinstance(declared_hooks, dict):
+                hook_texts.append(json.dumps(declared_hooks))
+            hook_paths = _plugin_root_paths(hook_texts)
             kept = listed_skill_paths(
                 repository,
                 root,
@@ -217,6 +236,7 @@ def _plugin_files(
                     [
                         *kept,
                         *repository_file_paths(repository, root, sorted(server_paths)),
+                        *sorted(hook_paths),
                     ]
                 ),
             )
@@ -231,11 +251,11 @@ def _plugin_files(
     if not listed_only:
         bundle_files = folder_files
     else:
-        prefixes = tuple(f"{folder}/" for folder in folders)
+        prefixes = tuple(f"{folder}/" for folder in [*folders, *hook_paths])
         bundle_files = {
             path: content
             for path, content in folder_files.items()
-            if path.startswith(prefixes) or path in server_paths
+            if path.startswith(prefixes) or path in server_paths | hook_paths
         }
     bundle_files[_BUILT_PLUGIN_JSON] = json.dumps(
         manifest, indent=2, sort_keys=True
@@ -620,3 +640,16 @@ def build_entries(
                 )
             del files
         del current
+
+
+def _plugin_root_paths(hook_texts: Sequence[str]) -> set[str]:
+    """The paths in the plugin that hook configs reach through
+    CLAUDE_PLUGIN_ROOT, such as the script of ``python3
+    ${CLAUDE_PLUGIN_ROOT}/hooks/check.py``."""
+    paths: set[str] = set()
+    for text in hook_texts:
+        for match in _PLUGIN_ROOT_PATH.finditer(text):
+            with suppress(ValueError):
+                paths.add(relative_bundle_path(match.group(1)))
+    paths.discard("")
+    return paths
