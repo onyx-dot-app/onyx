@@ -1,5 +1,5 @@
 """Memory writers that run at the same time (several chats or agents of one
-user, and the nightly dream)."""
+user, and the daily dream)."""
 
 import contextvars
 from concurrent.futures import ThreadPoolExecutor

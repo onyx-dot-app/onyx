@@ -16,6 +16,7 @@ from onyx.db.memory import (
 )
 from onyx.db.models import User
 from onyx.db.user_preferences import upsert_user_preferences__no_commit
+from onyx.llm.utils import check_number_of_tokens
 from onyx.secondary_llm_flows.memory_dreaming import dream_user_memory
 from onyx.tools.models import MemoryArguments
 from onyx.tools.tool_implementations.memory.memory_tool import run_memory_command
@@ -362,8 +363,9 @@ def test_a_small_model_gets_the_newest_chats_that_fit(
     llm = _llm([])
     llm.config.max_input_tokens = 12_000
     dream_user_memory(user.id, llm)
-    prompt = llm.invoke.call_args.args[0].messages[1].content
-    assert len(prompt) < (12_000 - 4_000) * 4
+    system, prompt = (m.content for m in llm.invoke.call_args.args[0].messages)
+    assert check_number_of_tokens(system + prompt) < 12_000 - 4_000
+    assert "Chat 0:" not in prompt
     assert "Chat 39:" in prompt and "Going to Singapore" in prompt
 
 
@@ -432,3 +434,56 @@ def test_a_dream_reads_when_each_entry_was_saved(
     assert f"- Uses bun ⟨added {today}⟩" in prompt
     assert len(result.applied) == 1
     assert memory_content(user.id, "MEMORY.md", db_session) == "- Uses bun, not npm"
+
+
+def test_a_dream_adds_at_most_three_entries_to_the_index(
+    user: User, db_session: Session
+) -> None:
+    create_chat(db_session, user.id, "Lots of news today.")
+    adds = [
+        {"command": "append", "path": "MEMORY.md", "content": f"- Fact {i}"}
+        for i in range(4)
+    ]
+    topic = {"command": "append", "path": "pets.md", "content": "- Has a cat"}
+    result = dream_user_memory(user.id, _llm([*adds, topic]))
+    assert len(result.applied) == 4
+    assert (
+        memory_content(user.id, "MEMORY.md", db_session)
+        == "- Fact 0\n- Fact 1\n- Fact 2"
+    )
+    assert memory_content(user.id, "pets.md", db_session) == "- Has a cat"
+
+
+def test_the_same_entry_under_two_headings_is_kept(
+    user: User, db_session: Session
+) -> None:
+    text = "## Project A\n- Uses Python\n- Uses Python\n## Project B\n- Uses Python"
+    write_memory_file(user.id, "MEMORY.md", text, None, db_session)
+    create_chat(db_session, user.id, "Hi")
+    dream_user_memory(user.id, _llm([]))
+    assert (
+        memory_content(user.id, "MEMORY.md", db_session)
+        == "## Project A\n- Uses Python\n## Project B\n- Uses Python"
+    )
+
+
+def test_a_model_with_no_room_for_the_chats_is_not_called(
+    user: User, db_session: Session
+) -> None:
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    create_chat(db_session, user.id, "I'm vegetarian.")
+    llm = _llm(
+        [
+            {
+                "command": "str_replace",
+                "path": "MEMORY.md",
+                "old_str": "- Prefers short answers",
+                "new_str": "",
+            }
+        ]
+    )
+    llm.config.max_input_tokens = 4_500
+    result = dream_user_memory(user.id, llm)
+    llm.invoke.assert_not_called()
+    assert result.skipped
+    assert memory_content(user.id, "MEMORY.md", db_session) == MEMORY

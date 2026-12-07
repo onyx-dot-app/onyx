@@ -1450,10 +1450,10 @@
       },
       "memory": {
         "title": "Gedächtnis",
-        "description": "Der Agent merkt sich Fakten über jeden Benutzer über Chats hinweg. Jede Nacht räumt er das Gedächtnis jedes Benutzers auf, der gechattet hat: Er ergänzt fehlende Fakten, führt Duplikate zusammen und entfernt veraltete Notizen. Benutzer sehen ihr Gedächtnis in ihren Einstellungen."
+        "description": "Der Agent merkt sich Fakten über jeden Benutzer über Chats hinweg. Einmal am Tag räumt er das Gedächtnis jedes Benutzers auf, der gechattet hat: Er ergänzt fehlende Fakten, führt Duplikate zusammen und entfernt veraltete Notizen. Benutzer sehen ihr Gedächtnis in ihren Einstellungen."
       },
       "memoryDreamingModel": {
-        "description": "Räumt jede Nacht das Gedächtnis jedes Benutzers auf. Verwenden Sie ein kleines Modell wie Haiku oder Luna: Ein Frontier-Modell kostet 40- bis 80-mal mehr.",
+        "description": "Räumt einmal am Tag das Gedächtnis jedes Benutzers auf. Verwenden Sie ein kleines Modell wie Haiku oder Luna: Ein Frontier-Modell kostet 40- bis 80-mal mehr.",
         "title": "Gedächtnismodell"
       }
     },
@@ -14326,6 +14326,7 @@
         "imageProcessing": "Standard-Bildverarbeitung",
         "chatNaming": "Standard-Chatbenennung",
         "searchSelection": "Standard-Suchauswahl",
+        "memoryDreaming": "Standard-Gedächtnis",
         "stt": "Standard-STT",
         "tts": "Standard-TTS"
       },
@@ -15206,7 +15207,7 @@
         "label": "Quellen",
         "added": "Hinzugefügt am {date}",
         "untitled": "Unbenannter Chat",
-        "dream": "Von der nächtlichen Aufräumrunde aktualisiert"
+        "dream": "Von der täglichen Aufräumrunde aktualisiert"
       }
     },
     "personalPreferences": {

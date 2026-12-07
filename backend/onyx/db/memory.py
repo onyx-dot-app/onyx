@@ -335,7 +335,7 @@ class MemoryLineSources(BaseModel):
     line: str
     # Chats that taught the line, oldest first.
     chats: list[MemorySourceChat]
-    # The nightly dream wrote or rewrote the line.
+    # The daily dream wrote or rewrote the line.
     dream: bool
     added_at: datetime.datetime
 

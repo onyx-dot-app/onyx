@@ -47,6 +47,7 @@ const ROLE_ORDER: DefaultRole[] = [
   "image_processing",
   "chat_naming",
   "search_selection",
+  "memory_dreaming",
   "stt",
   "tts",
 ];
@@ -58,6 +59,7 @@ export function useCurrentDefaults(): CurrentDefault[] {
     defaultVision,
     defaultChatNaming,
     defaultSearchSelection,
+    defaultMemoryDreaming,
     defaultStt,
     defaultTts,
   } = useAdminLanguageModels();
@@ -69,6 +71,7 @@ export function useCurrentDefaults(): CurrentDefault[] {
       image_processing: defaultVision,
       chat_naming: defaultChatNaming,
       search_selection: defaultSearchSelection,
+      memory_dreaming: defaultMemoryDreaming,
       stt: defaultStt,
       tts: defaultTts,
     };
@@ -99,6 +102,7 @@ export function useCurrentDefaults(): CurrentDefault[] {
     defaultVision,
     defaultChatNaming,
     defaultSearchSelection,
+    defaultMemoryDreaming,
     defaultStt,
     defaultTts,
     imageDefault,
@@ -308,6 +312,10 @@ function useRoleCopy(): Record<
       title: chatPreferences("searchDecisionModel.title"),
       description: chatPreferences("searchDecisionModel.description"),
     },
+    memory_dreaming: {
+      title: chatPreferences("memoryDreamingModel.title"),
+      description: chatPreferences("memoryDreamingModel.description"),
+    },
     stt: {
       title: voice("stt.title"),
       description: voice("stt.description"),
@@ -328,6 +336,7 @@ function useRoleCopy(): Record<
 const OPTIONAL_ROLES: ReadonlySet<DefaultRole> = new Set([
   "chat_naming",
   "search_selection",
+  "memory_dreaming",
 ]);
 
 const CHAT: readonly ModelCapability[] = ["chat"];
@@ -362,6 +371,7 @@ function RoleSelect({
   switch (role) {
     case "chat_naming":
     case "search_selection":
+    case "memory_dreaming":
       return (
         <SimpleModelSelector
           nullable

@@ -58,7 +58,7 @@ export interface MemoryLineSources {
   line: string;
   /** The chats that taught the line, oldest first. */
   chats: { id: string; title: string | null }[];
-  /** The nightly dream wrote or rewrote the line. */
+  /** The daily dream wrote or rewrote the line. */
   dream: boolean;
   added_at: string;
 }

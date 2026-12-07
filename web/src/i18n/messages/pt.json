@@ -1450,10 +1450,10 @@
       },
       "memory": {
         "title": "Memória",
-        "description": "Permite que o agente lembre fatos sobre cada usuário entre chats. Toda noite, ele organiza a memória de cada usuário que conversou: adiciona fatos que faltam, junta duplicatas e remove notas desatualizadas. Os usuários podem ver sua memória nas configurações."
+        "description": "Permite que o agente lembre fatos sobre cada usuário entre chats. Uma vez por dia, ele organiza a memória de cada usuário que conversou: adiciona fatos que faltam, junta duplicatas e remove notas desatualizadas. Os usuários podem ver sua memória nas configurações."
       },
       "memoryDreamingModel": {
-        "description": "Organiza a memória de cada usuário toda noite. Use um modelo pequeno como Haiku ou Luna: um modelo de ponta custa de 40 a 80 vezes mais.",
+        "description": "Organiza a memória de cada usuário uma vez por dia. Use um modelo pequeno como Haiku ou Luna: um modelo de ponta custa de 40 a 80 vezes mais.",
         "title": "Modelo de memória"
       }
     },
@@ -14326,6 +14326,7 @@
         "imageProcessing": "Processamento de imagens padrão",
         "chatNaming": "Nomeação de chats padrão",
         "searchSelection": "Seleção de pesquisa padrão",
+        "memoryDreaming": "Memória padrão",
         "stt": "STT padrão",
         "tts": "TTS padrão"
       },
@@ -15206,7 +15207,7 @@
         "label": "Fontes",
         "added": "Adicionado em {date}",
         "untitled": "Conversa sem título",
-        "dream": "Atualizado pela organização noturna"
+        "dream": "Atualizado pela organização diária"
       }
     },
     "personalPreferences": {

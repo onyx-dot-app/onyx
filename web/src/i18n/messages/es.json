@@ -1450,10 +1450,10 @@
       },
       "memory": {
         "title": "Memoria",
-        "description": "Permite que el agente recuerde datos de cada usuario entre chats. Cada noche, ordena la memoria de cada usuario que chateó: añade datos que faltan, combina duplicados y elimina notas obsoletas. Los usuarios pueden ver su memoria en su configuración."
+        "description": "Permite que el agente recuerde datos de cada usuario entre chats. Una vez al día, ordena la memoria de cada usuario que chateó: añade datos que faltan, combina duplicados y elimina notas obsoletas. Los usuarios pueden ver su memoria en su configuración."
       },
       "memoryDreamingModel": {
-        "description": "Ordena la memoria de cada usuario cada noche. Usa un modelo pequeño como Haiku o Luna: un modelo de frontera cuesta entre 40 y 80 veces más.",
+        "description": "Ordena la memoria de cada usuario una vez al día. Usa un modelo pequeño como Haiku o Luna: un modelo de frontera cuesta entre 40 y 80 veces más.",
         "title": "Modelo de memoria"
       }
     },
@@ -14326,6 +14326,7 @@
         "imageProcessing": "Procesamiento de imágenes predeterminado",
         "chatNaming": "Nombres de chat predeterminados",
         "searchSelection": "Selección de búsqueda predeterminada",
+        "memoryDreaming": "Memoria predeterminada",
         "stt": "STT predeterminado",
         "tts": "TTS predeterminado"
       },
@@ -15206,7 +15207,7 @@
         "label": "Fuentes",
         "added": "Añadido el {date}",
         "untitled": "Chat sin título",
-        "dream": "Actualizado en la limpieza nocturna"
+        "dream": "Actualizado en la limpieza diaria"
       }
     },
     "personalPreferences": {

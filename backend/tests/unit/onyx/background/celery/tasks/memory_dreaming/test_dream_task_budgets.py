@@ -60,7 +60,9 @@ def test_only_a_user_within_every_budget_is_dreamed(
             f"{MODULE}.{check}",
             MagicMock(side_effect=OnyxError(OnyxErrorCode.RATE_LIMITED, "over")),
         )
-    tasks.dream_user_memory_task(tenant_id="public", user_id=str(uuid4()))
+    tasks.dream_user_memory_task(
+        tenant_id="public", user_id=str(uuid4()), now="2026-12-07T00:00:00+00:00"
+    )
     assert dream.call_count == (1 if check is None else 0)
 
 
@@ -74,7 +76,9 @@ def test_memory_turned_off_by_the_admin_stops_dreams(
     tasks.check_for_memory_dreaming.run(tenant_id="public")  # ty: ignore[invalid-argument-type]
     find_users.assert_not_called()
     # Dreams queued before the admin turned it off do not run either.
-    tasks.dream_user_memory_task(tenant_id="public", user_id=str(uuid4()))
+    tasks.dream_user_memory_task(
+        tenant_id="public", user_id=str(uuid4()), now="2026-12-07T00:00:00+00:00"
+    )
     dream.assert_not_called()
 
 
@@ -86,7 +90,9 @@ def test_without_a_dreaming_model_the_chat_model_dreams(
         f"{MODULE}.get_default_utility_llm", MagicMock(return_value=None)
     )
     monkeypatch.setattr(f"{MODULE}.get_default_llm", MagicMock(return_value=chat_llm))
-    tasks.dream_user_memory_task(tenant_id="public", user_id=str(uuid4()))
+    tasks.dream_user_memory_task(
+        tenant_id="public", user_id=str(uuid4()), now="2026-12-07T00:00:00+00:00"
+    )
     assert dream.call_args.args[1] is chat_llm
 
 
@@ -97,7 +103,9 @@ def test_a_user_who_turned_off_the_memory_tool_after_queueing_is_not_dreamed(
         f"{MODULE}.fetch_user_preferences",
         MagicMock(return_value=MagicMock(enable_memory_tool=False)),
     )
-    tasks.dream_user_memory_task(tenant_id="public", user_id=str(uuid4()))
+    tasks.dream_user_memory_task(
+        tenant_id="public", user_id=str(uuid4()), now="2026-12-07T00:00:00+00:00"
+    )
     dream.assert_not_called()
 
 
@@ -157,12 +165,16 @@ def test_the_lite_poller_dreams_off_its_own_thread(
         release.wait(5)
 
     monkeypatch.setattr(f"{MODULE}.run_memory_dreaming_inline", slow_dreams)
+    # Its own registry, so the threads this test starts do not outlive it.
+    monkeypatch.setattr(periodic_poller, "_DREAMING_THREADS", [])
     periodic_poller._run_memory_dreaming()
     # The poller returns at once, and a second start waits for the first.
-    periodic_poller._run_memory_dreaming()
-    release.set()
-    for thread in periodic_poller._DREAMING_THREADS:
-        thread.join(5)
+    try:
+        periodic_poller._run_memory_dreaming()
+    finally:
+        release.set()
+        for thread in periodic_poller._DREAMING_THREADS:
+            thread.join(5)
     assert len(calls) == 1
 
 
@@ -179,4 +191,20 @@ def test_a_failed_queueing_lets_the_next_check_retry(
     )
     with pytest.raises(RuntimeError):
         tasks.check_for_memory_dreaming.run(tenant_id="public")  # ty: ignore[invalid-argument-type]
+    cache.delete.assert_called_once()
+
+
+def test_a_failed_inline_selection_lets_the_next_check_retry(
+    dream: MagicMock,  # noqa: ARG001
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cache = MagicMock()
+    cache.set_if_absent.return_value = True
+    monkeypatch.setattr(f"{MODULE}.get_cache_backend", MagicMock(return_value=cache))
+    monkeypatch.setattr(
+        f"{MODULE}.users_with_recent_chats",
+        MagicMock(side_effect=RuntimeError("database down")),
+    )
+    with pytest.raises(RuntimeError):
+        tasks.run_memory_dreaming_inline("public")
     cache.delete.assert_called_once()

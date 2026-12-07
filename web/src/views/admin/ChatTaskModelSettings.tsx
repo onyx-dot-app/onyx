@@ -173,7 +173,7 @@ export function ChatNamingModelSetting({
   return <TaskModelSetting task="chatNaming" disabled={disabled} />;
 }
 
-/** Model that tidies each user's memory each night. */
+/** Model that tidies each user's memory once a day. */
 export function MemoryDreamingModelSetting({
   disabled,
 }: Pick<TaskModelSettingProps, "disabled">) {

@@ -1,4 +1,4 @@
-"""Dreaming: a nightly pass that reads a user's chats from the last day next
+"""Dreaming: a daily pass that reads a user's chats from the last day next
 to their memory files. As in Devin, it adds the lasting facts the chats
 missed, updates entries that time or a newer chat made wrong, merges
 duplicates and removes stale or transient entries, so memory does not only
@@ -8,6 +8,8 @@ other checks apply."""
 
 import re
 from datetime import datetime, timedelta, timezone
+from functools import cache
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from pydantic import ValidationError
@@ -34,6 +36,7 @@ from onyx.llm.models import (
     SystemMessage,
     UserMessage,
 )
+from onyx.llm.utils import check_number_of_tokens
 from onyx.prompts.memory_dreaming import DREAMING_SYSTEM_PROMPT, DREAMING_USER_PROMPT
 from onyx.secondary_llm_flows.models import DreamPlan, DreamResult
 from onyx.tools.models import MemoryArguments
@@ -49,11 +52,16 @@ from onyx.utils.logger import setup_logger
 from onyx.utils.text_processing import parse_llm_json_response
 from shared_configs.contextvars import CURRENT_USER_ID_CONTEXTVAR
 
+if TYPE_CHECKING:
+    import tiktoken
+
 logger = setup_logger()
 
 # A little over a day, so a late run still covers the whole day.
 DREAM_WINDOW = timedelta(hours=25)
 MAX_DREAM_OPERATIONS = 15
+# MEMORY.md is loaded into every chat, so one dream adds few entries to it.
+MAX_INDEX_APPENDS = 3
 # What the model reads: whole user messages up to a size, the start of each
 # assistant reply, and the newest chats when the day is larger than that.
 MAX_USER_MESSAGE_CHARS = 2_000
@@ -74,23 +82,39 @@ def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit] + " …"
 
 
-def _room_chars(llm: LLM) -> int:
-    """Characters of memory and chats that fit the model's input next to the
+@cache
+def _encoding() -> "tiktoken.Encoding":
+    import tiktoken
+
+    return tiktoken.get_encoding("cl100k_base")
+
+
+def _tokens(text: str) -> int:
+    # A user's text can hold a model's special tokens; count them as text.
+    return check_number_of_tokens(
+        text, lambda t: _encoding().encode(t, disallowed_special=())
+    )
+
+
+def _room_tokens(llm: LLM) -> int:
+    """Tokens of memory and chats that fit the model's input next to the
     instructions and the answer. A small model gets less of each."""
-    tokens = llm.config.max_input_tokens - DREAM_OUTPUT_TOKENS
-    instructions = len(DREAMING_SYSTEM_PROMPT) + len(DREAMING_USER_PROMPT)
-    return max(0, tokens * APPROX_CHARS_PER_TOKEN - instructions)
+    instructions = _tokens(DREAMING_SYSTEM_PROMPT) + _tokens(DREAMING_USER_PROMPT)
+    return max(0, llm.config.max_input_tokens - DREAM_OUTPUT_TOKENS - instructions)
 
 
-def _chats_text(messages: list[OwnChatMessage], max_chars: int) -> str:
-    """The day's chats, newest kept when they are over `max_chars`."""
+def _chats_text(messages: list[OwnChatMessage], max_chars: int, max_tokens: int) -> str:
+    """The day's chats, newest kept when they are over `max_chars` or
+    `max_tokens`. A chat that runs past midnight starts a new dated block, so
+    each message keeps its day."""
     blocks: list[str] = []
-    current: UUID | None = None
+    current: tuple[UUID, str] | None = None
     for message in messages:
-        if message.chat_session_id != current:
-            current = message.chat_session_id
+        day = f"{message.sent_at:%Y-%m-%d}"
+        if (message.chat_session_id, day) != current:
+            current = (message.chat_session_id, day)
             title = message.chat_title or "Untitled chat"
-            blocks.append(f'\n## "{title}" ({message.sent_at:%Y-%m-%d})')
+            blocks.append(f'\n## "{title}" ({day})')
         if message.message_type == MessageType.USER:
             blocks.append(f"user: {_clip(message.text, MAX_USER_MESSAGE_CHARS)}")
         else:
@@ -98,10 +122,11 @@ def _chats_text(messages: list[OwnChatMessage], max_chars: int) -> str:
                 f"assistant: {_clip(message.text, MAX_ASSISTANT_MESSAGE_CHARS)}"
             )
     kept: list[str] = []
-    total = 0
+    chars = tokens = 0
     for block in reversed(blocks):
-        total += len(block) + 1
-        if total > max_chars:
+        chars += len(block) + 1
+        tokens += _tokens(block) + 1
+        if chars > max_chars or tokens > max_tokens:
             break
         kept.append(block)
     return "\n".join(reversed(kept)).strip()
@@ -164,15 +189,17 @@ def _memory_text(
 
 
 def _without_duplicate_entries(text: str) -> str:
-    """`text` with each repeat of an exact bullet line removed. The memory
-    tool cannot remove one copy of a line that appears twice."""
+    """`text` with each repeat of an exact bullet line under one heading
+    removed. The memory tool cannot remove one copy of a line that appears
+    twice. The same line under another heading means something else."""
     seen: set[str] = set()
     kept: list[str] = []
     for line in text.splitlines():
-        entry = line.strip()
-        if entry.startswith("- ") and entry in seen:
+        if line.startswith("#"):
+            seen = set()
+        elif line.startswith("- ") and line in seen:
             continue
-        seen.add(entry)
+        seen.add(line)
         kept.append(line)
     return "\n".join(kept)
 
@@ -182,6 +209,13 @@ def _entries(text: str | None) -> list[str] | None:
     dream changes only entries, never headings or the index structure."""
     lines = (text or "").strip("\n").splitlines()
     return lines if lines and all(line.startswith("- ") for line in lines) else None
+
+
+def _is_index(path: str | None) -> bool:
+    try:
+        return normalize_memory_path(path) == MEMORY_INDEX_PATH
+    except MemoryToolError:
+        return False
 
 
 def _apply(
@@ -237,11 +271,18 @@ def dream_user_memory(
             path: {source.line: source.added_at for source in sources}
             for path, sources in list_memory_line_sources(user_id, db_session).items()
         }
-        room = _room_chars(llm)
-        memory = _memory_text(memory_files, added, min(MAX_MEMORY_CHARS, room // 2))
-        chat_chars = min(MAX_CHAT_CHARS, room - len(memory))
+        room = _room_tokens(llm)
+        memory = _memory_text(
+            memory_files,
+            added,
+            min(MAX_MEMORY_CHARS, room * APPROX_CHARS_PER_TOKEN // 2),
+        )
     if not any(m.message_type == MessageType.USER for m in messages):
         return DreamResult()
+    chat_tokens = room - _tokens(memory)
+    # A dream changes memory only on the day's chats.
+    if chat_tokens <= 0:
+        return DreamResult(skipped=["no room for the chats in the model's input"])
 
     today = f"{now:%Y-%m-%d}"
     # The call's usage counts against the user, as their chats do. Usage
@@ -255,7 +296,11 @@ def dream_user_memory(
             content_mode=TraceContentMode.METADATA_ONLY,
         ):
             response = _invoke(
-                llm, today, since, memory, _chats_text(messages, chat_chars)
+                llm,
+                today,
+                since,
+                memory,
+                _chats_text(messages, MAX_CHAT_CHARS, chat_tokens),
             )
     finally:
         CURRENT_USER_ID_CONTEXTVAR.reset(user_token)
@@ -277,10 +322,18 @@ def dream_user_memory(
         # Before, so a change can name a line that was repeated; after, since
         # an add, update or merge can repeat a line already in the file.
         _remove_duplicate_entries(edit, read)
+        index_appends = 0
         for command in plan.commands[:MAX_DREAM_OPERATIONS]:
             command = _without_added_notes(command)
-            reason = _apply(command, edit, read)
+            to_index = command.command == "append" and _is_index(command.path)
+            if to_index and index_appends >= MAX_INDEX_APPENDS:
+                reason: str | None = (
+                    f"a dream adds at most {MAX_INDEX_APPENDS} entries to MEMORY.md"
+                )
+            else:
+                reason = _apply(command, edit, read)
             if reason is None:
+                index_appends += to_index
                 result.applied.append(command)
             else:
                 result.skipped.append(f"{command.command} {command.path}: {reason}")

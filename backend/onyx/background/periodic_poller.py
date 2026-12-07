@@ -128,12 +128,12 @@ def _run_oauth_provider_cleanup() -> None:
     cleanup_oauth_provider_clients.run()
 
 
-# The thread of the night's dreams, so the next start waits for it to end.
+# The thread of the day's dreams, so the next start waits for it to end.
 _DREAMING_THREADS: list[threading.Thread] = []
 
 
 def _run_memory_dreaming() -> None:
-    """Start the night's dreams on their own thread: they make one model call
+    """Start the day's dreams on their own thread: they make one model call
     for each user, and the recovery loop must keep running meanwhile."""
     from onyx.background.celery.tasks.memory_dreaming.tasks import (
         run_memory_dreaming_inline,
@@ -162,7 +162,9 @@ def _run_fleet_telemetry() -> None:
 
 _CACHE_CLEANUP_INTERVAL_SECONDS = 300
 _OAUTH_PROVIDER_CLEANUP_INTERVAL_SECONDS = 24 * 3600
-_MEMORY_DREAMING_INTERVAL_SECONDS = 24 * 3600
+# Hourly, as on Celery: a cache key lets one run a day dream, and a run that
+# failed to pick its users releases the key so the next hour retries.
+_MEMORY_DREAMING_INTERVAL_SECONDS = 3600
 # The lead-up reclaim rate. No beat runs here, so this thread sets the cadence.
 _LICENSE_RECLAIM_INTERVAL_SECONDS = 6 * 3600
 

@@ -22,7 +22,7 @@ annotations:
   artifacthub.io/changes: |
     - kind: added
       description: The light worker also consumes the memory_dreaming queue,
-        which runs the nightly memory consolidation of each user.
+        which runs the daily memory consolidation of each user.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it

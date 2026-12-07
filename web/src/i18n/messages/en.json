@@ -1450,10 +1450,10 @@
       },
       "memory": {
         "title": "Memory",
-        "description": "Let the agent remember facts about each user across chats. Each night, it tidies the memory of each user who chatted: it adds missed facts, merges duplicates and removes stale notes. Users can see their memory in their settings."
+        "description": "Let the agent remember facts about each user across chats. Once a day, it tidies the memory of each user who chatted: it adds missed facts, merges duplicates and removes stale notes. Users can see their memory in their settings."
       },
       "memoryDreamingModel": {
-        "description": "Tidies each user's memory each night. Use a small model such as Haiku or Luna: a frontier model costs 40 to 80 times more.",
+        "description": "Tidies each user's memory once a day. Use a small model such as Haiku or Luna: a frontier model costs 40 to 80 times more.",
         "title": "Memory Model"
       }
     },
@@ -14326,6 +14326,7 @@
         "imageProcessing": "Default Image Processing",
         "chatNaming": "Default Chat Naming",
         "searchSelection": "Default Search Selection",
+        "memoryDreaming": "Default Memory",
         "stt": "Default STT",
         "tts": "Default TTS"
       },
@@ -15206,7 +15207,7 @@
         "label": "Sources",
         "added": "Added {date}",
         "untitled": "Untitled chat",
-        "dream": "Updated by the nightly tidy-up"
+        "dream": "Updated by the daily tidy-up"
       }
     },
     "personalPreferences": {

@@ -640,7 +640,7 @@ class OnyxCeleryQueues:
     # entry expires, so it does not wait behind document sync.
     CHAT_COMPACTION = "chat_compaction"
 
-    # The nightly memory consolidation of each user who chatted that day,
+    # The daily memory consolidation of each user who chatted that day,
     # consumed by the light worker. Each run is one model call.
     MEMORY_DREAMING = "memory_dreaming"
 
@@ -847,7 +847,7 @@ class OnyxCeleryTask:
     # Chat compaction before the prompt cache expires
     COMPACT_CHAT_BEFORE_CACHE_EXPIRY = "compact_chat_before_cache_expiry"
 
-    # Nightly memory consolidation ("dreaming")
+    # Daily memory consolidation ("dreaming")
     CHECK_FOR_MEMORY_DREAMING = "check_for_memory_dreaming"
     DREAM_USER_MEMORY = "dream_user_memory"
 
