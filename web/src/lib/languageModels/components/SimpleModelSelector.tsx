@@ -457,7 +457,15 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
         // The Global Default row stands for null, so picking it while
         // nothing is chosen changes nothing; the family cannot tell, since
         // the select's own value is empty then.
-        if (id === null && value === null && !emitNullWhenEmpty) return;
+        // While a pick saves, the value is about to change, so a null pick
+        // queues behind it.
+        if (
+          id === null &&
+          value === null &&
+          !emitNullWhenEmpty &&
+          !pick.isPending
+        )
+          return;
         pick.run(() =>
           // SAFETY: a non-nullable select never emits an empty value,
           // since its own value is the default option.

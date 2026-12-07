@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import type { RichStr } from "@opal/types";
-import { cn } from "@opal/utils";
 
 interface WorkspaceHomeProps {
   title: string | RichStr;
