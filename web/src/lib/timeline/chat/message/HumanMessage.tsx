@@ -238,7 +238,8 @@ const HumanMessage = React.memo(function HumanMessage({
         alignItems="center"
         height="fit"
         gap={0.5}
-        className={cn("mt-1", MESSAGE_FOOTER_REVEAL)}
+        padding={[1, 0, 0, 0]}
+        className={MESSAGE_FOOTER_REVEAL}
       >
         {currentMessageInd !== undefined &&
           onMessageSelection &&

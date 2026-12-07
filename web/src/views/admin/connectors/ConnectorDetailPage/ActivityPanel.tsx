@@ -947,7 +947,7 @@ export default function ActivityPanel({
                 alignItems="stretch"
                 gap={2}
                 height="fit"
-                className="mt-1"
+                padding={[1, 0, 0, 0]}
               >
                 {failed ? (
                   <MessageCard variant="error" title={t("loadError.title")} />
@@ -965,7 +965,7 @@ export default function ActivityPanel({
                   </Section>
                 ) : empty ? (
                   <>
-                    <Section height="fit" className="mt-1 mb-2">
+                    <Section height="fit" padding={[1, 0, 2, 0]}>
                       <IllustrationContent
                         size="sm"
                         illustration={SvgLongWait}

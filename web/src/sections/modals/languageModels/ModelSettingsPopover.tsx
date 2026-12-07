@@ -80,7 +80,7 @@ function SectionHeader({
       alignItems="stretch"
       width="auto"
       height="auto"
-      className="mx-2 mb-0.5 mt-2"
+      padding={[2, 2, 0.5, 2]}
     >
       <ContentAction
         font="main-ui-action"
@@ -138,7 +138,7 @@ function PolicySlider({
       gap={0}
       className="ms-8 me-2"
     >
-      <Section alignItems="start" width="auto" height="auto" className="mx-0.5">
+      <Section alignItems="start" width="auto" height="auto" padding={[0, 0.5]}>
         <Text
           font="secondary-action"
           color="text-03"
@@ -278,7 +278,7 @@ export function ModelSettingsPopover({
             width="auto"
             height="auto"
             gap={0}
-            className="mx-2.5 my-2"
+            padding={[2, 2.5]}
           >
             <Text
               font="main-ui-body"
@@ -315,7 +315,7 @@ export function ModelSettingsPopover({
               alignItems="stretch"
               height="auto"
               gap={0.375}
-              className="mb-1.5"
+              padding={[0, 0, 1.5, 0]}
             >
               <SectionHeader
                 icon={SvgBarChart}
@@ -354,7 +354,7 @@ export function ModelSettingsPopover({
               alignItems="stretch"
               height="auto"
               gap={0.375}
-              className="mb-1.5"
+              padding={[0, 0, 1.5, 0]}
             >
               <SectionHeader
                 icon={SvgThermometer}

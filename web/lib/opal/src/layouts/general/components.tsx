@@ -37,6 +37,13 @@ const heightClassmap: Record<Exclude<Length, number>, string> = {
   full: "h-full min-h-0",
 };
 
+/** CSS `padding` order: all sides, `[vertical, horizontal]`, or
+ *  `[top, right, bottom, left]`. */
+type SectionPadding =
+  | Spacing
+  | [Spacing, Spacing]
+  | [Spacing, Spacing, Spacing, Spacing];
+
 interface SectionProps extends WithoutStyles<
   React.HtmlHTMLAttributes<HTMLDivElement>
 > {
@@ -49,8 +56,12 @@ interface SectionProps extends WithoutStyles<
 
   /** Spacing between children, as a {@link Spacing} step (`N / 4` rem). @default 4 */
   gap?: Spacing;
-  /** Inner padding, as a {@link Spacing} step (`N / 4` rem). @default 0 */
-  padding?: Spacing;
+  /**
+   * Inner padding, in {@link Spacing} steps (`N / 4` rem), read like CSS
+   * `padding`: one value for every side, `[vertical, horizontal]`, or
+   * `[top, right, bottom, left]`. @default 0
+   */
+  padding?: SectionPadding;
   wrap?: boolean;
   /** Spacing between wrapped lines, as a {@link Spacing} step. @default gap */
   wrapGap?: Spacing;
@@ -111,7 +122,9 @@ function Section({
         columnGap: spacingToRem(
           flexDirection === "row" ? gap : (wrapGap ?? gap)
         ),
-        padding: spacingToRem(padding),
+        padding: (Array.isArray(padding) ? padding : [padding])
+          .map(spacingToRem)
+          .join(" "),
         ...(typeof width === "number" && { width: `${width}rem` }),
         ...(typeof height === "number" && { height: `${height}rem` }),
         ...(grow !== undefined && { flexGrow: grow }),

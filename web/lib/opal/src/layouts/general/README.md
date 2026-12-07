@@ -11,24 +11,24 @@ Tailwind uses. So `gap={2}` is the same distance as `gap-2`.
 
 ## Props
 
-| Prop             | Type                                        | Default    | Description                                           |
-| ---------------- | ------------------------------------------- | ---------- | ----------------------------------------------------- |
-| `flexDirection`  | `"row" \| "column"`                         | `"column"` | Flex direction                                        |
-| `justifyContent` | `"start" \| "center" \| "end" \| "between"` | `"center"` | Main-axis justification                               |
-| `alignItems`     | `"start" \| "center" \| "end" \| "stretch"` | `"center"` | Cross-axis alignment                                  |
-| `width`          | `"auto" \| "fit" \| "full" \| number`       | `"full"`   | Width. `number` = rem.                                |
-| `height`         | `"auto" \| "fit" \| "full" \| number`       | `"full"`   | Height. `number` = rem.                               |
-| `gap`            | `Spacing`                                   | `4`        | Gap between children, as a spacing step (`N / 4` rem) |
-| `padding`        | `Spacing`                                   | `0`        | Padding, as a spacing step (`N / 4` rem)              |
-| `wrap`           | `boolean`                                   | `false`    | Enables `flex-wrap`                                   |
-| `wrapGap`        | `Spacing`                                   | `gap`      | Gap between wrapped lines: the row gap in a row Section, the column gap in a column Section |
-| `grow`           | `number`                                    | —          | As a flex child, its share of the free space. With `grow` or `basis`, the content can shrink below its own width |
-| `shrink`         | `boolean`                                   | `true`     | As a flex child, `false` keeps it from shrinking      |
-| `basis`          | `number`                                    | —          | As a flex child, its starting size in rem             |
-| `minHeight`      | `number`                                    | —          | Minimum height in rem                                 |
-| `dbg`            | `boolean`                                   | `false`    | Adds a red debug border                               |
-| `className`      | `string`                                    | —          | Additional classes                                    |
-| `ref`            | `Ref<HTMLDivElement>`                       | —          | Forwarded ref                                         |
+| Prop             | Type                                                                    | Default    | Description                                                                                                                           |
+| ---------------- | ----------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `flexDirection`  | `"row" \| "column"`                                                     | `"column"` | Flex direction                                                                                                                        |
+| `justifyContent` | `"start" \| "center" \| "end" \| "between"`                             | `"center"` | Main-axis justification                                                                                                               |
+| `alignItems`     | `"start" \| "center" \| "end" \| "stretch"`                             | `"center"` | Cross-axis alignment                                                                                                                  |
+| `width`          | `"auto" \| "fit" \| "full" \| number`                                   | `"full"`   | Width. `number` = rem.                                                                                                                |
+| `height`         | `"auto" \| "fit" \| "full" \| number`                                   | `"full"`   | Height. `number` = rem.                                                                                                               |
+| `gap`            | `Spacing`                                                               | `4`        | Gap between children, as a spacing step (`N / 4` rem)                                                                                 |
+| `padding`        | `Spacing \| [Spacing, Spacing] \| [Spacing, Spacing, Spacing, Spacing]` | `0`        | Padding in spacing steps (`N / 4` rem), read like CSS `padding`: all sides, `[vertical, horizontal]`, or `[top, right, bottom, left]` |
+| `wrap`           | `boolean`                                                               | `false`    | Enables `flex-wrap`                                                                                                                   |
+| `wrapGap`        | `Spacing`                                                               | `gap`      | Gap between wrapped lines: the row gap in a row Section, the column gap in a column Section                                           |
+| `grow`           | `number`                                                                | —          | As a flex child, its share of the free space. With `grow` or `basis`, the content can shrink below its own width                      |
+| `shrink`         | `boolean`                                                               | `true`     | As a flex child, `false` keeps it from shrinking                                                                                      |
+| `basis`          | `number`                                                                | —          | As a flex child, its starting size in rem                                                                                             |
+| `minHeight`      | `number`                                                                | —          | Minimum height in rem                                                                                                                 |
+| `dbg`            | `boolean`                                                               | `false`    | Adds a red debug border                                                                                                               |
+| `className`      | `string`                                                                | —          | Additional classes                                                                                                                    |
+| `ref`            | `Ref<HTMLDivElement>`                                                   | —          | Forwarded ref                                                                                                                         |
 
 ## Usage
 

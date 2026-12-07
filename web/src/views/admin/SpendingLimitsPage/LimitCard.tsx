@@ -114,7 +114,7 @@ function InsetDivider() {
       gap={0}
       alignItems="stretch"
       height="auto"
-      className="mx-2"
+      padding={[0, 2]}
     >
       <Divider paddingParallel={0} paddingPerpendicular={0} />
     </Section>
@@ -346,7 +346,7 @@ export default function LimitCard({
         gap={0}
         alignItems="start"
         height="auto"
-        className="mx-2 mt-4"
+        padding={[4, 2, 0, 2]}
       >
         <Button
           icon={SvgPlusCircle}
@@ -508,7 +508,7 @@ export default function LimitCard({
           </Section>
         </Section>
         {usagePercent !== null && !inactive && (
-          <Section gap={0} width="auto" height="auto" className="mx-1 mb-1">
+          <Section gap={0} width="auto" height="auto" padding={[0, 1, 1, 1]}>
             <Section
               flexDirection="row"
               gap={1}
@@ -607,7 +607,7 @@ export default function LimitCard({
             gap={0}
             alignItems="stretch"
             height="auto"
-            className="mx-2 mb-2"
+            padding={[0, 2, 2, 2]}
           >
             {!canEdit && readOnlyNote && (
               <Section
@@ -615,7 +615,7 @@ export default function LimitCard({
                 gap={0}
                 alignItems="start"
                 height="auto"
-                className="mx-2 mb-4"
+                padding={[0, 2, 4, 2]}
               >
                 <Text font="secondary-body" color="text-03">
                   {readOnlyNote}
@@ -629,12 +629,12 @@ export default function LimitCard({
                   gap={0}
                   alignItems="stretch"
                   height="auto"
-                  className="mx-2 mt-2 mb-4"
+                  padding={[2, 2, 4, 2]}
                 >
                   {targetField}
                 </Section>
                 <InsetDivider />
-                <Section gap={0} height="auto" className="mb-2" />
+                <Section gap={0} height="auto" padding={[0, 0, 2, 0]} />
               </>
             )}
             <Section gap={2} alignItems="stretch" height="auto">
@@ -646,7 +646,7 @@ export default function LimitCard({
               alignItems="stretch"
               gap={0}
               height="auto"
-              className="my-4"
+              padding={[4, 0]}
             >
               <InsetDivider />
             </Section>
@@ -655,7 +655,7 @@ export default function LimitCard({
               gap={0}
               alignItems="start"
               height="auto"
-              className="mx-2"
+              padding={[0, 2]}
             >
               <Text font="main-ui-action" color="text-04">
                 {t("card.modelBudget.title")}
@@ -669,7 +669,7 @@ export default function LimitCard({
                 gap={2}
                 alignItems="stretch"
                 height="auto"
-                className="mt-2"
+                padding={[2, 0, 0, 0]}
               >
                 {rows(modelLimits)}
               </Section>
@@ -682,7 +682,7 @@ export default function LimitCard({
                   alignItems="stretch"
                   gap={0}
                   height="auto"
-                  className="my-4"
+                  padding={[4, 0]}
                 >
                   <InsetDivider />
                 </Section>
@@ -691,7 +691,7 @@ export default function LimitCard({
                   gap={0}
                   alignItems="start"
                   height="auto"
-                  className="mx-2"
+                  padding={[0, 2]}
                 >
                   <Text font="main-ui-action" color="text-04">
                     {t("alerts.title")}
@@ -713,7 +713,7 @@ export default function LimitCard({
                 width="auto"
                 gap={0}
                 height="auto"
-                className="mx-2 mt-2"
+                padding={[2, 2, 0, 2]}
               >
                 <InsetDivider />
               </Section>

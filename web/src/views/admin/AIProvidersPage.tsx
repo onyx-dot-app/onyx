@@ -301,9 +301,9 @@ function ExistingProviderCard({
                       height="fit"
                       gap={0.25}
                       wrap
-                      // Level with the action icons, which sit 0.25rem inside
-                      // their buttons; the top side is the gap to the buttons.
-                      padding={1}
+                      // The badges' end edge lines up with the action icons,
+                      // which sit 0.375rem inside their 1.75rem buttons.
+                      padding={[0, 1.5, 1, 1.5]}
                     >
                       {CAPABILITY_ORDER.filter((capability) =>
                         defaultCapabilities.includes(capability)

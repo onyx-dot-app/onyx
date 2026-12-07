@@ -391,7 +391,7 @@ function CheckGroup({
         alignItems="stretch"
         height="fit"
         gap={1}
-        className="mt-1"
+        padding={[1, 0, 0, 0]}
       >
         {checks.map((check) => (
           // The backend repeats some checks across capabilities under the

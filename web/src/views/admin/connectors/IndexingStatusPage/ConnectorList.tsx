@@ -194,7 +194,7 @@ export default function ConnectorList({
         gap={2}
         height="fit"
         wrap
-        className="mx-2"
+        padding={[0, 2]}
       >
         <Section height="fit" className="min-w-40 flex-1">
           <InputTypeIn
