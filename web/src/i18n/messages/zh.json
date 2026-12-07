@@ -14659,6 +14659,9 @@
         "allConnectors": {
           "label": "查看全部 50+ 个连接器"
         },
+        "continue": {
+          "label": "继续"
+        },
         "description": {
           "engineering": "Onyx 根据你连接的内容回答。工程文档类问题，从文档所在的地方开始。",
           "hr": "Onyx 根据你连接的内容回答。政策与人事类问题，先从员工手册开始。",

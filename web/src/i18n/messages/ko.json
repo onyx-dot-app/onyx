@@ -14659,6 +14659,9 @@
         "allConnectors": {
           "label": "50개 이상의 커넥터 모두 보기"
         },
+        "continue": {
+          "label": "계속"
+        },
         "description": {
           "engineering": "Onyx는 연결한 내용으로 답변합니다. 엔지니어링 문서는 문서가 있는 곳부터 시작하세요.",
           "hr": "Onyx는 연결한 내용으로 답변합니다. 정책과 HR은 직원 핸드북부터 시작하세요.",

@@ -1,7 +1,10 @@
 "use client";
 
 import { useNavigation, useSearchParams } from "@opal/navigation";
-import { useConnectorReturn } from "@/lib/connectors/returnTo";
+import {
+  useConnectorReturn,
+  withConnectorReturn,
+} from "@/lib/connectors/returnTo";
 import { mutate } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
@@ -1004,7 +1007,11 @@ export function AddConnectorForm({ connector, edit }: AddConnectorFormProps) {
                             prominence="secondary"
                             onClick={() =>
                               navigation.go(
-                                `/admin/connectors/${connector}?mode=federated`
+                                withConnectorReturn(
+                                  `/admin/connectors/${connector}?mode=federated`,
+                                  returnTo
+                                ) ??
+                                  `/admin/connectors/${connector}?mode=federated`
                               )
                             }
                           >

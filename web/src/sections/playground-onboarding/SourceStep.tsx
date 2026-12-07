@@ -5,8 +5,9 @@ import { SvgPlug, SvgZap } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import useCCPairs from "@/hooks/useCCPairs";
+import { useFederatedConnectors } from "@/lib/connectors/hooks";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { withConnectorReturn } from "@/lib/connectors/returnTo";
 import { capReached } from "@/lib/playground/caps";
@@ -46,7 +47,8 @@ interface SourceStepProps {
   record: PlaygroundOnboarding;
   disabled: boolean;
   onSkip: () => void;
-  /** Called once a connector exists, such as one added from the admin pages. */
+  /** Moves on once a connector exists, such as one added from the admin
+   * pages. */
   onConnectorAdded: () => void;
 }
 
@@ -63,10 +65,15 @@ export default function SourceStep({
   const navigation = useNavigation();
   const { caps } = usePlaygroundCaps();
   const { ccPairs } = useCCPairs();
-  const hasConnector = ccPairs.length > 0;
+  const { data: federated } = useFederatedConnectors();
+  const hasConnector = ccPairs.length > 0 || (federated?.length ?? 0) > 0;
+  // Moves on by itself once, when no other save runs; "Continue" retries.
+  const movedOn = useRef(false);
   useEffect(() => {
-    if (hasConnector) onConnectorAdded();
-  }, [hasConnector, onConnectorAdded]);
+    if (!hasConnector || disabled || movedOn.current) return;
+    movedOn.current = true;
+    onConnectorAdded();
+  }, [hasConnector, disabled, onConnectorAdded]);
   // At the cap the admin pages refuse a new connector, so the rows close too.
   const closed = disabled || capReached(caps.connectors);
   function goBackHereFrom(path: string): void {
@@ -119,9 +126,15 @@ export default function SourceStep({
       </Section>
       <PlaygroundCapsNotice caps={caps} />
       <Section alignItems="center" height="fit">
-        <Button prominence="tertiary" disabled={disabled} onClick={onSkip}>
-          {t("skip.label")}
-        </Button>
+        {hasConnector ? (
+          <Button disabled={disabled} onClick={onConnectorAdded}>
+            {t("continue.label")}
+          </Button>
+        ) : (
+          <Button prominence="tertiary" disabled={disabled} onClick={onSkip}>
+            {t("skip.label")}
+          </Button>
+        )}
       </Section>
     </>
   );

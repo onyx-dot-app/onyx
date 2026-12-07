@@ -14659,6 +14659,9 @@
         "allConnectors": {
           "label": "Voir les 50+ connecteurs"
         },
+        "continue": {
+          "label": "Continuer"
+        },
         "description": {
           "engineering": "Onyx répond à partir de ce que vous connectez. Pour la documentation technique, commencez là où elle se trouve.",
           "hr": "Onyx répond à partir de ce que vous connectez. Pour les politiques et les RH, commencez par votre manuel.",

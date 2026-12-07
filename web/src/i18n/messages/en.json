@@ -14659,6 +14659,9 @@
         "allConnectors": {
           "label": "See all 50+ connectors"
         },
+        "continue": {
+          "label": "Continue"
+        },
         "description": {
           "engineering": "Onyx answers from what you connect. For engineering docs, start where they live.",
           "hr": "Onyx answers from what you connect. For policies and HR, start with your handbook.",
