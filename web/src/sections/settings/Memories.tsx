@@ -11,7 +11,6 @@ import MemoriesModal, {
 } from "@/refresh-components/modals/MemoriesModal";
 import MemoryEditInput from "@/sections/settings/MemoryEditInput";
 import type { MemoryFile } from "@/lib/types";
-import { withoutMetadata } from "@/sections/settings/MemoryFileLines";
 import { useSettings } from "@/lib/settings/hooks";
 import { useUser } from "@/providers/UserProvider";
 
@@ -25,7 +24,7 @@ function firstEntry(content: string): string {
     .split("\n")
     .map((text) => text.trim())
     .find((text) => text.length > 0 && !text.startsWith("#"));
-  return withoutMetadata((line ?? "").replace(/^[-*]\s+/, ""));
+  return (line ?? "").replace(/^[-*]\s+/, "");
 }
 
 /** The user's memory files, read-only. A user changes memory by chatting. */

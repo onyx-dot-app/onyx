@@ -1,12 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, InputTypeIn } from "@opal/components";
-import { SvgArrowUp } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { useSettings } from "@/lib/settings/hooks";
+import BaseInputBar from "@/sections/input/BaseInputBar";
 
 interface MemoryEditInputProps {
   /** The memory file the request is about; null for memory in general. */
@@ -15,8 +13,8 @@ interface MemoryEditInputProps {
   onSend?: () => void;
 }
 
-/** A request to change memory. Sending opens a new chat that sends it at
- * once, since only a chat changes memory. */
+/** A request to change memory, in the chat input's own shell. Sending opens
+ * a new chat that sends it at once, since only a chat changes memory. */
 export default function MemoryEditInput({
   path,
   onSend,
@@ -24,11 +22,10 @@ export default function MemoryEditInput({
   const t = useTranslations("settings.memory");
   const navigation = useNavigation();
   const { appName } = useSettings();
-  const [request, setRequest] = useState("");
 
-  function send() {
-    const text = request.trim();
-    if (!text) return;
+  function send(message: string) {
+    const text = message.trim();
+    if (!text) return false;
     const prefix = path ? t("editPrompt.file", { path }) : t("editPrompt.any");
     const params = new URLSearchParams({
       [SEARCH_PARAM_NAMES.USER_PROMPT]: `${prefix}${text}`,
@@ -36,27 +33,14 @@ export default function MemoryEditInput({
     });
     onSend?.();
     navigation.go(`/app?${params.toString()}`);
+    return true;
   }
 
   return (
-    <InputTypeIn
-      aria-label={t("editInput.placeholder", { appName })}
+    <BaseInputBar
+      onSubmit={send}
+      isRunning={false}
       placeholder={t("editInput.placeholder", { appName })}
-      value={request}
-      onChange={(event) => setRequest(event.target.value)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") send();
-      }}
-      rightChildren={
-        <Button
-          icon={SvgArrowUp}
-          prominence="tertiary"
-          size="sm"
-          aria-label={t("editInput.send")}
-          disabled={!request.trim()}
-          onClick={send}
-        />
-      }
     />
   );
 }

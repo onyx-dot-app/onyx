@@ -15175,8 +15175,7 @@
     },
     "memory": {
       "editInput": {
-        "placeholder": "Diga ao {appName} o que mudar",
-        "send": "Enviar"
+        "placeholder": "Diga ao {appName} o que mudar"
       },
       "editPrompt": {
         "any": "Atualize minha memória: ",

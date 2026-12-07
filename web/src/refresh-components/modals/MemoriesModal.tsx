@@ -73,7 +73,18 @@ export default function MemoriesModal({
 
   return (
     <Modal open onOpenChange={(open) => !open && close?.()}>
-      <Modal.Content width="lg" height="full">
+      <Modal.Content
+        width="lg"
+        height="full"
+        bottomSlot={
+          canEdit && (
+            <MemoryEditInput
+              path={shown && shown.path !== MEMORY_INDEX ? shown.path : null}
+              onSend={() => close?.()}
+            />
+          )
+        }
+      >
         <Modal.Header
           icon={SvgBrain}
           title={t("title")}
@@ -157,16 +168,6 @@ export default function MemoriesModal({
             )}
           </SplitCard>
         </Modal.Body>
-        {canEdit && (
-          <Modal.Footer>
-            <Section height="auto">
-              <MemoryEditInput
-                path={shown && shown.path !== MEMORY_INDEX ? shown.path : null}
-                onSend={() => close?.()}
-              />
-            </Section>
-          </Modal.Footer>
-        )}
       </Modal.Content>
     </Modal>
   );

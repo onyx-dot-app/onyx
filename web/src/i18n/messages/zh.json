@@ -15175,8 +15175,7 @@
     },
     "memory": {
       "editInput": {
-        "placeholder": "告诉 {appName} 要更改什么",
-        "send": "发送"
+        "placeholder": "告诉 {appName} 要更改什么"
       },
       "editPrompt": {
         "any": "更新我的记忆：",

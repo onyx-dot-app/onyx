@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@tests/setup/test-utils";
+import { render, screen, setupUser } from "@tests/setup/test-utils";
 import MemoriesModal from "@/refresh-components/modals/MemoriesModal";
 
 const mockUseUser = jest.fn();
@@ -27,16 +27,16 @@ function renderModal(enableMemoryTool: boolean) {
   render(<MemoriesModal />);
 }
 
-const EDIT_INPUT = "Tell Onyx what to change";
+const EDIT_INPUT = { name: "Message input" };
 
 test("With no files, the window explains memory and offers the edit input", () => {
   renderModal(true);
-  expect(screen.getByPlaceholderText(EDIT_INPUT)).toBeInTheDocument();
+  expect(screen.getByRole("textbox", EDIT_INPUT)).toBeInTheDocument();
 });
 
 test("The edit input is hidden while the memory tool is off", () => {
   renderModal(false);
-  expect(screen.queryByPlaceholderText(EDIT_INPUT)).not.toBeInTheDocument();
+  expect(screen.queryByRole("textbox", EDIT_INPUT)).not.toBeInTheDocument();
 });
 
 test("Sending a request opens a chat that sends it about the open file", async () => {
@@ -57,9 +57,11 @@ test("Sending a request opens a chat that sends it about the open file", async (
     refreshUser: jest.fn(),
   });
   render(<MemoriesModal initialPath="travel.md" />);
-  const input = screen.getByPlaceholderText(EDIT_INPUT);
-  fireEvent.change(input, { target: { value: "I prefer planes now" } });
-  fireEvent.keyDown(input, { key: "Enter" });
+  const user = setupUser();
+  await user.type(
+    screen.getByRole("textbox", EDIT_INPUT),
+    "I prefer planes now{Enter}"
+  );
   const url = new URL(mockGo.mock.calls[0][0], "http://x");
   expect(url.pathname).toBe("/app");
   expect(url.searchParams.get("user-prompt")).toBe(

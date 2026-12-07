@@ -15175,8 +15175,7 @@
     },
     "memory": {
       "editInput": {
-        "placeholder": "変更内容を {appName} に伝えてください",
-        "send": "送信"
+        "placeholder": "変更内容を {appName} に伝えてください"
       },
       "editPrompt": {
         "any": "メモリを更新してください: ",

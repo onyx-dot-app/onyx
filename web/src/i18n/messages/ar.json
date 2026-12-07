@@ -15175,8 +15175,7 @@
     },
     "memory": {
       "editInput": {
-        "placeholder": "أخبر {appName} بما يجب تغييره",
-        "send": "إرسال"
+        "placeholder": "أخبر {appName} بما يجب تغييره"
       },
       "editPrompt": {
         "any": "حدّث ذاكرتي: ",

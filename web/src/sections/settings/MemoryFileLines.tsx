@@ -75,11 +75,6 @@ function withFileLinks(line: string): string {
   );
 }
 
-/** An entry without its trailing metadata, such as `[added: 2026-12-07]`. */
-export function withoutMetadata(line: string): string {
-  return line.replace(/\s*\[[^\]]*:[^\]]*\]$/, "");
-}
-
 interface MemoryFileLinesProps {
   file: MemoryFile;
   /** Opens another memory file that the file links to. */
@@ -132,7 +127,7 @@ export default function MemoryFileLines({
               height="auto"
             >
               <CompactMarkdown components={components}>
-                {withFileLinks(withoutMetadata(line))}
+                {withFileLinks(line)}
               </CompactMarkdown>
               {sources && sources.chats.length > 0 && (
                 <LineSources sources={sources} onOpenChat={onOpenChat} />
