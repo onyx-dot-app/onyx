@@ -270,3 +270,78 @@ def test_a_bundle_without_commands_is_stored_as_normalized() -> None:
         assert not any(
             name.startswith("onyx-commands/") for name in bundle_zip.namelist()
         )
+
+
+@pytest.mark.parametrize(
+    ("hint_line", "hint"),
+    [
+        ("argument-hint: [pr-number] [priority]", "[pr-number] [priority]"),
+        ("argument-hint: [message]", "[message]"),
+        ("argument-hint: '<branch>'", "<branch>"),
+    ],
+)
+def test_an_argument_hint_keeps_the_text_as_written(hint_line: str, hint: str) -> None:
+    bundle = read_plugin_bundle(
+        _zip(
+            {
+                ".claude-plugin/plugin.json": _plugin(),
+                "commands/review.md": (
+                    f"---\ndescription: Review it.\n{hint_line}\n---\n\nReview.\n"
+                ),
+            }
+        )
+    )
+    assert bundle.warnings == []
+    assert bundle.skills[0].content.description == f"Review it. Arguments: {hint}"
+
+
+def test_a_command_that_uses_plugin_files_is_skipped() -> None:
+    bundle = read_plugin_bundle(
+        _zip(
+            {
+                ".claude-plugin/plugin.json": _plugin(),
+                "commands/review.md": "Run ${CLAUDE_PLUGIN_ROOT}/scripts/review.py.",
+                "commands/plain.md": "Say hello.",
+                "scripts/review.py": "print('x')",
+            }
+        )
+    )
+    assert [skill.content.name for skill in bundle.skills] == ["plain"]
+    assert bundle.warnings == [
+        "Onyx skips the command 'review'. It uses the plugin's files through "
+        "CLAUDE_PLUGIN_ROOT, and Onyx does not give commands those files."
+    ]
+
+
+def test_huge_and_nan_timeouts_do_not_fail_the_upload() -> None:
+    hooks = (
+        '{"hooks": {"Stop": [{"hooks": ['
+        '{"type": "command", "command": "a", "timeout": 1' + "0" * 400 + "},"
+        '{"type": "command", "command": "b", "timeout": NaN}'
+        "]}]}}"
+    )
+    bundle = read_plugin_bundle(
+        _zip({".claude-plugin/plugin.json": _plugin(), "hooks/hooks.json": hooks})
+    )
+    assert [hook.timeout_seconds for hook in bundle.hooks] == [600, None]
+
+
+def test_bidi_controls_are_removed_from_commands_and_matchers() -> None:
+    bundle = read_plugin_bundle(
+        _zip(
+            {
+                ".claude-plugin/plugin.json": _plugin(),
+                "hooks/hooks.json": _hooks(
+                    {
+                        "PreToolUse": [
+                            {
+                                "matcher": "Bash‮",
+                                "hooks": [_command("echo ‮ok‬")],
+                            }
+                        ]
+                    }
+                ),
+            }
+        )
+    )
+    assert (bundle.hooks[0].matcher, bundle.hooks[0].command) == ("Bash", "echo ok")

@@ -332,8 +332,16 @@ def test_not_supported_entries_name_the_parts_onyx_does_not_run(
             "ruby-lsp/.claude-plugin/plugin.json": json.dumps(
                 {"name": "ruby-lsp", "lspServers": {"ruby": {"command": "ruby-lsp"}}}
             ).encode(),
-            "kit/commands/review.md": b"Review the diff.\n",
             "kit/agents/team.md": b"A team.\n",
+            "kit/hooks/hooks.json": json.dumps(
+                {
+                    "hooks": {
+                        "Notification": [
+                            {"hooks": [{"type": "command", "command": "x"}]}
+                        ]
+                    }
+                }
+            ).encode(),
         },
     )
     preview = api.preview_marketplace(
@@ -343,7 +351,7 @@ def test_not_supported_entries_name_the_parts_onyx_does_not_run(
     )
     expected = {
         "ruby-lsp": [PluginUnusedPart.LSP_SERVERS],
-        "kit": [PluginUnusedPart.COMMANDS, PluginUnusedPart.AGENTS],
+        "kit": [PluginUnusedPart.AGENTS, PluginUnusedPart.HOOKS],
     }
     assert {entry.key: entry.unused_parts for entry in preview.entries} == expected
 

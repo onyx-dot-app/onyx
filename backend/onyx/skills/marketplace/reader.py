@@ -54,6 +54,7 @@ from onyx.skills.plugin_bundle import (
     skills_field_folders,
     unused_parts,
 )
+from onyx.skills.plugin_hooks import HOOKS_JSON_PATH
 from onyx.utils.github import GITHUB_REPOSITORY_COMPONENT_PATTERN
 from onyx.utils.threadpool_concurrency import run_calls_in_parallel
 
@@ -188,6 +189,16 @@ def _plugin_files(
                 if isinstance(server_file, str):
                     with suppress(ValueError):
                         server_paths.add(relative_bundle_path(server_file))
+            # Hook configs too: hooks/hooks.json and the files that 'hooks'
+            # names.
+            server_paths.add(HOOKS_JSON_PATH)
+            declared_hooks = manifest.get("hooks")
+            for hook_file in (
+                declared_hooks if isinstance(declared_hooks, list) else [declared_hooks]
+            ):
+                if isinstance(hook_file, str):
+                    with suppress(ValueError):
+                        server_paths.add(relative_bundle_path(hook_file))
             server_paths.discard("")
             kept = listed_skill_paths(
                 repository,

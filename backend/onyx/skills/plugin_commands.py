@@ -7,6 +7,8 @@ as a skill named after the file: the bundle gets a generated
 """
 
 import io
+import json
+import re
 import zipfile
 from collections.abc import Collection, Mapping
 from typing import Final
@@ -21,6 +23,12 @@ COMMANDS_DIR: Final = "commands"
 # files that an upload puts there are replaced.
 COMMAND_SKILLS_DIR: Final = "onyx-commands"
 _ARGUMENTS_PLACEHOLDER: Final = "$ARGUMENTS"
+_PLUGIN_ROOT_VARIABLE: Final = "CLAUDE_PLUGIN_ROOT"
+# Authors often write `argument-hint: [pr-number] [priority]` without quotes,
+# which is not valid YAML or parses as a list. Onyx keeps the text as written.
+_ARGUMENT_HINT_LINE: Final = re.compile(
+    r"^argument-hint:[ \t]*(.*?)[ \t]*$", re.MULTILINE
+)
 _ZIP_DATE_TIME: Final = (1980, 1, 1, 0, 0, 0)
 
 
@@ -36,19 +44,24 @@ def _command_skill_md(
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         return None, f"Onyx skips the command '{name}'. It is not UTF-8 text."
+    if _PLUGIN_ROOT_VARIABLE in text:
+        return None, (
+            f"Onyx skips the command '{name}'. It uses the plugin's files through "
+            f"{_PLUGIN_ROOT_VARIABLE}, and Onyx does not give commands those files."
+        )
     frontmatter: dict[object, object] = {}
     body = text
+    argument_hint: str | None = None
     if text.startswith("---"):
         try:
-            frontmatter, body = parse_skill_md_frontmatter(raw)
+            frontmatter, body, argument_hint = _frontmatter(text)
         except OnyxError as exc:
             return None, f"Onyx skips the command '{name}'. {exc.detail}"
     description = frontmatter.get("description")
     if not isinstance(description, str) or not description.strip():
         description = f"The /{name} command of the {plugin_name} plugin."
-    argument_hint = frontmatter.get("argument-hint")
-    if isinstance(argument_hint, str) and argument_hint.strip():
-        description = f"{description.strip()} Arguments: {argument_hint.strip()}"
+    if argument_hint:
+        description = f"{description.strip()} Arguments: {argument_hint}"
     instructions = body.strip()
     if _ARGUMENTS_PLACEHOLDER in instructions:
         instructions = (
@@ -63,6 +76,25 @@ def _command_skill_md(
     except OnyxError as exc:
         return None, f"Onyx skips the command '{name}'. {exc.detail}"
     return skill_md, None
+
+
+def _frontmatter(text: str) -> tuple[dict[object, object], str, str | None]:
+    """A command's frontmatter, body and argument hint. The hint is the text of
+    its line, so an unquoted `[arg]` neither fails the parse nor becomes a
+    list."""
+    header = text.split("\n---", 1)[0]
+    match = _ARGUMENT_HINT_LINE.search(header)
+    hint = match.group(1).strip() if match else None
+    if match and hint:
+        if len(hint) >= 2 and hint[0] == hint[-1] and hint[0] in "\"'":
+            hint = hint[1:-1].strip()
+        text = (
+            text[: match.start()]
+            + f"argument-hint: {json.dumps(hint)}"
+            + text[match.end() :]
+        )
+    frontmatter, body = parse_skill_md_frontmatter(text.encode("utf-8"))
+    return frontmatter, body, hint or None
 
 
 def command_skill_files(

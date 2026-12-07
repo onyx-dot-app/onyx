@@ -499,6 +499,9 @@ def _with_command_skills(
 ) -> tuple[bytes, list[PluginBundleSkill]]:
     """The bundle with the generated command skills, and those skills."""
     content = with_command_skills(content, commands)
+    # The generated files must keep the bundle within the upload limits, or
+    # the stored bundle cannot be read again.
+    normalize_custom_bundle(content, layout=PLUGIN_BUNDLE_LAYOUT)
     with open_bundle_zip(content) as bundle_zip:
         skills = [
             _skill(bundle_zip, command_skill_folder(path.split("/")[1]))

@@ -11,6 +11,7 @@ Every entry is kept. An entry that Onyx does not run (another event or type)
 carries the reason, so people can see what Onyx skips.
 """
 
+import math
 from collections.abc import Callable
 from typing import Final
 
@@ -20,6 +21,7 @@ from onyx.skills.models import (
     SUPPORTED_HOOK_EVENTS,
     SUPPORTED_HOOK_TYPES,
     PluginHook,
+    strip_bidi_controls,
 )
 
 HOOKS_JSON_PATH: Final = "hooks/hooks.json"
@@ -46,15 +48,21 @@ def _event_groups(config: JsonValue) -> dict[str, JsonValue] | None:
 
 def _matcher(group: dict[str, JsonValue]) -> str | None:
     matcher = group.get("matcher")
-    if not isinstance(matcher, str) or matcher.strip() in {"", "*"}:
+    if not isinstance(matcher, str):
         return None
-    return matcher.strip()
+    matcher = strip_bidi_controls(matcher).strip()
+    return None if matcher in {"", "*"} else matcher
 
 
 def _timeout(value: JsonValue) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, int | float) or value <= 0:
+    if isinstance(value, bool) or not isinstance(value, int | float):
         return None
-    return min(float(value), MAX_HOOK_TIMEOUT_SECONDS)
+    # Compare before converting: a huge JSON integer overflows float().
+    if value >= MAX_HOOK_TIMEOUT_SECONDS:
+        return float(MAX_HOOK_TIMEOUT_SECONDS)
+    if math.isnan(value) or value <= 0:
+        return None
+    return float(value)
 
 
 def _unsupported_reason(event: str, hook_type: str, command: str | None) -> str | None:
@@ -98,8 +106,8 @@ def _config_hooks(config: JsonValue, source: str) -> tuple[list[PluginHook], lis
                     continue
                 raw_command = entry.get("command")
                 command = (
-                    raw_command.strip()
-                    if isinstance(raw_command, str) and raw_command.strip()
+                    strip_bidi_controls(raw_command).strip() or None
+                    if isinstance(raw_command, str)
                     else None
                 )
                 hooks.append(

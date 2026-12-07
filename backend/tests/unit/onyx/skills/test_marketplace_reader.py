@@ -925,3 +925,30 @@ def test_deeply_nested_marketplace_json_fails_cleanly() -> None:
     result = read_marketplace(RepositoryArchive(files={CLAUDE: _DEEP}), None)
     assert isinstance(result, FailedMarketplace)
     assert "nested too deeply" in result.reason
+
+
+def test_a_listed_root_entry_keeps_its_hook_configs() -> None:
+    hooks = json.dumps(
+        {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "echo"}]}]}}
+    ).encode()
+    files = {
+        CLAUDE: catalog(
+            {
+                "name": "kit",
+                "source": "./",
+                "skills": ["./skills/kit"],
+                "hooks": "./config/extra-hooks.json",
+            }
+        ),
+        "skills/kit/SKILL.md": skill_md("kit"),
+        "hooks/hooks.json": hooks,
+        "config/extra-hooks.json": hooks,
+        "docs/notes.md": b"not kept",
+    }
+    entry = _ready(_complete(files), "kit")
+    assert _bundle_paths(entry) == [
+        ".claude-plugin/plugin.json",
+        "config/extra-hooks.json",
+        "hooks/hooks.json",
+        "skills/kit/SKILL.md",
+    ]
