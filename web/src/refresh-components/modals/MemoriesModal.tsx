@@ -11,6 +11,7 @@ import {
 } from "@opal/components";
 import { SvgBrain, SvgFileText } from "@opal/icons";
 import { SvgEmpty } from "@opal/illustrations";
+import { LineLoader } from "@opal/loaders";
 import { IllustrationContent, Section, SplitCard } from "@opal/layouts";
 import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
@@ -49,23 +50,28 @@ export default function MemoriesModal({
   const close = useModalClose(onClose);
   const { user, refreshUser } = useUser();
   const [selected, setSelected] = useState(initialPath ?? MEMORY_INDEX);
+  // The files as of this open; the cached user can predate a new file.
+  const [refreshed, setRefreshed] = useState(false);
 
   // Once per open: refreshUser is a new function on every provider render.
   useEffect(() => {
-    void refreshUser();
+    void refreshUser().finally(() => setRefreshed(true));
   }, []);
 
   const files = sortMemoryFiles(user?.personalization?.memories ?? []);
   // A file the caller asked for that no longer exists shows as missing, not as
   // another file.
-  const missingPath =
+  const asked =
     initialPath !== undefined &&
     selected === initialPath &&
     !files.some((file) => file.path === initialPath)
       ? initialPath
       : null;
+  // Until the refresh ends, the file can still arrive.
+  const loading = asked !== null && !refreshed;
+  const missingPath = loading ? null : asked;
   const shown =
-    missingPath === null
+    asked === null
       ? (files.find((file) => file.path === selected) ?? files[0])
       : undefined;
   // Without the memory tool, a chat cannot change memory.
@@ -119,7 +125,9 @@ export default function MemoriesModal({
               </Section>
             }
           >
-            {!shown ? (
+            {loading ? (
+              <LineLoader lines={3} width="2/3" />
+            ) : !shown ? (
               <IllustrationContent
                 size="md"
                 illustration={SvgEmpty}

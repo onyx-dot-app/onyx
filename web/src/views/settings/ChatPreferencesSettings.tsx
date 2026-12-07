@@ -354,7 +354,10 @@ export default function ChatPreferencesSettings() {
   }, [user?.preferences.voice_playback_speed]);
 
   const settings = useSettings();
-  const memoryEnabled = settings.memory_enabled ?? true;
+  // Hidden until the settings load: the defaults do not know the admin's
+  // switch. A response without the field means memory is on.
+  const memoryEnabled =
+    !settings.isLoading && !settings.error && (settings.memory_enabled ?? true);
   const { defaultText } = useLanguageModels();
   // The user's default as a configuration id; null means the global default.
   const defaultModelConfigId = user?.preferences?.default_model

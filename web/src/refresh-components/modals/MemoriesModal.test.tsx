@@ -1,4 +1,5 @@
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import { act, render, screen, setupUser } from "@tests/setup/test-utils";
+import type { ReactElement } from "react";
 import MemoriesModal from "@/refresh-components/modals/MemoriesModal";
 
 const mockUseUser = jest.fn();
@@ -17,25 +18,32 @@ jest.mock("@/lib/settings/hooks", () => ({
   useSettings: () => ({ appName: "Onyx" }),
 }));
 
-function renderModal(enableMemoryTool: boolean) {
+/** Renders the window and lets its refresh of the files settle. */
+async function renderSettled(ui: ReactElement) {
+  await act(async () => {
+    render(ui);
+  });
+}
+
+async function renderModal(enableMemoryTool: boolean) {
   mockUseUser.mockReturnValue({
     user: {
       personalization: { memories: [], enable_memory_tool: enableMemoryTool },
     },
-    refreshUser: jest.fn(),
+    refreshUser: jest.fn().mockResolvedValue(undefined),
   });
-  render(<MemoriesModal />);
+  await renderSettled(<MemoriesModal />);
 }
 
 const EDIT_INPUT = { name: "Message input" };
 
-test("With no files, the window explains memory and offers the edit input", () => {
-  renderModal(true);
+test("With no files, the window explains memory and offers the edit input", async () => {
+  await renderModal(true);
   expect(screen.getByRole("textbox", EDIT_INPUT)).toBeInTheDocument();
 });
 
-test("The edit input is hidden while the memory tool is off", () => {
-  renderModal(false);
+test("The edit input is hidden while the memory tool is off", async () => {
+  await renderModal(false);
   expect(screen.queryByRole("textbox", EDIT_INPUT)).not.toBeInTheDocument();
 });
 
@@ -54,9 +62,9 @@ test("Sending a request opens a chat that sends it about the open file", async (
         enable_memory_tool: true,
       },
     },
-    refreshUser: jest.fn(),
+    refreshUser: jest.fn().mockResolvedValue(undefined),
   });
-  render(<MemoriesModal initialPath="travel.md" />);
+  await renderSettled(<MemoriesModal initialPath="travel.md" />);
   const user = setupUser();
   await user.type(
     screen.getByRole("textbox", EDIT_INPUT),
@@ -70,7 +78,7 @@ test("Sending a request opens a chat that sends it about the open file", async (
   expect(url.searchParams.get("send-on-load")).toBe("true");
 });
 
-test("A file opened by name that is gone shows as missing", () => {
+test("A file opened by name that is gone shows as missing once the files load", async () => {
   mockUseUser.mockReturnValue({
     user: {
       personalization: {
@@ -85,10 +93,14 @@ test("A file opened by name that is gone shows as missing", () => {
         enable_memory_tool: true,
       },
     },
-    refreshUser: jest.fn(),
+    refreshUser: jest.fn().mockResolvedValue(undefined),
   });
   render(<MemoriesModal initialPath="topics/home.md" />);
+  // The cached files can predate it, so the window waits for the refresh.
   expect(
-    screen.getByText("topics/home.md no longer exists")
+    screen.queryByText("topics/home.md no longer exists")
+  ).not.toBeInTheDocument();
+  expect(
+    await screen.findByText("topics/home.md no longer exists")
   ).toBeInTheDocument();
 });

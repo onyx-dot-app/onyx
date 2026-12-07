@@ -696,9 +696,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     isSearch ||
     (isNewSession && state.phase === "idle" && state.appMode === "search");
 
-  // A link that fills the composer with a request (such as Edit Memory)
+  // A link that fills the composer with a request (such as a memory edit)
   // asks the assistant, so it opens in chat mode, also over search results.
-  const hasPrefilledPrompt = searchParams?.has(SEARCH_PARAM_NAMES.USER_PROMPT);
+  const prefilledPrompt = searchParams?.get(SEARCH_PARAM_NAMES.USER_PROMPT);
+  const hasPrefilledPrompt = prefilledPrompt != null;
   useEffect(() => {
     if (!isNewSession) return;
     if (hasPrefilledPrompt) resetQuery("chat");
@@ -762,18 +763,19 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       // so the user can see and refine their search query.
       // Incognito always routes to chat: the search path runs its own
       // persistence and none of the incognito safeguards. Search cannot use
-      // mentions, so a message with mentions routes to chat too. A prefilled
-      // link (such as Edit Memory) asks the assistant, even when a saved
-      // search preference loaded after the link set chat mode.
+      // mentions, so a message with mentions routes to chat too. The request
+      // a link prefilled (such as a memory edit) asks the assistant, even when
+      // a saved search preference loaded after the link set chat mode; a
+      // message the user wrote follows the mode they chose.
       await submitQuery(composed.message, () => onChat(composed), {
         chatOnly:
           incognitoEnabledRef.current ||
           composed.mentions.length > 0 ||
-          !!hasPrefilledPrompt,
+          composed.message === prefilledPrompt,
       });
     },
     [
-      hasPrefilledPrompt,
+      prefilledPrompt,
       currentChatSessionId,
       submitQuery,
       onChat,
