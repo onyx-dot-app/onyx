@@ -19,6 +19,7 @@ from onyx.db.memory import (
     MemoryEdit,
     edit_memory,
     list_memory_files,
+    memory_hash,
 )
 from onyx.db.models import Memory
 from onyx.llm.constants import APPROX_CHARS_PER_TOKEN
@@ -199,7 +200,7 @@ def _without_duplicate_entries(text: str) -> str:
 
 
 def _apply(
-    operation: DreamOperation, edit: MemoryEdit, read: dict[str, int]
+    operation: DreamOperation, edit: MemoryEdit, read: dict[str, str | None]
 ) -> str | None:
     """Apply one operation to the dream's locked edit, all or nothing; the
     reason it was skipped, or None."""
@@ -209,7 +210,7 @@ def _apply(
         return str(error)
     # The plan came from the files as the dream read them. A file that a chat
     # changed since then is left for the next dream.
-    if edit.revisions.get(path) != read.get(path):
+    if edit.hashes.get(path) != read.get(path):
         return "the file changed after the dream read it"
     text = edit.files.get(path)
     try:
@@ -240,7 +241,7 @@ def dream_user_memory(
             db_session=db_session,
         )
         memory_files = list(list_memory_files(user_id, db_session))
-        read = {f.path: f.revision for f in memory_files}
+        read = {f.path: memory_hash(f.memory_text) for f in memory_files}
         room = _room_chars(llm)
         memory = _memory_text(memory_files, min(MAX_MEMORY_CHARS, room // 2))
         chat_chars = min(MAX_CHAT_CHARS, room - len(memory))
@@ -291,10 +292,10 @@ def dream_user_memory(
     return result
 
 
-def _remove_duplicate_entries(edit: MemoryEdit, read: dict[str, int]) -> None:
+def _remove_duplicate_entries(edit: MemoryEdit, read: dict[str, str | None]) -> None:
     """Drop repeated bullet lines from each file the dream may change."""
     for path, text in list(edit.files.items()):
-        if edit.revisions.get(path) == read.get(path) and text is not None:
+        if edit.hashes.get(path) == read.get(path) and text is not None:
             edit.files[path] = _without_duplicate_entries(text)
 
 
