@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from uuid import uuid4
 
 import pytest
@@ -28,13 +29,14 @@ def test_lookup_asks_the_control_plane_once(monkeypatch: pytest.MonkeyPatch) -> 
         asked.append(email)
         return acme
 
-    def save(company: CompanyInfo | None) -> PlaygroundOnboarding:
+    def once(lookup: Callable[[], CompanyInfo | None]) -> PlaygroundOnboarding:
+        company = lookup()
         saved.append(company)
         return _record(company=company, lookup_done=True)
 
     monkeypatch.setattr(api, "load_onboarding", lambda: _record())
     monkeypatch.setattr(api, "_lookup_company", ask)
-    monkeypatch.setattr(api, "save_company_lookup", save)
+    monkeypatch.setattr(api, "lookup_company_once", once)
 
     record = api.lookup_company(CREATOR)
 

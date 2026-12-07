@@ -154,8 +154,9 @@ is logged and does not fail the sign-up. Admin routes under
 (`owner_user_id`) sets answers and the step (PATCH) and looks up the company
 once (`POST /company-lookup`). The EE hook `fetch_company_info` asks the control
 plane's `/company-info` with a 5 s timeout and returns None on any failure, so
-the web asks for the industry instead. Writers hold a lock and read Postgres,
-as the suggested-questions records do; the lookup runs outside the lock. `use_case_for` in
+the web asks for the industry instead. Writers and GET hold a lock and read
+Postgres, so an unlocked cache refill cannot bring back an older record; the
+lookup has its own lock, so it runs once without blocking answers. `use_case_for` in
 `onyx/server/features/suggested_questions/store.py` reads the record.
 
 **Two Alembic trees.** `backend/alembic/` migrates the tenant tables

@@ -107,18 +107,22 @@ def test_completing_ends_onboarding() -> None:
     assert record.completed_at is not None
 
 
-def test_company_lookup_is_stored_once(kv: _FakeKvStore) -> None:
+def test_company_lookup_runs_once(kv: _FakeKvStore) -> None:
     store.seed_onboarding(uuid4())
+    acme = CompanyInfo(company_name="Acme", industry="software")
+    asked: list[str] = []
 
-    first = store.save_company_lookup(
-        CompanyInfo(company_name="Acme", industry="software")
-    )
+    def lookup() -> CompanyInfo:
+        asked.append("asked")
+        return acme
+
+    first = store.lookup_company_once(lookup)
     writes = kv.writes
-    second = store.save_company_lookup(None)
+    second = store.lookup_company_once(lookup)
 
-    assert first is not None and second is not None
+    assert asked == ["asked"]
+    assert first.company == acme
     assert second.lookup_done
-    assert second.company == CompanyInfo(company_name="Acme", industry="software")
     assert kv.writes == writes
 
 

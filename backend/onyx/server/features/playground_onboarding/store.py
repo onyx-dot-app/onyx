@@ -21,6 +21,8 @@ from shared_configs.contextvars import get_current_tenant_id
 logger = setup_logger()
 
 _LOCK_TIMEOUT_S = 5.0
+# Covers the control plane's 5 s answer time.
+_LOOKUP_LOCK_TIMEOUT_S = 10.0
 
 
 def load_onboarding(refresh_cache: bool = False) -> PlaygroundOnboarding | None:
@@ -38,16 +40,27 @@ def _save(record: PlaygroundOnboarding) -> None:
     get_kv_store().store(KV_PLAYGROUND_ONBOARDING_KEY, record.model_dump(mode="json"))
 
 
+def _lock(name: str, timeout_s: float) -> AbstractContextManager[None]:
+    return cache_shared_lock(
+        lock_name=f"{name}:{get_current_tenant_id()}",
+        max_time_lock_held_s=timeout_s,
+        wait_for_lock_s=timeout_s,
+        logger=logger,
+    )
+
+
 def _record_lock() -> AbstractContextManager[None]:
     """Held around each read-change-store, so two tabs cannot drop each other's
     answers. Writers read Postgres, not the cache: an unlocked reader can refill
     the cache with an older value after a locked writer has saved."""
-    return cache_shared_lock(
-        lock_name=f"playground_onboarding:{get_current_tenant_id()}",
-        max_time_lock_held_s=_LOCK_TIMEOUT_S,
-        wait_for_lock_s=_LOCK_TIMEOUT_S,
-        logger=logger,
-    )
+    return _lock("playground_onboarding", _LOCK_TIMEOUT_S)
+
+
+def read_onboarding() -> PlaygroundOnboarding | None:
+    """The committed record, read under the writer lock: an unlocked read that
+    misses the cache could refill it with a record a writer just replaced."""
+    with _record_lock():
+        return load_onboarding(refresh_cache=True)
 
 
 def _change(
@@ -85,13 +98,18 @@ def update_onboarding(update: OnboardingUpdate) -> PlaygroundOnboarding:
     return _change(apply)
 
 
-def save_company_lookup(company: CompanyInfo | None) -> PlaygroundOnboarding:
-    """Stores the lookup result once. A later result is dropped, so the first
-    answer the creator saw stays."""
-    return _change(
-        lambda record: (
-            record
-            if record.lookup_done
-            else record.model_copy(update={"company": company, "lookup_done": True})
+def lookup_company_once(
+    lookup: Callable[[], CompanyInfo | None],
+) -> PlaygroundOnboarding:
+    """Runs `lookup` once per workspace and stores its result. A separate lock
+    holds concurrent lookups back without blocking answer updates."""
+    with _lock("playground_onboarding_lookup", _LOOKUP_LOCK_TIMEOUT_S):
+        record = load_onboarding(refresh_cache=True)
+        if record is not None and record.lookup_done:
+            return record
+        company = lookup()
+        return _change(
+            lambda current: current.model_copy(
+                update={"company": company, "lookup_done": True}
+            )
         )
-    )
