@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from onyx.auth.permissions import has_global_permission, require_permission
 from onyx.auth.users import current_chat_accessible_user, scope_exempt
 from onyx.db.engine.sql_engine import get_session
-from onyx.db.enums import LLMModelFlowType, ModelRole, Permission
+from onyx.db.enums import LLMModelFlowType, LLMProviderPurpose, ModelRole, Permission
 from onyx.db.llm import (
     ModelConfigurationWindow,
     apply_default_changes__no_commit,
@@ -33,6 +33,7 @@ from onyx.db.llm import (
     mark_model_configuration_visible,
     remove_llm_provider,
     require_router_model_configuration,
+    resolve_upsert_purpose,
     set_role_model,
     sync_model_configurations,
     update_default_vision_provider,
@@ -49,14 +50,12 @@ from onyx.llm.api_surfaces import SURFACE_SELECTION_CONFIG_KEYS
 from onyx.llm.constants import (
     AUTO_UPDATE_PROVIDERS,
     PROVIDER_DISPLAY_NAMES,
+    VOICE_ONLY_PROVIDER_NAMES,
     WELL_KNOWN_PROVIDER_NAMES,
     LlmProviderNames,
 )
 from onyx.llm.custom_config_mapping import map_custom_config_to_model_kwargs
-from onyx.llm.decisions.factory import (
-    build_decision_client,
-    validate_zoom_voice_provider,
-)
+from onyx.llm.decisions.factory import build_decision_client
 from onyx.llm.decisions.models import (
     DecisionProvider,
     DecisionRequest,
@@ -72,7 +71,13 @@ from onyx.llm.model_capabilities import (
     get_bedrock_token_limit,
     model_is_reasoning_model,
 )
-from onyx.llm.model_catalog import model_supports_chat, model_supports_decisions
+from onyx.llm.model_catalog import (
+    model_supports_chat,
+    model_supports_decisions,
+    model_supports_stt,
+    model_supports_tts,
+    voice_catalog_model,
+)
 from onyx.llm.utils import (
     get_llm_contextual_cost,
     is_sensitive_custom_config_key,
@@ -144,6 +149,7 @@ from onyx.server.manage.llm.models import (
     VercelAIGatewayFinalModelResponse,
     VercelAIGatewayModelsRequest,
     VisionProviderResponse,
+    VoiceOption,
 )
 from onyx.server.manage.llm.provider_cache import (
     cache_provider_listing,
@@ -180,7 +186,10 @@ from onyx.utils.audit import (
 )
 from onyx.utils.encryption import mask_string as mask_with_ellipsis
 from onyx.utils.logger import setup_logger
+from onyx.utils.threadpool_concurrency import run_async_sync_no_cancel
 from onyx.utils.url import SSRFException, SSRFGuardClient
+from onyx.voice.factory import build_transient_voice_provider, get_voice_provider
+from onyx.voice.interface import voice_provider_type_for_llm
 from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
@@ -555,81 +564,169 @@ def fetch_llm_provider_options(
     raise OnyxError(OnyxErrorCode.NOT_FOUND, f"Provider {provider_name} not found")
 
 
-def _zoom_connection_id(provider: LLMProviderModel | None) -> int | None:
-    """The Zoom connection a saved provider uses: a Zoom provider holds its own
-    key and secret, so the connection is the provider itself."""
-    if (
-        provider is not None
-        and provider.provider == LlmProviderNames.ZOOM_AI
-        and provider.api_key is not None
-    ):
-        return provider.id
-    return None
+VOICE_CONNECTION_TEST_FAILURE_MESSAGE = (
+    "Connection test failed. Please verify your credentials and settings."
+)
+_DECISION_CHECK_REQUEST = DecisionRequest(
+    input="The sky is blue.",
+    questions=[
+        PredicateQuestion(name="check", instructions="Does the input mention the sky?")
+    ],
+)
 
 
-def _validate_zoom_decision_connection(
+def _stored_secret(provider: LLMProviderModel | None) -> str | None:
+    if provider is None or provider.api_secret is None:
+        return None
+    return provider.api_secret.get_value(apply_mask=False)
+
+
+def _validate_zoom_provider(
     *,
     provider: str,
-    zoom_voice_provider_id: int | None,
-    existing_provider: LLMProviderModel | None,
     api_key: str | None,
+    api_secret: str | None,
     api_base: str | None,
     custom_config: dict[str, str] | None,
-    user: User,
-    db_session: Session,
 ) -> None:
-    """`zoom_voice_provider_id` is the id of the Zoom provider that holds the
-    Zoom key and secret."""
-    existing_link = _zoom_connection_id(existing_provider)
-    if zoom_voice_provider_id is not None or existing_link is not None:
-        if not has_global_permission(user, Permission.FULL_ADMIN_PANEL_ACCESS):
-            raise OnyxError(OnyxErrorCode.INSUFFICIENT_PERMISSIONS)
-    if existing_link is not None and zoom_voice_provider_id != existing_link:
+    """One Zoom provider holds the Zoom key and secret that Zoom Scribe and
+    Zoom Decisions sign with."""
+    if provider != LlmProviderNames.ZOOM_AI:
+        return
+    if api_base or custom_config:
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
-            "A linked Zoom provider cannot change its Zoom Scribe connection",
+            "Zoom AI Services uses its fixed hosted endpoint and does not accept custom configuration",
         )
-    if zoom_voice_provider_id is not None and provider != LlmProviderNames.ZOOM_AI:
+    if not (api_key or "").strip() or not (api_secret or "").strip():
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
-            "Only Zoom Decisions can link a Zoom Scribe connection",
+            "Zoom AI Services requires an API key and an API secret",
         )
-    if provider == LlmProviderNames.ZOOM_AI:
-        if zoom_voice_provider_id is None:
-            raise OnyxError(
-                OnyxErrorCode.VALIDATION_ERROR,
-                "Zoom Decisions requires a Zoom connection. Connect Zoom from Decision Models",
+
+
+def _validate_voice_target_uri(provider: str, api_base: str | None) -> None:
+    """A voice-only provider's api_base is its target URI; refuse one its
+    voice client cannot use."""
+    if provider not in VOICE_ONLY_PROVIDER_NAMES or not api_base:
+        return
+    validate_provider_base_url(api_base, field="target URI")
+    try:
+        client = get_voice_provider(
+            build_transient_voice_provider(provider_type=provider, api_base=api_base)
+        )
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e)) from e
+    if not client.supports_target_uri():
+        raise OnyxError(
+            OnyxErrorCode.VALIDATION_ERROR,
+            "This voice provider does not support a target URI.",
+        )
+
+
+def _validate_voice_config(
+    *,
+    provider: str,
+    api_key: str | None,
+    api_secret: str | None,
+    api_base: str | None,
+    voice_config: dict[str, Any] | None,
+) -> None:
+    """Build the voice client with the settings being saved, so settings it
+    refuses (such as two Azure locales of one language) are not stored."""
+    if not voice_config or voice_provider_type_for_llm(provider) is None:
+        return
+    try:
+        get_voice_provider(
+            build_transient_voice_provider(
+                provider_type=provider,
+                api_key=api_key,
+                api_secret=api_secret,
+                api_base=api_base,
+                voice_config=voice_config,
             )
-        if api_base or custom_config:
-            raise OnyxError(
-                OnyxErrorCode.VALIDATION_ERROR,
-                "Zoom Decisions uses its fixed hosted endpoint and does not accept custom configuration",
-            )
-        if api_key:
-            raise OnyxError(
-                OnyxErrorCode.VALIDATION_ERROR,
-                "Linked Zoom connections use the saved Scribe credentials. Remove the API key",
-            )
+        )
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e)) from e
+
+
+def _is_voice_test(
+    provider: str, model: str, purpose: LLMProviderPurpose | None
+) -> bool:
+    """A voice row's models, custom names included, test as voice models."""
+    return (
+        purpose == LLMProviderPurpose.VOICE
+        or provider == LlmProviderNames.ZOOM_AI
+        or provider in VOICE_ONLY_PROVIDER_NAMES
+        or voice_catalog_model(provider, model) is not None
+    )
+
+
+def _test_voice_connection(
+    *,
+    provider: str,
+    model: str,
+    api_key: str | None,
+    api_secret: str | None,
+    api_base: str | None,
+    voice_config: dict[str, Any] | None,
+) -> None:
+    """Test a voice provider's credentials with a real call: Zoom's decision
+    check for a Zoom decision model, otherwise the voice client's own."""
+    if provider == LlmProviderNames.ZOOM_AI and model_supports_decisions(
+        provider, model
+    ):
         try:
-            validate_zoom_voice_provider(
-                db_session, zoom_voice_provider_id, for_update=True
-            )
-        except ValueError as error:
-            raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(error)) from error
-        if (
-            existing_provider is not None
-            and existing_provider.id != zoom_voice_provider_id
-        ):
+            build_decision_client(
+                provider=provider,
+                model=model,
+                api_key=api_key,
+                api_secret=api_secret,
+            ).decide(_DECISION_CHECK_REQUEST, flow=LLMFlow.MODEL_VALIDATION)
+        except (httpx.HTTPError, ValueError) as error:
+            logger.warning("Zoom decision connection test failed")
             raise OnyxError(
-                OnyxErrorCode.CONFLICT,
-                "This Zoom connection is already linked to another provider.",
-            )
+                OnyxErrorCode.VALIDATION_ERROR,
+                "Decision model validation failed. Check the provider credentials and model.",
+            ) from error
+        return
+
+    _validate_voice_target_uri(provider, api_base)
+    is_tts = model_supports_tts(provider, model)
+    try:
+        client = get_voice_provider(
+            build_transient_voice_provider(
+                provider_type=provider,
+                api_key=api_key,
+                api_secret=api_secret,
+                api_base=api_base,
+                voice_config=voice_config,
+            ),
+            stt_model=model if model_supports_stt(provider, model) else None,
+            tts_model=model if is_tts else None,
+        )
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e)) from e
+    if is_tts and not client.get_available_tts_models():
+        raise OnyxError(
+            OnyxErrorCode.VALIDATION_ERROR,
+            "Voice provider does not support text-to-speech.",
+        )
+    try:
+        run_async_sync_no_cancel(client.validate_credentials())
+    except Exception as e:
+        logger.warning("Voice provider connection test failed")
+        raise OnyxError(
+            OnyxErrorCode.VALIDATION_ERROR, VOICE_CONNECTION_TEST_FAILURE_MESSAGE
+        ) from e
 
 
 @admin_router.post("/test")
 def test_llm_configuration(
     test_llm_request: TestLLMRequest,
-    user: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    user: User = Depends(  # noqa: ARG001 - the permission gate; callers name it
+        require_permission(Permission.MANAGE_LLMS)
+    ),
     db_session: Session = Depends(get_session),
 ) -> None:
     """Test LLM configuration settings"""
@@ -657,12 +754,7 @@ def test_llm_configuration(
                 new_custom_config=test_custom_config,
             )
         # if an API key is not provided, use the existing provider's API key.
-        # A Zoom provider's key belongs to its Zoom connection.
-        if (
-            existing_provider
-            and not test_llm_request.api_key_changed
-            and existing_provider.provider != LlmProviderNames.ZOOM_AI
-        ):
+        if existing_provider and not test_llm_request.api_key_changed:
             _validate_llm_provider_change(
                 existing_api_base=existing_provider.api_base,
                 existing_custom_config=existing_provider.custom_config,
@@ -678,21 +770,20 @@ def test_llm_configuration(
         if existing_provider and not test_llm_request.custom_config_changed:
             test_custom_config = existing_provider.custom_config
 
-    zoom_voice_provider_id = test_llm_request.zoom_voice_provider_id
-    if (
-        existing_provider
-        and "zoom_voice_provider_id" not in test_llm_request.model_fields_set
-    ):
-        zoom_voice_provider_id = _zoom_connection_id(existing_provider)
-    _validate_zoom_decision_connection(
+    test_api_secret = test_llm_request.api_secret
+    if existing_provider and not test_llm_request.api_secret_changed:
+        test_api_secret = _stored_secret(existing_provider)
+    test_voice_config = (
+        test_llm_request.voice_config
+        if "voice_config" in test_llm_request.model_fields_set or not existing_provider
+        else existing_provider.voice_config
+    )
+    _validate_zoom_provider(
         provider=test_llm_request.provider,
-        zoom_voice_provider_id=zoom_voice_provider_id,
-        existing_provider=existing_provider,
         api_key=test_api_key,
+        api_secret=test_api_secret,
         api_base=test_llm_request.api_base,
         custom_config=test_custom_config,
-        user=user,
-        db_session=db_session,
     )
 
     test_custom_config = _validate_and_normalize_vertex_auth(
@@ -703,6 +794,20 @@ def test_llm_configuration(
     _validate_llm_base_urls(
         test_llm_request.provider, test_llm_request.api_base, test_custom_config
     )
+
+    test_purpose = test_llm_request.purpose or (
+        existing_provider.purpose if existing_provider else None
+    )
+    if _is_voice_test(test_llm_request.provider, test_llm_request.model, test_purpose):
+        _test_voice_connection(
+            provider=test_llm_request.provider,
+            model=test_llm_request.model,
+            api_key=test_api_key,
+            api_secret=test_api_secret,
+            api_base=test_llm_request.api_base,
+            voice_config=test_voice_config,
+        )
+        return
 
     if not model_supports_chat(test_llm_request.provider, test_llm_request.model):
         raise OnyxError(
@@ -765,6 +870,7 @@ def list_llm_providers(
         flow_type_filter=[],
         exclude_image_generation_providers=not include_image_gen,
         include_model_configurations=not page_models,
+        include_voice_only=True,
     )
     default_text_model = fetch_role_model(db_session, ModelRole.CHAT)
     default_vision_model = fetch_role_model(db_session, ModelRole.IMAGE_PROCESSING)
@@ -772,6 +878,8 @@ def list_llm_providers(
     default_search_selection_model = fetch_role_model(
         db_session, ModelRole.SEARCH_SELECTION
     )
+    default_stt_model = fetch_role_model(db_session, ModelRole.STT)
+    default_tts_model = fetch_role_model(db_session, ModelRole.TTS)
     # page_models is opt-in: the admin UI takes one page per provider plus the
     # defaults, callers that omit it still get every model.
     windows = (
@@ -783,6 +891,8 @@ def list_llm_providers(
                 default_vision_model,
                 default_chat_naming_model,
                 default_search_selection_model,
+                default_stt_model,
+                default_tts_model,
             ],
         )
         if page_models
@@ -794,7 +904,9 @@ def list_llm_providers(
         from_model_start = datetime.now(timezone.utc)
         if windows is None:
             full_llm_provider = LLMProviderView.from_model(
-                llm_provider_model, include_image_generation_models=include_image_gen
+                llm_provider_model,
+                include_image_generation_models=include_image_gen,
+                include_voice_models=True,
             )
         else:
             window = windows[llm_provider_model.id]
@@ -803,6 +915,7 @@ def list_llm_providers(
                 model_configurations=window.model_configurations,
                 next_model_configuration_offset=window.next_offset,
                 include_image_generation_models=include_image_gen,
+                include_voice_models=True,
             )
         from_model_end = datetime.now(timezone.utc)
         from_model_duration = (from_model_end - from_model_start).total_seconds()
@@ -828,6 +941,8 @@ def list_llm_providers(
         default_search_selection=DefaultModel.from_model_config(
             default_search_selection_model
         ),
+        default_stt=DefaultModel.from_model_config(default_stt_model),
+        default_tts=DefaultModel.from_model_config(default_tts_model),
     )
 
 
@@ -846,10 +961,48 @@ def get_llm_provider(
         )
 
     provider_view = LLMProviderView.from_model(
-        llm_provider_model, include_image_generation_models=include_image_gen
+        llm_provider_model,
+        include_image_generation_models=include_image_gen,
+        include_voice_models=True,
     )
     _mask_provider_credentials(provider_view)
     return provider_view
+
+
+@admin_router.get("/provider/{provider_id}/voices")
+def list_llm_provider_voices(
+    provider_id: int,
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    db_session: Session = Depends(get_session),
+) -> list[VoiceOption]:
+    """The voices a saved provider's text-to-speech models can use."""
+    llm_provider_model = fetch_existing_llm_provider_by_id(
+        provider_id, db_session, include_model_configurations=False
+    )
+    if llm_provider_model is None:
+        raise OnyxError(
+            OnyxErrorCode.NOT_FOUND, f"LLM provider {provider_id} does not exist"
+        )
+    try:
+        client = get_voice_provider(llm_provider_model)
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e)) from e
+    return [VoiceOption(**voice) for voice in client.get_available_voices()]
+
+
+@admin_router.get("/voices")
+def list_voices_by_provider_type(
+    provider_type: str,
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+) -> list[VoiceOption]:
+    """The voices a provider type offers, for a provider not saved yet."""
+    try:
+        client = get_voice_provider(
+            build_transient_voice_provider(provider_type=provider_type.strip().lower())
+        )
+    except ValueError as e:
+        raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, str(e)) from e
+    return [VoiceOption(**voice) for voice in client.get_available_voices()]
 
 
 @admin_router.get("/router-models")
@@ -900,17 +1053,10 @@ def update_model_routing(
 
 
 def _resolve_decision_connection(
-    request: DecisionProviderConnection, db_session: Session, user: User
+    request: DecisionProviderConnection, db_session: Session
 ) -> None:
     if request.provider not in DecisionProvider:
         raise OnyxError(OnyxErrorCode.VALIDATION_ERROR, "Unsupported decision provider")
-    # Zoom Decisions lives on the Zoom provider that holds the connection.
-    if (
-        request.provider == LlmProviderNames.ZOOM_AI
-        and request.id is None
-        and request.zoom_voice_provider_id is not None
-    ):
-        request.id = request.zoom_voice_provider_id
     existing = (
         fetch_existing_llm_provider_by_id(request.id, db_session)
         if request.id is not None
@@ -918,6 +1064,11 @@ def _resolve_decision_connection(
     )
     if request.id is not None and existing is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Decision provider not found")
+    if existing and existing.purpose != LLMProviderPurpose.DECISION:
+        raise OnyxError(
+            OnyxErrorCode.VALIDATION_ERROR,
+            "This provider is not a decision provider",
+        )
     if existing:
         if existing.provider != request.provider:
             raise OnyxError(
@@ -928,8 +1079,6 @@ def _resolve_decision_connection(
             request.api_base = existing.api_base
         if "api_version" not in request.model_fields_set:
             request.api_version = existing.api_version
-        if "zoom_voice_provider_id" not in request.model_fields_set:
-            request.zoom_voice_provider_id = _zoom_connection_id(existing)
         request.custom_config = _restore_masked_custom_config_values(
             existing_custom_config=existing.custom_config,
             new_custom_config=request.custom_config,
@@ -943,36 +1092,28 @@ def _resolve_decision_connection(
             new_custom_config=request.custom_config,
             api_key_changed=request.api_key_changed,
         )
-        # A Zoom provider's key belongs to its Zoom connection.
-        if (
-            not request.api_key_changed
-            and existing.provider != LlmProviderNames.ZOOM_AI
-        ):
+        if not request.api_key_changed:
             request.api_key = (
                 existing.api_key.get_value(apply_mask=False)
                 if existing.api_key
                 else None
             )
+        if not request.api_secret_changed:
+            request.api_secret = _stored_secret(existing)
     if request.provider == LlmProviderNames.TYPESAFE and (
         request.api_base or request.custom_config
     ):
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR, "TypeSafe AI uses its hosted System One API"
         )
-    _validate_zoom_decision_connection(
+    _validate_zoom_provider(
         provider=request.provider,
-        zoom_voice_provider_id=request.zoom_voice_provider_id,
-        existing_provider=existing,
         api_key=request.api_key,
+        api_secret=request.api_secret,
         api_base=request.api_base,
         custom_config=request.custom_config,
-        user=user,
-        db_session=db_session,
     )
-    if (
-        request.provider != LlmProviderNames.ZOOM_AI
-        and not (request.api_key or "").strip()
-    ):
+    if not (request.api_key or "").strip():
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR, "Decision providers require an API key"
         )
@@ -1025,7 +1166,7 @@ def put_decision_provider(
     user: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> LLMProviderView:
-    _resolve_decision_connection(request, db_session, user)
+    _resolve_decision_connection(request, db_session)
     try:
         result = upsert_decision_provider(
             request, db_session, _decision_provider_catalog(request)
@@ -1052,10 +1193,10 @@ def put_decision_provider(
 @admin_router.post("/decision-provider/test")
 def test_decision_provider(
     request: TestDecisionProviderRequest,
-    user: User = Depends(require_permission(Permission.MANAGE_LLMS)),
+    _: User = Depends(require_permission(Permission.MANAGE_LLMS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    _resolve_decision_connection(request, db_session, user)
+    _resolve_decision_connection(request, db_session)
     catalog = _decision_provider_catalog(request)
     if not (
         request.model in catalog
@@ -1071,19 +1212,9 @@ def test_decision_provider(
             provider=request.provider,
             model=request.model,
             api_key=request.api_key or "",
+            api_secret=request.api_secret,
             api_base=request.api_base,
-            zoom_voice_provider_id=request.zoom_voice_provider_id,
-        ).decide(
-            DecisionRequest(
-                input="The sky is blue.",
-                questions=[
-                    PredicateQuestion(
-                        name="check", instructions="Does the input mention the sky?"
-                    )
-                ],
-            ),
-            flow=LLMFlow.MODEL_VALIDATION,
-        )
+        ).decide(_DECISION_CHECK_REQUEST, flow=LLMFlow.MODEL_VALIDATION)
     except SSRFException as error:
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR, f"Invalid API base URL: {error}"
@@ -1111,9 +1242,11 @@ def _initial_auto_update_models(
     catalog = fetch_latest_models_for_provider(provider_name)
     if catalog is None:
         catalog = fetch_models_for_provider(provider_name)
+    # A chat provider holds no voice models.
     return [
         ModelConfigurationUpsertRequest(name=name, is_visible=name in recommended)
         for name in catalog + [name for name in recommended if name not in catalog]
+        if voice_catalog_model(provider_name, name) is None
     ]
 
 
@@ -1130,17 +1263,6 @@ def put_llm_provider(
     # validate request (e.g. if we're intending to create but the name already exists we should throw an error)
     # NOTE: may involve duplicate fetching to Postgres, but we're assuming SQLAlchemy is smart enough to cache
     # the result
-    # Zoom Decisions lives on the Zoom provider that holds the connection.
-    if (
-        llm_provider_upsert_request.provider == LlmProviderNames.ZOOM_AI
-        and not llm_provider_upsert_request.id
-        and llm_provider_upsert_request.zoom_voice_provider_id is not None
-    ):
-        llm_provider_upsert_request.id = (
-            llm_provider_upsert_request.zoom_voice_provider_id
-        )
-        is_creation = False
-
     existing_provider = None
     if llm_provider_upsert_request.id:
         existing_provider = fetch_existing_llm_provider_by_id(
@@ -1157,24 +1279,6 @@ def put_llm_provider(
             OnyxErrorCode.NOT_FOUND,
             f"LLM Provider with name {llm_provider_upsert_request.name} and id={llm_provider_upsert_request.id} does not exist",
         )
-
-    if (
-        existing_provider
-        and "zoom_voice_provider_id" not in llm_provider_upsert_request.model_fields_set
-    ):
-        llm_provider_upsert_request.zoom_voice_provider_id = _zoom_connection_id(
-            existing_provider
-        )
-    _validate_zoom_decision_connection(
-        provider=llm_provider_upsert_request.provider,
-        zoom_voice_provider_id=llm_provider_upsert_request.zoom_voice_provider_id,
-        existing_provider=existing_provider,
-        api_key=llm_provider_upsert_request.api_key,
-        api_base=llm_provider_upsert_request.api_base,
-        custom_config=llm_provider_upsert_request.custom_config,
-        user=user,
-        db_session=db_session,
-    )
 
     # SSRF Protection: Validate api_base and custom_config match stored values
     if existing_provider:
@@ -1211,6 +1315,16 @@ def put_llm_provider(
                 f"Invalid persona IDs: {', '.join(map(str, missing_personas))}",
             )
         llm_provider_upsert_request.personas = list(dict.fromkeys(persona_ids))
+        # Voice runs outside agents, so an agent restriction would turn voice
+        # off for everyone. The purpose the save writes, inferred if omitted.
+        if (
+            resolve_upsert_purpose(llm_provider_upsert_request, existing_provider)
+            == LLMProviderPurpose.VOICE
+        ):
+            raise OnyxError(
+                OnyxErrorCode.VALIDATION_ERROR,
+                "Voice providers cannot be limited to agents.",
+            )
 
     # the llm api key is sanitized when returned to clients, so the only time we
     # should get a real key is when it is explicitly changed
@@ -1220,12 +1334,34 @@ def put_llm_provider(
             if existing_provider.api_key
             else None
         )
+    if existing_provider and not llm_provider_upsert_request.api_secret_changed:
+        llm_provider_upsert_request.api_secret = _stored_secret(existing_provider)
     if existing_provider and not llm_provider_upsert_request.custom_config_changed:
         llm_provider_upsert_request.custom_config = existing_provider.custom_config
 
-    if llm_provider_upsert_request.zoom_voice_provider_id is not None:
-        llm_provider_upsert_request.api_key = None
-        llm_provider_upsert_request.custom_config = None
+    _validate_zoom_provider(
+        provider=llm_provider_upsert_request.provider,
+        api_key=llm_provider_upsert_request.api_key,
+        api_secret=llm_provider_upsert_request.api_secret,
+        api_base=llm_provider_upsert_request.api_base,
+        custom_config=llm_provider_upsert_request.custom_config,
+    )
+    _validate_voice_target_uri(
+        llm_provider_upsert_request.provider, llm_provider_upsert_request.api_base
+    )
+    _validate_voice_config(
+        provider=llm_provider_upsert_request.provider,
+        api_key=llm_provider_upsert_request.api_key,
+        api_secret=llm_provider_upsert_request.api_secret,
+        api_base=llm_provider_upsert_request.api_base,
+        # An update without voice_config keeps the stored settings.
+        voice_config=(
+            llm_provider_upsert_request.voice_config
+            if "voice_config" in llm_provider_upsert_request.model_fields_set
+            or not existing_provider
+            else existing_provider.voice_config
+        ),
+    )
 
     llm_provider_upsert_request.custom_config = _validate_and_normalize_vertex_auth(
         provider=llm_provider_upsert_request.provider,

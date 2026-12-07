@@ -62,19 +62,17 @@ export function useLifecycleBadge(lifecycle: Lifecycle): BadgeProps {
 // ---------------------------------------------------------------------------
 
 /** A short fact about an item in a list, such as the default provider. */
-export type Label = "default" | "defaultChat" | "defaultImage";
+export type Label = "default";
 
 const LABEL_BADGES: Record<
   Label,
   {
     color: StatusColor;
     // The label's key under `common.badges.labels`.
-    copyKey: "default" | "defaultChat" | "defaultImage";
+    copyKey: Label;
   }
 > = {
   default: { color: "info", copyKey: "default" },
-  defaultChat: { color: "info", copyKey: "defaultChat" },
-  defaultImage: { color: "info", copyKey: "defaultImage" },
 };
 
 /** A label badge's props, for a `tag` or `badge` slot. */
@@ -97,21 +95,8 @@ export function LabelBadge({ label, tooltip }: LabelBadgeProps) {
 }
 
 // ---------------------------------------------------------------------------
-// Model type
+// Default roles (capability badges live in @/lib/languageModels/capabilities)
 // ---------------------------------------------------------------------------
-
-/** What a model can do. */
-export type ModelType = "chat" | "vision" | "decision" | "image";
-
-/** A model type badge's props, for a `tag` or `badge` slot: a grey tag whose
- *  label is the type's key under `common.badges.modelTypes`. */
-export function useModelTypeBadge(modelType: ModelType): BadgeProps {
-  const t = useTranslations("common.badges.modelTypes");
-  return useMemo(
-    () => ({ title: t(modelType), color: "default", size: 4 }),
-    [t, modelType]
-  );
-}
 
 /** A deployment role a model can hold, as the backend's `ModelRole`. */
 export type ModelRoleName =
@@ -119,7 +104,9 @@ export type ModelRoleName =
   | "image_generation"
   | "image_processing"
   | "chat_naming"
-  | "search_selection";
+  | "search_selection"
+  | "stt"
+  | "tts";
 
 /** The role's key under `common.badges.defaultRoles`. */
 const DEFAULT_ROLE_COPY_KEYS: Record<
@@ -129,12 +116,16 @@ const DEFAULT_ROLE_COPY_KEYS: Record<
   | "imageProcessing"
   | "chatNaming"
   | "searchSelection"
+  | "stt"
+  | "tts"
 > = {
   chat: "chat",
   image_generation: "imageGeneration",
   image_processing: "imageProcessing",
   chat_naming: "chatNaming",
   search_selection: "searchSelection",
+  stt: "stt",
+  tts: "tts",
 };
 
 /** The blue tags that say which roles a model holds, e.g. "Default Chat". */
@@ -149,16 +140,6 @@ export function useDefaultRoleBadges(roles: ModelRoleName[]): BadgeProps[] {
       })),
     [t, roles]
   );
-}
-
-export interface ModelTypeBadgeProps {
-  modelType: ModelType;
-  tooltip?: string | RichStr;
-}
-
-/** A model type badge on its own. */
-export function ModelTypeBadge({ modelType, tooltip }: ModelTypeBadgeProps) {
-  return <Badge {...useModelTypeBadge(modelType)} tooltip={tooltip} />;
 }
 
 // ---------------------------------------------------------------------------

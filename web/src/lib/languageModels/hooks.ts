@@ -369,6 +369,8 @@ function useLanguageModelsRequest(agentId?: number) {
     defaultVision: data?.default_vision ?? null,
     defaultSearchSelection: data?.default_search_selection ?? null,
     defaultChatNaming: data?.default_chat_naming ?? null,
+    defaultStt: data?.default_stt ?? null,
+    defaultTts: data?.default_tts ?? null,
     isLoading: !error && !data,
     error,
     modelPaging,
@@ -441,8 +443,8 @@ export function useLanguageModelsForCurrentAgent() {
  * or need to display admin-only metadata. **Do not use in user-facing UI**
  * — use `useLanguageModels` instead.
  *
- * Pass `revalidateIfStale` on pages whose providers other pages can delete
- * (Voice removes linked Zoom providers), so a cached list refetches on mount.
+ * Pass `revalidateIfStale` on pages whose providers other pages can delete,
+ * so a cached list refetches on mount.
  *
  * @returns
  * - `llmProviders`: Provider views carrying only each provider's first page
@@ -463,7 +465,7 @@ export function useAdminLanguageModels({
     data: raw,
     error,
     mutate,
-  } = useSWR<LLMProviderResponse<RawLLMProviderView>>(
+  } = useSWR<LLMProviderResponse<RawLLMProviderView>, Error>(
     SWR_KEYS.adminLlmProvidersPaged,
     errorHandlingFetcher,
     {
@@ -485,6 +487,8 @@ export function useAdminLanguageModels({
     defaultVision: data?.default_vision ?? null,
     defaultSearchSelection: data?.default_search_selection ?? null,
     defaultChatNaming: data?.default_chat_naming ?? null,
+    defaultStt: data?.default_stt ?? null,
+    defaultTts: data?.default_tts ?? null,
     isLoading: !error && !data,
     error,
     modelPaging,
@@ -496,7 +500,8 @@ export function useAdminLanguageModels({
  *  that picks an image model (`capabilities={["image"]}`). */
 export function useAdminLanguageModelsWithImageModels() {
   const { data, error, mutate } = useSWR<
-    LLMProviderResponse<RawLLMProviderView>
+    LLMProviderResponse<RawLLMProviderView>,
+    Error
   >(SWR_KEYS.adminLlmProvidersWithImageModels, errorHandlingFetcher, {
     revalidateOnFocus: false,
   });

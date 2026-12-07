@@ -26,6 +26,11 @@ jest.mock("@/lib/settings/hooks", () => ({
   }),
 }));
 
+// Not a full admin: voice providers are managed like any other provider.
+jest.mock("@/providers/UserProvider", () => ({
+  useUser: () => ({ isAdmin: false }),
+}));
+
 jest.mock("@/lib/analytics/hooks", () => ({
   PHFeatureFlag: { LANGUAGE_MODEL_CONFIGURATION_DISABLED: "disabled" },
   usePHFeatureFlag: () => false,

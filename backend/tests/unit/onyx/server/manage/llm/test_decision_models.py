@@ -211,7 +211,7 @@ def test_openrouter_validation_uses_authoritative_capabilities(
             model="vendor/model",
             api_key="test-key",
             api_base=None,
-            zoom_voice_provider_id=None,
+            api_secret=None,
         )
         decision_client.return_value.decide.assert_called_once_with(
             DecisionRequest(

@@ -323,22 +323,8 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "デフォルトモデルでチャット設定を管理",
       "decisionModel": {
         "openAiDecisionsModelName": "OpenAI Decisions (GPT-6 Luna)"
-      },
-      "providers": {
-        "title": "判断プロバイダー",
-        "description": "プロバイダーを接続するか、判断モデルを管理します。",
-        "connect": "接続"
-      },
-      "loadFailed": "判断モデルを読み込めませんでした。",
-      "zoom": {
-        "title": "Zoom AI Services に接続",
-        "description": "Zoom Scribe と Zoom AI Decisions に同じ接続を使用します。変更は両方に適用されます。",
-        "connection": "Zoom 接続",
-        "selectConnection": "Zoom 接続を選択",
-        "removeDescription": "音声と決定モデルから共有 Zoom 接続を削除します。"
       }
     },
     "addConnector": {
@@ -6114,6 +6100,9 @@
         },
         "decisions": {
           "title": "判断"
+        },
+        "voice": {
+          "title": "音声"
         }
       },
       "hideProviderGrouping": {
@@ -6164,15 +6153,13 @@
         },
         "azure": {
           "targetUriField": {
-            "description": "Azure OpenAI のエンドポイントターゲット URI を貼り付けてください（API エンドポイントのベース、デプロイ名、API バージョンを含む）。",
-            "title": "ターゲット URI"
+            "description": "Azure OpenAI のエンドポイントターゲット URI を貼り付けてください（API エンドポイントのベース、デプロイ名、API バージョンを含む）。"
           },
           "toasts": {
             "targetUriParseFailed": "ターゲット URI を解析できませんでした。元の値を使用します。"
           },
           "validation": {
-            "targetUriInvalid": "ターゲット URI は有効な URL である必要があります: /openai/v1/ の URL、または api-version クエリパラメータを含み、パスにデプロイ名または /openai/responses を含む URL",
-            "targetUriRequired": "ターゲット URI は必須です"
+            "targetUriInvalid": "ターゲット URI は有効な URL である必要があります: /openai/v1/ の URL、または api-version クエリパラメータを含み、パスにデプロイ名または /openai/responses を含む URL"
           }
         },
         "bedrock": {
@@ -6239,9 +6226,6 @@
           }
         },
         "custom": {
-          "addModelButton": {
-            "label": "モデルを追加"
-          },
           "apiKeyField": {
             "description": "モデルプロバイダーが認証を必要とする場合は、API キーを貼り付けてください。"
           },
@@ -6284,13 +6268,6 @@
             "name": {
               "header": "モデル名"
             }
-          },
-          "models": {
-            "description": "このプロバイダーで使用する LLM モデルとその設定を一覧に追加してください。モデルの全一覧は LiteLLM で確認できます。",
-            "empty": {
-              "title": "モデルがまだ追加されていません。"
-            },
-            "title": "モデル"
           },
           "providerField": {
             "description": "対応する LLM プロバイダーの全一覧は [LiteLLM](https://docs.litellm.ai/docs/providers) を参照してください。",
@@ -6366,14 +6343,19 @@
             "label": "すべて選択解除"
           },
           "empty": {
-            "title": "利用可能なモデルがありません。"
+            "description": "プロバイダーの情報を入力すると、そのモデルを読み込みます。",
+            "filteredDescription": "選択したフィルターに一致するモデルはありません。",
+            "addDescription": "下でモデル名を入力して追加してください。"
           },
+          "item": "モデル",
           "field": {
             "description": "アプリ全体で使用できるモデルを選択します。",
             "title": "モデル"
           },
+          "filter": {
+            "label": "機能で絞り込む"
+          },
           "search": {
-            "empty": "検索に一致するモデルはありません。",
             "placeholder": "モデルを検索"
           },
           "refetch": {
@@ -6460,7 +6442,7 @@
           "description": "Portkey ゲートウェイに接続し、互換モデルを設定します。",
           "models": {
             "empty": {
-              "title": "利用可能なモデルがありません。有効なベース URL とキーを入力してください。"
+              "description": "モデルを読み込むには、有効なベース URL を入力してください。ゲートウェイでキーが必要な場合はキーも追加してください。"
             }
           },
           "restoreDefaultButton": {
@@ -6514,7 +6496,8 @@
           "submitButton": {
             "invalidTooltip": "必須項目をすべて入力してください。",
             "pristineTooltip": "保存する変更はありません。",
-            "noModelsTooltip": "チャットモデルまたは画像モデルを 1 つ以上選択してください"
+            "noModelsTooltip": "チャットモデルまたは画像モデルを 1 つ以上選択してください",
+            "noModelSelectedTooltip": "モデルを 1 つ以上選択してください。"
           },
           "title": {
             "configure": "*{provider}* を設定",
@@ -6522,6 +6505,9 @@
           },
           "updateButton": {
             "label": "更新"
+          },
+          "targetUriField": {
+            "title": "ターゲット URI"
           }
         },
         "toasts": {
@@ -6534,7 +6520,9 @@
         "validation": {
           "apiBaseRequired": "API ベース URL は必須です",
           "apiKeyRequired": "API キーは必須です",
-          "modelNameRequired": "モデル名は必須です"
+          "modelNameRequired": "モデル名は必須です",
+          "targetUriRequired": "ターゲット URI は必須です",
+          "apiSecretRequired": "API シークレットは必須です"
         },
         "vertexAi": {
           "authMethodField": {
@@ -6598,7 +6586,8 @@
         },
         "editButton": {
           "ariaLabel": "{provider} を編集"
-        }
+        },
+        "defaultsFor": "次のデフォルトプロバイダー:"
       },
       "toasts": {
         "providerDeleteFailed": "プロバイダーを削除できませんでした：{message}",
@@ -6609,10 +6598,11 @@
       },
       "modelRouting": {
         "autoMode": {
-          "title": "オートモード",
-          "description": "各メッセージに最適なモデルを選ぶ Auto 項目をモデルピッカーに追加します。",
           "noRoutersTooltip": "ルーターモデルが見つかりません。先にゲートウェイプロバイダーでルーターモデルを有効にしてください。",
-          "noRoutersError": "ルーターモデルが見つからないため、ユーザーは Auto を選べません。ゲートウェイプロバイダーでルーターモデルを有効にしてください。"
+          "noRoutersError": "ルーターモデルが見つからないため、ユーザーは Auto を選べません。ゲートウェイプロバイダーでルーターモデルを有効にしてください。",
+          "disable": {
+            "label": "自動モードを無効にする"
+          }
         },
         "target": {
           "title": "ルーターモデル",
@@ -6646,8 +6636,7 @@
           "description": "セッションで画像を生成するために使用されます。",
           "error": "デフォルトの画像モデルを変更できませんでした",
           "noDefault": {
-            "label": "デフォルトなし",
-            "description": "（画像生成を無効にする）"
+            "label": "画像生成を無効にする"
           }
         }
       },
@@ -6666,6 +6655,12 @@
           },
           "imageProcessing": {
             "lost": "ほかに選択されているビジョンモデルがありません。画像キャプションはオフになります。"
+          },
+          "stt": {
+            "lost": "他の音声テキスト変換モデルが選択されていません。音声入力はオフになります。"
+          },
+          "tts": {
+            "lost": "他のテキスト読み上げモデルが選択されていません。読み上げはオフになります。"
           }
         }
       },
@@ -6680,6 +6675,10 @@
         "imageGeneration": {
           "empty": "画像モデルが見つかりません。先にプロバイダーの設定で画像モデルを有効にしてください。",
           "title": "画像生成"
+        },
+        "voice": {
+          "empty": "音声モデルが見つかりません。先に音声プロバイダーを接続してください。",
+          "title": "音声"
         }
       }
     },
@@ -9132,90 +9131,11 @@
       }
     },
     "voice": {
-      "disconnectModal": {
-        "body": {
-          "description": "**{label}** のモデルは音声テキスト変換やテキスト読み上げに使用されなくなり、デフォルトからも外れます。セッション履歴は保持されます。"
-        },
-        "connectAnother": {
-          "description": "音声機能を引き続き使用するには、別のプロバイダーを接続してください。"
-        },
-        "disconnectError": {
-          "message": "プロバイダーの接続解除に失敗しました。"
-        },
-        "disconnectSuccess": {
-          "message": "{label} の接続を解除しました"
-        },
-        "header": {
-          "description": "このプロバイダーに保存された認証情報を削除します。",
-          "title": "{label} の接続を解除"
-        },
-        "submitButton": {
-          "label": "接続を解除"
-        }
-      },
-      "header": {
-        "description": "音声入力と読み上げ応答のために、音声テキスト変換とテキスト読み上げのプロバイダーを設定します。",
-        "title": "音声"
-      },
-      "models": {
-        "azureSpeechStt": {
-          "subtitle": "Microsoft Foundry Tools の音声テキスト変換。"
-        },
-        "azureSpeechTts": {
-          "subtitle": "Microsoft Foundry Tools のテキスト読み上げ。"
-        },
-        "elevenlabsStt": {
-          "subtitle": "ElevenLabs の音声テキスト変換 API。"
-        },
-        "elevenlabsTts": {
-          "subtitle": "ElevenLabs のテキスト読み上げ API。"
-        },
-        "zoomScribe": {
-          "subtitle": "Zoom Scribe のリアルタイム音声テキスト変換 API。"
-        },
-        "tts1": {
-          "subtitle": "速度に最適化された OpenAI のテキスト読み上げモデル。"
-        },
-        "tts1Hd": {
-          "subtitle": "品質に最適化された OpenAI のテキスト読み上げモデル。"
-        },
-        "whisper": {
-          "subtitle": "OpenAI の汎用音声認識モデル。"
-        }
-      },
       "setupModal": {
-        "apiKey": {
-          "description": "モデルにアクセスするには、{provider} の [API キー]({url}) を貼り付けてください。",
-          "label": "API キー",
-          "placeholder": "API キー",
-          "required": "API キーは必須です"
-        },
         "apiSecret": {
           "description": "{provider} の [API シークレット]({url}) を貼り付けて Zoom AI Services にアクセスします。",
           "label": "API シークレット",
-          "placeholder": "API シークレット",
-          "required": "API シークレットは必須です"
-        },
-        "cancelButton": {
-          "label": "キャンセル"
-        },
-        "connectButton": {
-          "label": "接続"
-        },
-        "connectionTestFailed": {
-          "message": "接続テストに失敗しました"
-        },
-        "createHeader": {
-          "title": "{provider} をセットアップ"
-        },
-        "editHeader": {
-          "title": "{provider} を設定"
-        },
-        "header": {
-          "description": "{provider} に接続して、音声モデルをセットアップします。"
-        },
-        "saveError": {
-          "message": "プロバイダーの保存に失敗しました"
+          "placeholder": "API シークレット"
         },
         "sttLanguages": {
           "azureCapExceeded": "Azure は音声言語を最大 {cap} 個までサポートします",
@@ -9230,47 +9150,35 @@
           "label": "音声言語",
           "required": "音声言語は必須です"
         },
-        "sttModel": {
-          "label": "STT モデル"
-        },
         "targetUri": {
-          "description": "[Azure Portal（キーとエンドポイント）]({portalUrl}) に表示されるエンドポイントを貼り付けてください。{appName} はこの URL から音声リージョンを抽出します。例：`https://westus.api.cognitive.microsoft.com/` または `https://westus.tts.speech.microsoft.com/`。",
-          "label": "ターゲット URI",
-          "required": "ターゲット URI は必須です"
-        },
-        "ttsModel": {
-          "description": "このモデルが、{appName} のテキスト読み上げでデフォルトとして使用されます。",
-          "label": "デフォルトモデル"
-        },
-        "updateButton": {
-          "label": "更新"
+          "description": "[Azure Portal（キーとエンドポイント）]({portalUrl}) に表示されるエンドポイントを貼り付けてください。{appName} はこの URL から音声リージョンを抽出します。例：`https://westus.api.cognitive.microsoft.com/` または `https://westus.tts.speech.microsoft.com/`。"
         },
         "voice": {
           "description": "このボイスが読み上げ応答に使用されます。対応する言語とボイスの一覧は [{docsLabel}]({docsUrl}) を参照してください。",
           "label": "ボイス",
           "loadingPlaceholder": "ボイスを読み込んでいます...",
-          "placeholder": "ボイスを選択するか、ボイス ID を入力"
+          "placeholder": "ボイスを選択"
         }
-      },
-      "speechToText": {
-        "description": "チャットで音声をテキストに文字起こしするモデルを選択します。",
-        "emptyState": {
-          "title": "チャットで使用する音声テキスト変換プロバイダーを接続してください。"
-        },
-        "title": "音声テキスト変換"
-      },
-      "textToSpeech": {
-        "description": "チャットの応答を読み上げるモデルを選択します。",
-        "emptyState": {
-          "title": "チャットで使用するテキスト読み上げプロバイダーを接続してください。"
-        },
-        "title": "テキスト読み上げ"
-      },
-      "unexpectedError": {
-        "message": "予期しないエラーが発生しました。"
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
+      },
+      "defaultModels": {
+        "error": "デフォルトの音声モデルを変更できませんでした。",
+        "stt": {
+          "description": "チャットの音声をテキストに変換します。",
+          "noDefault": {
+            "label": "音声認識を無効にする"
+          },
+          "title": "音声認識モデル"
+        },
+        "tts": {
+          "description": "チャットの応答を読み上げます。",
+          "noDefault": {
+            "label": "音声合成を無効にする"
+          },
+          "title": "音声合成モデル"
+        }
       }
     },
     "webSearch": {
@@ -14308,22 +14216,24 @@
         "legacy": "レガシー"
       },
       "labels": {
-        "default": "デフォルト",
-        "defaultChat": "デフォルトのチャット",
-        "defaultImage": "デフォルトの画像"
+        "default": "デフォルト"
       },
       "defaultRoles": {
         "chat": "デフォルトのチャット",
         "imageGeneration": "デフォルトの画像",
         "imageProcessing": "デフォルトの画像処理",
         "chatNaming": "デフォルトのチャット命名",
-        "searchSelection": "デフォルトの検索選択"
+        "searchSelection": "デフォルトの検索選択",
+        "stt": "デフォルトの STT",
+        "tts": "デフォルトの TTS"
       },
-      "modelTypes": {
+      "capabilities": {
         "chat": "チャット",
         "decision": "判断",
         "image": "画像",
-        "vision": "画像対応"
+        "vision": "画像対応",
+        "stt": "音声認識",
+        "tts": "音声合成"
       }
     },
     "payloadView": {
@@ -15483,9 +15393,6 @@
         },
         "users": {
           "label": "ユーザー"
-        },
-        "voice": {
-          "label": "音声"
         },
         "webSearch": {
           "label": "Web 検索"

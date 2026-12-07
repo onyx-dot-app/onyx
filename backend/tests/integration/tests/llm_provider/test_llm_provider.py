@@ -13,7 +13,7 @@ from onyx.llm.model_capabilities import (
     model_is_reasoning_model,
     supported_reasoning_efforts,
 )
-from onyx.llm.model_catalog import model_supports_chat, model_supports_decisions
+from onyx.llm.model_catalog import model_supports_chat
 from onyx.llm.model_name_parser import parse_litellm_model_name
 from onyx.llm.well_known_providers.llm_provider_options import (
     fetch_default_model_for_provider,
@@ -77,13 +77,16 @@ def assert_response_is_equivalent(
         return {
             **filled_with_max_input_tokens.model_dump(),
             "supports_chat": model_supports_chat(provider_name, req.name),
-            "supports_decisions": model_supports_decisions(provider_name, req.name),
+            # A chat provider holds no decision models.
+            "supports_decisions": False,
             "supports_image_input": catalog_model_supports_image_input(
                 req.name, provider_name
             ),
             "supports_reasoning": model_is_reasoning_model(req.name, provider_name),
             # A chat provider's models are not connected for image generation.
             "supports_image_generation": False,
+            "supports_stt": False,
+            "supports_tts": False,
             "supported_reasoning_efforts": [
                 effort.value
                 for effort in supported_reasoning_efforts(

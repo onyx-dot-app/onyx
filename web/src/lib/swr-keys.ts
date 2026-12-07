@@ -339,7 +339,12 @@ export const SWR_KEYS = {
   adminOAuthTestClaims: "/api/admin/oauth-test/claims",
 
   // ── Voice ─────────────────────────────────────────────────────────────────
-  voiceProviders: "/api/admin/voice/providers",
+  /** The voices a saved provider offers for text to speech. */
+  adminLlmProviderVoices: (providerId: number) =>
+    `/api/admin/llm/provider/${providerId}/voices`,
+  /** The voices a provider type offers, for a provider not saved yet. */
+  adminLlmVoicesByType: (providerType: string) =>
+    `/api/admin/llm/voices?provider_type=${encodeURIComponent(providerType)}`,
   voiceStatus: "/api/voice/status",
 
   // ── Spending Limits ───────────────────────────────────────────────────────

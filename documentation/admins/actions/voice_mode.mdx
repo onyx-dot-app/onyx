@@ -7,28 +7,31 @@ icon: "microphone"
 Voice lets your users speak to Onyx and hear its replies. A speech-to-text (STT)
 provider turns the user's speech into a chat message. A text-to-speech (TTS) provider reads the Agent's reply aloud.
 
-Both directions are off until an admin connects a provider and sets it as the default. Until then,
-the microphone button and read-aloud controls are hidden in chat.
+Both directions are off until an admin connects a voice provider and sets the default models. Until then,
+the read-aloud controls are hidden in chat. Users do not see the microphone button,
+and admins see it disabled with a prompt to set up voice.
 
 ## Set up Voice
 
 <Steps>
-  <Step title="Set up a Speech to Text provider">
-    Open **Admin Panel → Voice**. In **Speech to Text**,
-    click **Connect** on a model and enter the provider credentials.
+  <Step title="Connect a voice provider">
+    Open **Admin Panel → AI Providers**. In the **Voice** section,
+    click **Connect** on a provider and enter its credentials. You can connect more than one voice provider,
+    and more than one of each type.
 
-    <img className="rounded-image" src="/assets/admins/actions/voice-mode/voice_mode_dashboard.webp" alt="Voice page in the Onyx Admin Panel"/>
+    <img className="rounded-image" src="/assets/admins/actions/voice-mode/voice_mode_dashboard.webp" alt="Voice section on the AI Providers page"/>
 
-    <img className="rounded-image" src="/assets/admins/actions/voice-mode/stt.webp" alt="Speech to Text models"/>
-
-    <Tabs tabs={["Whisper", "Azure Speech", "ElevenAPI", "Zoom Scribe"]}>
-      <Tab title="Whisper">
+    <Tabs tabs={["OpenAI", "Azure Speech", "ElevenLabs", "Zoom"]}>
+      <Tab title="OpenAI">
         Create an API key in the [OpenAI dashboard](https://platform.openai.com/api-keys),
         or reuse an OpenAI key you already use for a chat model. Enter it in the **API Key** field.
+
+        OpenAI offers Whisper and GPT Transcribe for speech to text, and **TTS-1** (optimized for speed)
+        and **TTS-1 HD** (optimized for quality) for text to speech.
       </Tab>
 
       <Tab title="Azure Speech">
-        Speech to text in Azure Speech Services (Microsoft Foundry Tools).
+        Azure Speech Services (Microsoft Foundry Tools), for speech to text and text to speech.
 
         1. In the [Azure Portal](https://portal.azure.com), create a Speech resource.
         2. Copy the key and the endpoint from **Keys and Endpoint**.
@@ -38,60 +41,47 @@ the microphone button and read-aloud controls are hidden in chat.
         one locale, live transcription detects the spoken language.
       </Tab>
 
-      <Tab title="ElevenAPI">
+      <Tab title="ElevenLabs">
         Create an API key in the [ElevenLabs dashboard](https://elevenlabs.io/app/settings/api-keys)
         and enter it in the **API Key** field.
       </Tab>
 
-      <Tab title="Zoom Scribe">
-        Zoom Scribe real-time speech-to-text from Zoom AI Services. Zoom supports speech to text only.
+      <Tab title="Zoom">
+        Zoom Scribe real-time speech to text from Zoom AI Services. Zoom supports speech to text only.
 
         1. Create credentials in [Zoom AI Services](https://developers.zoom.us/docs/ai-services/).
         2. In Onyx, enter the **API Key** and **API Secret**.
         3. Select the **Spoken Language** that Zoom Scribe should transcribe.
 
-        The Zoom connection is shared with the Zoom provider under **Decisions** on the **AI Models** page.
-        Both use the same credentials. Setting up Zoom here does not select a decision model.
+        Zoom Decisions is a separate provider in the **Decisions** section. It needs its own connection.
       </Tab>
     </Tabs>
   </Step>
 
-  <Step title="Set up a Text to Speech provider">
-    In **Text to Speech**, click **Connect** on a model and enter the provider credentials.
+  <Step title="Select the voice models">
+    In the provider dialog, under **Models**, select the speech-to-text and text-to-speech models that Onyx can use.
+    Tags under each model show its direction: **Speech to Text** or **Text to Speech**.
 
-    <img className="rounded-image" src="/assets/admins/actions/voice-mode/tts.webp" alt="Text to Speech models"/>
+    <img className="rounded-image" src="/assets/admins/actions/voice-mode/stt.webp" alt="Voice models in a voice provider dialog"/>
 
-    <Tabs tabs={["OpenAI TTS-1 and TTS-1 HD", "Azure Speech", "ElevenAPI"]}>
-      <Tab title="OpenAI TTS-1 and TTS-1 HD">
-        Create an API key in the [OpenAI dashboard](https://platform.openai.com/api-keys),
-        or reuse the key from Whisper. Enter it in the **API Key** field.
-
-        In **Default Model**, choose **TTS-1** (optimized for speed) or **TTS-1 HD** (optimized for quality).
-      </Tab>
-
-      <Tab title="Azure Speech">
-        Use the same Speech resource as for speech to text.
-        Paste the key in **API Key** and the endpoint in **Target URI**.
-      </Tab>
-
-      <Tab title="ElevenAPI">
-        Create an API key in the [ElevenLabs dashboard](https://elevenlabs.io/app/settings/api-keys)
-        and enter it in the **API Key** field.
-      </Tab>
-    </Tabs>
-
-    In the **Voice** field, select a voice from the list or enter a voice ID. Onyx uses this voice for spoken responses.
+    For a provider with text-to-speech models, select a voice in the **Voice** field, or enter a voice ID.
+    Onyx uses this voice for spoken responses.
 
     <img className="rounded-image" src="/assets/admins/actions/voice-mode/voice_selection.webp" alt="Voice selection in the provider setup dialog"/>
+
+    Click **Connect** (or **Update**) to save. If no default is set yet,
+    the first voice provider you connect becomes the default for each direction that it has a model for.
   </Step>
 
-  <Step title="Set the default providers">
-    Click **Set as Default** on the STT model and on the TTS model you want to use.
+  <Step title="Set the default models">
+    Open **Admin Panel → Default Models**. In the **Voice** section,
+    select the **Speech to Text Model** and the **Text to Speech Model**.
     You can use one provider for speech to text and a different provider for text to speech.
+    Select **Disable Speech to Text** or **Disable Text to Speech** to turn a direction off.
 
-    <img className="rounded-image" src="/assets/admins/actions/voice-mode/set_default.webp" alt="Set as Default on a Speech to Text model"/>
+    <img className="rounded-image" src="/assets/admins/actions/voice-mode/set_default.webp" alt="Voice section on the Default Models page"/>
 
-    Disconnecting a provider removes its stored credentials.
+    Deleting a provider removes its stored credentials.
   </Step>
 </Steps>
 

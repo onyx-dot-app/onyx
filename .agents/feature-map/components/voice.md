@@ -1,8 +1,8 @@
 # Voice
 
-> Speech-to-text (STT) and text-to-speech (TTS) for chat, through
-> `llm_provider` rows with STT / TTS models that an admin activates for each
-> direction. The Zoom provider row also holds the credential for Zoom Decisions.
+> Speech-to-text (STT) and text-to-speech (TTS) for chat, through STT and TTS
+> models of voice providers (`llm_provider` rows with the voice purpose), with
+> one default model for each direction.
 
 **Verified against:** `73e0ae3c31` (2026-10-28)
 **Edition:** CE
@@ -16,18 +16,29 @@
   transcribed message is an ordinary chat message.
 - **A user** can have a reply read aloud while it streams. The text appears in
   step with the audio. They can set auto-playback and playback speed.
-- **An admin** adds a provider at Admin > Voice, tests it, and activates it for
-  STT, TTS or both. Two different providers can serve the two directions. A
-  provider that has no TTS models cannot be activated for TTS.
+- **An admin** connects a voice provider from the Voice group on AI Providers
+  (`/admin/ai-providers`): OpenAI, Azure Speech, ElevenLabs or Zoom. Each card
+  opens the provider's voice modal, which tests the credentials and lists
+  only voice models. A voice provider is its own row: OpenAI voice (Whisper &
+  TTS) is a separate provider from OpenAI chat, with its own name, key and
+  delete. A provider with a ticked TTS model shows a Voice select. A connected
+  provider is an ordinary card under Available Providers, with Default STT and
+  Default TTS tags, and opens its voice modal. The first model saved for a direction becomes its default; the Speech
+  to Text Model and Text to Speech Model rows on Default Models
+  (`/admin/default-models`) change it, or pick No Default. A save or delete
+  that drops a default's model asks for a replacement. Voice providers need
+  `MANAGE_LLMS`, as every other provider. `/admin/voice` redirects to AI
+  Providers.
 - **With no active provider**, the microphone and read-aloud controls do not
   appear. Nothing fails in the middle of a chat.
 - **When it fails**, the user sees an error for that one action. A provider
   that limits concurrent sessions (Zoom) returns a rate-limit error when the
   user or tenant is at its limit. A failed streaming transcription shows one
   generic message, so provider detail does not reach the client.
-- **An admin who uses Zoom** enters one key and secret. It serves both Zoom
-  Scribe (STT) on the Voice page and Zoom Decisions on the AI Providers page.
-  Either page can create or edit it.
+- **An admin who uses Zoom** connects Zoom Scribe from the Voice group (key,
+  secret, the Scribe model and the spoken language) and Zoom Decisions from the
+  Decisions group (key, secret and the decision models). They are two
+  providers; the admin enters the key and secret in each.
 - **An API caller** can send one audio upload to `POST /voice/transcribe` and
   get text back, or send text to `POST /voice/synthesize` and get audio.
 
@@ -36,14 +47,12 @@
 ## Scope
 
 This component owns the voice provider interface and its implementations, the
-admin, user and WebSocket voice APIs, provider activation for each direction,
-voice session admission, and the chat-side recording and read-aloud code. It
-owns the voice adapter over `llm_provider`, the Zoom key and
-secret on the `zoom_ai` provider, and the Zoom Decisions models that the
-Zoom connection adds to that same provider.
+user and WebSocket voice APIs, voice session admission, the voice settings
+fields of the provider modals, and the chat-side recording and read-aloud code.
 
 Its neighbours own:
-- [[llm-providers]]: the decision client, decision providers on AI Providers and
+- [[llm-providers]]: the provider and model storage, the admin provider API
+  (save, test, voices, defaults), the provider modals, the decision client and
   the provider listing cache.
 - [[core-chat-loop]]: what happens to a transcribed message after the user
   sends it.
@@ -61,21 +70,31 @@ Its neighbours own:
 model listings. Streaming STT, streaming TTS, a session policy and a target
 URI are optional capabilities. `voice/factory.py:get_voice_provider` takes an
 `llm_provider` and the STT / TTS model names, and maps the provider type to a
-class in `voice/providers/`. `voice/interface.py:VOICE_TO_LLM_PROVIDER_TYPE`
+class in `voice/providers/`. It sends each name as its catalog id
+(`llm/model_catalog.py:voice_model_id`), without a `provider/` prefix. `voice/interface.py:VOICE_TO_LLM_PROVIDER_TYPE`
 maps the voice types (`openai`, `azure`, `elevenlabs`, `zoom`) to
 `llm_provider.provider` (`openai`, `azure_speech`, `elevenlabs`, `zoom_ai`).
 
-**Storage.** A voice provider is an `llm_provider` of type `azure_speech` or
-`elevenlabs`, a `zoom_ai` provider with an API key, or any provider with an
-STT or TTS model. Voice models are `model_configuration` rows with an `STT` or
-`TTS` `llm_model_flow`. The defaults are the `STT` and `TTS` rows of
-`model_role`. Voice settings (language, `stt_languages`, `speech_region`) and
-the default voice are in `llm_provider.voice_config`, not in `custom_config`,
-which goes to LiteLLM. Zoom's secret is in `llm_provider.api_secret`.
-`db/voice.py` keeps the `/admin/voice/providers` request and response shapes on
-this storage; a voice provider id is the `llm_provider` id. The
-`voice_provider` table and `llm_provider.zoom_voice_provider_id` are unused,
-and a later revision drops them.
+**Storage.** A voice provider is an `llm_provider` with the `VOICE` purpose
+([[llm-providers]]): `azure_speech`, `elevenlabs`, `openai` or `zoom_ai`. It
+holds only voice models. Voice models are
+`model_configuration` rows with an `STT` or `TTS` `llm_model_flow`, selected
+with `is_visible`. The defaults are the `STT` and `TTS` rows of `model_role`.
+Voice settings (`language`, `stt_languages`, `speech_region`, `default_voice`)
+are in `llm_provider.voice_config`, not in `custom_config`, which goes to
+LiteLLM. A stored `speech_region` wins over the region in the Azure
+endpoint, so the modal drops it when the endpoint changes
+(`web/src/sections/modals/languageModels/voice.tsx:toVoiceRequestValues`). Zoom's secret is in the encrypted `llm_provider.api_secret`.
+
+**Admin API.** Voice providers save, test and list voices through the LLM
+provider API ([[llm-providers]]). `server/manage/llm/api.py:test_llm_configuration`
+validates a voice-only provider, or a voice model, with
+`_test_voice_connection`, which builds the client from
+`voice/factory.py:build_transient_voice_provider`. `GET
+/admin/llm/provider/{id}/voices` and `GET /admin/llm/voices?provider_type=`
+list the voices for the Voice select. The web fields are in
+`web/src/sections/modals/languageModels/voice.tsx`, and
+`web/src/sections/modals/languageModels/VoiceProviderModal.tsx` is the voice modal of every voice type.
 
 **STT path.**
 ```
@@ -106,15 +125,10 @@ transcription, REST or WebSocket, under `redis/redis_pool.py:acquire_voice_sessi
 which caps concurrent sessions for each user and tenant. A REST upload opens a
 live provider session too, so it takes a slot.
 
-**Shared Zoom connection.** `db/voice.py:upsert_voice_provider` creates or
-updates the `zoom_ai` `llm_provider` that holds the key and secret. It calls
-`ensure_zoom_decision_models` when the request comes from the AI Providers
-decision setup (`validation_mode == "decision"`) or the provider already has
-decision models. That function adds hidden DECISION models with no default to
-the same provider. A Voice-page save never adds them. The upsert endpoint
-validates the credentials live before it commits, and rolls back everything on
-failure. The voice upsert keeps one visible model for each direction, because
-the admin UI picks one.
+**Zoom.** A `zoom_ai` voice row holds a key, a secret and the Scribe model.
+`server/manage/llm/api.py:_validate_zoom_provider` requires a key and a secret
+and refuses an API base or custom config. Zoom Decisions is a separate
+`zoom_ai` decision row with its own key and secret ([[llm-providers]]).
 
 ---
 
@@ -136,68 +150,60 @@ the admin UI picks one.
    `voice/interface.py:STREAM_FAILED_ERROR`, and the WebSocket sends only that
    string. A new provider must do the same, so provider detail stays on the
    server.
-4. `custom-config-no-credentials` **`custom_config` must not hold credentials.**
-   `server/manage/voice/api.py:_reject_custom_config_credentials` raises
+4. `voice-config-no-credentials` **`voice_config` must not hold credentials.**
+   `server/manage/llm/models.py:reject_voice_config_credentials` raises
    `VALIDATION_ERROR` when any nested key is `api_key` or `api_secret`.
-   `_custom_config_to_view` also removes those keys from every response, so an
+   `voice_config_to_view` also removes those keys from every response, so an
    old row cannot leak one. The key and secret live only in encrypted columns.
    Views mask the key and replace the secret with a placeholder.
 5. `status-gates-controls` **`/voice/status` decides whether the controls
    appear.** `server/manage/voice/user_api.py:get_voice_status` reports a direction as enabled only when its default provider
    exists and has a key. STT and TTS defaults are separate `model_role` rows
    (`STT`, `TTS`), so a check for one says nothing about the other.
-6. `tts-activation-needs-models` **TTS activation needs TTS models.**
-   `server/manage/voice/api.py:_validate_tts_activation_supported` rejects a provider whose
-   `get_available_tts_models()` is empty. Zoom is STT only. The factory does not
-   stop this. The activation check does.
+6. `voice-roles-need-flows` **A voice default needs a visible model of its
+   direction.** `db/llm.py:ROLE_REQUIREMENTS` gives the STT role the STT flow
+   and the TTS role the TTS flow, and STT and TTS are in `_VISIBLE_ROLES`. A
+   save that hides or removes the model of a voice default fails unless the
+   save's `default_changes` moves that default. The admin modals ask for it.
 7. `session-limit-fails-fast` **A session limit fails fast.**
    `redis/redis_pool.py:VoiceSessionLimitExceeded` stops the session before the provider is called.
    REST returns `RATE_LIMITED`. The WebSocket sends an error frame. It is not a
    queue.
-8. `zoom-row-locked-to-decision` **A Zoom provider cannot change type, and its
-   deletion takes Zoom Decisions with it.**
-   `db/voice.py:upsert_voice_provider` refuses a type change.
-   `db/voice.py:delete_voice_provider` removes the one `zoom_ai` provider,
-   which holds both the voice and the decision models.
-9. `zoom-credential-single-source` **Zoom Decisions and Zoom Scribe share one
-   credential.** The `zoom_ai` provider holds the key and secret, and only the
-   voice API writes them. LLM and decision saves keep them.
-   `llm/decisions/factory.py:build_decision_client` signs a fresh token from
-   the provider for each request. The LLM API still reports and accepts
-   `zoom_voice_provider_id`, which is now the id of the `zoom_ai` provider
-   itself. `server/manage/llm/api.py:_validate_zoom_decision_connection`
-   requires it on every `zoom_ai` provider, refuses a key, `api_base` or custom
-   config, refuses another connection, and lets only full admins create or
-   change it.
-10. `llm-key-copy-not-linked` **A save can borrow an LLM provider's key.** When
-    the request names `llm_provider_id`,
-    `server/manage/voice/api.py:upsert_voice_provider_endpoint` copies that provider's
-    API key into the voice row. Later key changes on the LLM provider do not
-    follow.
-11. `zoom-save-invalidates-listing` **Voice saves and deletes invalidate the
-    LLM provider listing cache.**
-    `server/manage/voice/api.py:upsert_voice_provider_endpoint` and
-    `server/manage/voice/api.py:delete_voice_provider_endpoint` call
-    `invalidate_provider_listing_cache`. Voice providers are `llm_provider`
-    rows, and the Zoom provider is part of that listing ([[llm-providers]]).
-12. `voice-only-providers-hidden` **Voice-only providers stay out of LLM
-    surfaces.** `db/llm.py:voice_only_provider_clause` leaves them out of the
-    LLM provider listings and type lookups, and
-    `server/manage/llm/utils.py:filter_model_configurations` drops voice models
-    from every LLM view. LLM saves and auto-mode syncs never remove or hide a
-    model with an STT or TTS flow. A model with no flow rows counts as an LLM
-    model: deselecting a decision model drops only its DECISION row, and its
-    Zoom provider must stay on the Decisions page.
+8. `zoom-own-credential` **Each Zoom row has its own credential.** The Zoom
+   Scribe row and the Zoom Decisions row each hold a key and secret.
+   `llm/decisions/factory.py:build_decision_client` signs a fresh token from the
+   decision row's pair for each request, and the Zoom voice client signs its
+   own from the voice row's. A save that leaves `api_secret_changed` false keeps
+   the stored secret. Rotating or deleting one row leaves the other alone.
+9. `voice-only-providers-hidden` **Voice stays out of chat surfaces.**
+   `db/llm.py:voice_provider_clause` keeps voice rows out of
+   every listing except the admin one, and
+   `server/manage/llm/utils.py:filter_model_configurations` keeps voice models
+   out of every view except the admin ones. On the web, `hasModelCapability`
+   offers a voice model only to an `stt` or `tts` picker. Auto-mode syncs never
+   remove or hide a voice model.
+10. `first-model-takes-default` **The first voice model takes the default.**
+    When a new provider is saved, `db/llm.py:_assign_unset_voice_roles__no_commit`
+    gives an unset STT or TTS role to the provider's first visible model of that
+    direction, unless the save's `default_changes` sets the role. Edits of an
+    existing provider never fill a role, so a cleared default stays cleared.
+11. `legacy-voice-model-names` **Voice model names are the clients' ids.**
+    Revision `c4addd9cad37` renamed the old admin UI's card ids
+    (`azure-speech-stt`, `elevenlabs-tts`, `whisper`, ...) to the ids in
+    `llm/model_catalog.py:VOICE_MODEL_CATALOG`. A new model name must match
+    the client's `get_available_*_models`.
+
+---
 
 ---
 
 ## Decisions
 
-- **The Zoom credential lives on the `zoom_ai` provider.** Zoom Scribe and
-  Zoom Decisions use the same Zoom key and secret. One row means one rotation
-  updates both.
-- **Decision setup is opt-in from AI Providers only.** A Voice-page save must
-  not add decision models that an admin did not ask for.
+- **Voice providers are LLM providers.** A provider can offer several models
+  of a direction, and the defaults are ordinary roles.
+- **A voice provider is its own row.** OpenAI voice and OpenAI chat, or Zoom
+  Scribe and Zoom Decisions, are separate rows with separate keys. Revision
+  `a466739e2e2a` split the rows that held both.
 
 ---
 
@@ -223,8 +229,13 @@ the admin UI picks one.
 
 - `new-voice-provider` **A voice provider.** Copy `voice/providers/elevenlabs.py`; list the
   providers with `ls backend/onyx/voice/providers/`. Implement
-  `VoiceProviderInterface`, add the class to `get_voice_provider`, and add its
-  admin form under `web/src/views/admin/VoicePage/`. Wrap each call in
+  `VoiceProviderInterface`, add the class to `get_voice_provider` and the type
+  to `VOICE_TO_LLM_PROVIDER_TYPE` and its voice purpose to
+  `db/llm.py:_TYPE_PURPOSES`, and add its models to
+  `llm/model_catalog.py:VOICE_MODEL_CATALOG`. On the web, add a `PROVIDERS`
+  entry with `voiceOnly` and `voice` settings in
+  `web/src/lib/languageModels/constants.ts`, a modal on `VoiceProviderModal`,
+  and the type to the Voice group in `web/src/views/admin/AIProvidersPage.tsx`. Wrap each call in
   `traced_llm_call`. Override `session_policy()` if the vendor caps concurrent
   sessions, and return `STREAM_FAILED_ERROR` on stream failures.
 - `investigate-no-microphone` **Investigate "the microphone does not appear".** Call
@@ -245,7 +256,7 @@ the admin UI picks one.
   `backend/tests/unit/onyx/db/` and `backend/tests/unit/onyx/redis/`.
 - External dependency tests: `backend/tests/external_dependency_unit/voice/`.
 - Playwright: `web/tests/e2e/admin/voice/`.
-- By hand: activate an OpenAI provider for both directions. Dictate a message,
-  then play a reply. Deactivate it and confirm that both controls disappear.
-  Connect Zoom from the Decisions group of Add Provider on AI Providers and confirm that Voice shows the same
-  connection with no voice default changed.
+- By hand: connect OpenAI from the Voice group, tick Whisper and TTS-1 and save. Dictate a
+  message, then play a reply. Set both rows on Default Models to No Default
+  and confirm that both controls disappear. Connect Zoom Scribe from the Voice
+  group and confirm that the Decisions group's Zoom card is not connected.

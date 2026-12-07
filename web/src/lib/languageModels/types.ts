@@ -1,4 +1,6 @@
+import type { JsonValue } from "@/lib/json";
 import type { OnboardingActions } from "@/lib/onboarding/types";
+import type { ModelCapability } from "@/lib/languageModels/capabilities";
 import type { LLMProviderConfiguredSource } from "@/lib/analytics/utils";
 import type { FunctionComponent } from "react";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
@@ -29,6 +31,10 @@ export interface ModelConfiguration {
   /** Connected for image generation. Only listings that ask for image
    *  models (`include_image_gen`) carry image-only rows. */
   supports_image_generation?: boolean;
+  /** Speech to text and text to speech. Only admin listings carry voice
+   *  models; they never serve chat. */
+  supports_stt?: boolean;
+  supports_tts?: boolean;
   /**
    * Effort levels this model tells apart, ascending, as resolved by the
    * backend that builds the request. Absent from an older backend, in which
@@ -73,6 +79,8 @@ export interface ModelConfiguration {
 export enum LLMProviderName {
   TYPESAFE = "typesafe",
   ZOOM_AI = "zoom_ai",
+  AZURE_SPEECH = "azure_speech",
+  ELEVENLABS = "elevenlabs",
   OPENAI = "openai",
   ANTHROPIC = "anthropic",
   OLLAMA_CHAT = "ollama_chat",
@@ -113,12 +121,31 @@ export interface LLMModelDescriptor {
   maxTokens: number;
 }
 
+/** A provider's voice settings: the default voice, the spoken language(s)
+ *  and provider-specific keys such as Azure's `speech_region`. Never holds
+ *  credentials. */
+export interface VoiceConfig {
+  [key: string]: JsonValue | undefined;
+  default_voice?: string;
+  language?: string;
+  stt_languages?: string[];
+}
+
+/** The one AI Providers section a provider row serves. A chat row holds
+ *  chat, vision and image models; a decision row only decision models; a
+ *  voice row only speech-to-text and text-to-speech models. */
+export type LLMProviderPurpose = "chat" | "decision" | "voice";
+
 export interface LLMProviderView {
   id: number;
-  zoom_voice_provider_id?: number | null;
+  /** Absent from an older backend, where every row reads as chat. */
+  purpose?: LLMProviderPurpose;
   name: string | null;
   provider: string;
   api_key: string | null;
+  /** A fixed placeholder when a secret (Zoom) is stored, else null. */
+  api_secret?: string | null;
+  voice_config?: VoiceConfig | null;
   api_base: string | null;
   api_version: string | null;
   custom_config: { [key: string]: string } | null;
@@ -218,6 +245,8 @@ export interface LLMProviderResponse<T> {
   default_vision: DefaultModel | null;
   default_search_selection: DefaultModel | null;
   default_chat_naming: DefaultModel | null;
+  default_stt?: DefaultModel | null;
+  default_tts?: DefaultModel | null;
 }
 
 export type LLMModalVariant = "onboarding" | "llm-configuration";
@@ -244,6 +273,7 @@ export interface BedrockFetchParams {
   aws_role_name?: string;
   aws_external_id?: string;
   provider_id?: number;
+  signal?: AbortSignal;
 }
 
 export interface OllamaFetchParams {
@@ -256,6 +286,7 @@ export interface OpenRouterFetchParams {
   api_base?: string;
   api_key?: string;
   provider_id?: number;
+  signal?: AbortSignal;
 }
 
 export interface LiteLLMProxyFetchParams {
@@ -425,8 +456,6 @@ export interface LLMOptionGroup {
  * What a model can do, for a list that offers only some models: chat, chat
  * with image input (vision), decisions, or image generation.
  */
-export type ModelCapability = "chat" | "vision" | "decision" | "image";
-
 export interface FilterModelConfigurationsOptions {
   /** Keep models with any of these capabilities. Defaults to chat models. */
   capabilities?: readonly ModelCapability[];
@@ -517,11 +546,42 @@ export type ProviderCopyKey = "custom" | "openAICompatible";
 
 export interface ProviderEntry {
   decisionOnly?: boolean;
+  /** Serves only speech to text and text to speech, never chat. */
+  voiceOnly?: boolean;
   icon: IconFunctionComponent;
   /** A brand name, or the provider key when `copyKey` holds its names. */
   productName: string;
   /** A brand name, or the provider key when `copyKey` holds its names. */
   companyName: string;
+  /** The product name in the Voice group of AI Providers, when the provider
+   *  also serves chat or decisions under another name. */
+  voiceProductName?: string;
+  /** The product name in the Decisions group of AI Providers, when the
+   *  provider also serves chat or voice under another name. */
+  decisionProductName?: string;
   copyKey?: ProviderCopyKey;
+  /** Links and options for the provider's voice settings. */
+  voice?: VoiceSettingsEntry;
+  /** The modal of the type's main section: chat, or its only section. */
   Modal: React.ComponentType<LLMProviderFormProps>;
+  /** The modal of a decision row, when the type serves decisions besides
+   *  its main section. */
+  DecisionModal?: React.ComponentType<LLMProviderFormProps>;
+  /** The modal of a voice row, when the type serves voice besides its main
+   *  section. */
+  VoiceModal?: React.ComponentType<LLMProviderFormProps>;
+}
+
+/** Links and options for a provider's voice settings fields. */
+export interface VoiceSettingsEntry {
+  /** Link to the provider's API key (and secret) page. */
+  apiKeyUrl: string;
+  /** Link to the provider's general documentation. */
+  docsUrl: string;
+  /** Link to the provider's voice reference, shown under the Voice field. */
+  voiceDocsUrl?: { url: string; label: string };
+  /** Set if the provider takes a list of spoken languages (Azure). */
+  sttLanguages?: { docsUrl: string };
+  /** Single-select spoken language options (Zoom). */
+  sttLanguageOptions?: string[];
 }

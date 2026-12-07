@@ -1,9 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { SvgSlash } from "@opal/icons";
 import { InputHorizontal, toast } from "@opal/layouts";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
-import type { ModelCapability } from "@/lib/languageModels/types";
+import type { ModelCapability } from "@/lib/languageModels/capabilities";
 import { useAdminLanguageModelsWithImageModels } from "@/lib/languageModels/hooks";
 import { useImageGenerationConfigs } from "@/lib/imageGeneration/hooks";
 import {
@@ -50,7 +51,6 @@ export function DefaultImageModelSetting() {
     }
   }
 
-  const hasModels = (configs?.length ?? 0) > 0;
   return (
     <InputHorizontal
       title={t("defaultModel.title")}
@@ -66,11 +66,13 @@ export function DefaultImageModelSetting() {
         value={defaultConfig?.model_configuration_id ?? null}
         onChange={(modelConfigurationId) => handleChange(modelConfigurationId)}
         globalDefault={{
+          icon: SvgSlash,
           label: t("defaultModel.noDefault.label"),
-          description: t("defaultModel.noDefault.description"),
         }}
-        disabled={!hasModels}
         isError={error || configsError ? true : undefined}
+        // Nothing set up: disabled, like its section. Also while the configs
+        // load: a pick needs its config to save.
+        disabled={!configs || configs.length === 0}
       />
     </InputHorizontal>
   );

@@ -18,6 +18,7 @@ from onyx.db.llm import (
     upsert_llm_provider,
 )
 from onyx.db.models import Base
+from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.llm.models import (
     DecisionProviderUpsertRequest,
     LLMProviderUpsertRequest,
@@ -42,9 +43,10 @@ def db_session() -> Generator[Session, None, None]:
             tables=[
                 Base.metadata.tables[name]
                 for name in (
-                    "voice_provider",
                     "llm_provider",
                     "model_configuration",
+                    # A decision save keeps a deselected model with an override.
+                    "model_cost_override",
                     "llm_model_flow",
                     "model_role",
                     "image_generation_config",
@@ -82,7 +84,7 @@ def decision_provider(db_session: Session) -> LLMProviderView:
     )
 
 
-def test_discovered_typesafe_model_survives_save(
+def test_decision_row_takes_models_only_from_the_decision_save(
     db_session: Session, decision_provider: LLMProviderView
 ) -> None:
     discovered = SyncModelEntry(
@@ -91,45 +93,50 @@ def test_discovered_typesafe_model_survives_save(
         supports_chat=False,
         supports_decisions=True,
     )
-    sync_model_configurations(db_session, decision_provider.id, [discovered])
+    # Discovery never writes to a decision row.
+    assert (
+        sync_model_configurations(db_session, decision_provider.id, [discovered]) == 0
+    )
     stored = fetch_existing_llm_provider_by_id(decision_provider.id, db_session)
     assert stored is not None
-    future = next(
-        model for model in stored.model_configurations if model.name == "jev-future"
-    )
-    assert LLMModelFlowType.DECISION not in future.llm_model_flow_types
+    assert {model.name for model in stored.model_configurations} == {"jev-latest"}
+
     upsert_decision_provider(
         DecisionProviderUpsertRequest(
             id=decision_provider.id,
             provider="typesafe",
-            selected_model_names=["jev-latest", "jev-future"],
+            selected_model_names=["jev-future"],
         ),
         db_session,
         discovered_models={"jev-latest": False, "jev-future": False},
     )
-    upsert_llm_provider(
-        LLMProviderUpsertRequest(
-            id=decision_provider.id,
-            provider="typesafe",
-            keep_existing_models=True,
-            model_configurations=[
-                ModelConfigurationUpsertRequest(name="jev-future", is_visible=False)
-            ],
-        ),
-        db_session,
-    )
+    db_session.expire_all()
     stored = fetch_existing_llm_provider_by_id(decision_provider.id, db_session)
     assert stored is not None
-    kept = next(
-        model for model in stored.model_configurations if model.name == "jev-future"
-    )
-    assert set(kept.llm_model_flow_types) == {LLMModelFlowType.DECISION}
+    # The deselected model is removed; the selected one is decision-only.
+    assert {
+        model.name: set(model.llm_model_flow_types)
+        for model in stored.model_configurations
+    } == {"jev-future": {LLMModelFlowType.DECISION}}
+
+    # The general provider save never edits a decision row.
+    with pytest.raises(OnyxError, match="decision provider API"):
+        upsert_llm_provider(
+            LLMProviderUpsertRequest(
+                id=decision_provider.id,
+                provider="typesafe",
+                keep_existing_models=True,
+                model_configurations=[
+                    ModelConfigurationUpsertRequest(name="jev-future", is_visible=False)
+                ],
+            ),
+            db_session,
+        )
 
 
 def test_decision_model_cannot_become_contextual_rag_model(
     db_session: Session, decision_provider: LLMProviderView
 ) -> None:
-    from onyx.error_handling.exceptions import OnyxError
     from onyx.server.manage.search_settings import validate_contextual_rag_model
 
     model_id = decision_provider.model_configurations[0].id
@@ -174,7 +181,7 @@ def test_custom_chat_model_can_be_created_and_edited_as_default(
     )
 
 
-def test_discovery_can_upgrade_decision_only_model_to_dual_capability(
+def test_chat_row_takes_a_discovered_model_only_once_it_serves_chat(
     db_session: Session,
 ) -> None:
     provider = upsert_llm_provider(
@@ -196,6 +203,9 @@ def test_discovery_can_upgrade_decision_only_model_to_dual_capability(
         ],
     )
     db_session.expire_all()
+    first = fetch_existing_llm_provider_by_id(provider.id, db_session)
+    assert first is not None
+    assert all(model.name != "vendor/dual" for model in first.model_configurations)
     sync_model_configurations(
         db_session,
         provider.id,
@@ -232,10 +242,9 @@ def test_chat_pagination_filters_before_ranking_and_keeps_admin_catalog(
         provider.id,
         [
             SyncModelEntry(
-                name=f"a-decision-{index:03}",
-                display_name=f"Decision {index}",
+                name=f"a-nonchat-{index:03}",
+                display_name=f"Non-chat {index}",
                 supports_chat=False,
-                supports_decisions=True,
             )
             for index in range(60)
         ]
@@ -260,7 +269,7 @@ def test_chat_pagination_filters_before_ranking_and_keeps_admin_catalog(
     assert second.next_offset is None
     admin_page = fetch_model_configurations_page(db_session, [provider.id])[provider.id]
     assert [model.name for model in admin_page.model_configurations] == [
-        f"a-decision-{index:03}" for index in range(50)
+        f"a-nonchat-{index:03}" for index in range(50)
     ]
     assert admin_page.next_offset == 50
     search_page = fetch_model_configurations_page(

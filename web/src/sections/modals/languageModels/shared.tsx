@@ -1,6 +1,6 @@
 "use client";
 
-import { IconLoader } from "@opal/loaders";
+import { IconLoader, PageLoader } from "@opal/loaders";
 import { useProviderImageModels } from "@/lib/imageGeneration/hooks";
 import type { ImageGenerationProviderModel } from "@/lib/imageGeneration/types";
 import React, {
@@ -24,16 +24,16 @@ import {
 } from "@/sections/modals/languageModels/defaults";
 import { cn, countryCodeToFlag } from "@opal/utils";
 import { markdown } from "@opal/utils";
-import { Hoverable, Interactive } from "@opal/core";
+import { Hoverable } from "@opal/core";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { useAgents } from "@/lib/agents/hooks";
 import { useUserGroups } from "@/lib/hooks";
 import type {
+  LLMProviderPurpose,
   LLMProviderView,
   ModelConfiguration,
 } from "@/lib/languageModels/types";
-import { InputCheckbox } from "@opal/components";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import { InputTypeIn } from "@opal/components";
 import { InputSingleComboBox } from "@opal/components";
@@ -42,11 +42,14 @@ import PasswordInputTypeInField from "@/refresh-components/form/PasswordInputTyp
 import { InputSwitch } from "@opal/components";
 import { Button } from "@opal/components";
 import { Text } from "@opal/components";
-import { BaseLLMFormValues } from "@/sections/modals/languageModels/utils";
+import {
+  BaseLLMFormValues,
+  withFetchedModels,
+  type ImageModelChange,
+} from "@/sections/modals/languageModels/utils";
 import type { RichStr } from "@opal/types";
 import {
   Content,
-  ContentIndent,
   InputDivider,
   InputHorizontal,
   InputPadder,
@@ -59,8 +62,11 @@ import {
   ModelSettingsPopover,
   type ModelSettingsPatch,
 } from "@/sections/modals/languageModels/ModelSettingsPopover";
-import { getProvider } from "@/lib/languageModels/utils";
-import { useModelDisplayName } from "@/lib/languageModels/hooks";
+import { getProvider, sectionProductName } from "@/lib/languageModels/utils";
+import {
+  useModelDisplayName,
+  useWellKnownLLMProvider,
+} from "@/lib/languageModels/hooks";
 import { useProviderNames } from "@/lib/languageModels/useProviderNames";
 import {
   SvgArrowExchange,
@@ -75,19 +81,20 @@ import {
   SvgX,
 } from "@opal/icons";
 import SvgOnyxLogo from "@opal/logos/onyx-logo";
-import {
-  Badge,
-  Card,
-  EmptyMessageCard,
-  ShadowDiv,
-  useCreateModal,
-  type BadgeProps,
-} from "@opal/components";
+import { Card, Tabs, useCreateModal, type BadgeProps } from "@opal/components";
 import {
   useDefaultRoleBadges,
-  useModelTypeBadge,
   type ModelRoleName,
 } from "@/lib/badges/components";
+import {
+  useCapabilityBadge,
+  type Capability,
+} from "@/lib/languageModels/capabilities";
+import {
+  ModelsCard,
+  SelectableModelRow,
+  useModelCapabilityFilter,
+} from "@/lib/languageModels/components";
 import { ContentAction } from "@opal/layouts";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import useUsers from "@/hooks/useUsers";
@@ -99,27 +106,48 @@ const SLOW_SAVE_NOTICE_MS = 10_000;
 
 /** The provider type the open modal configures, e.g. "openai". */
 const ProviderNameContext = createContext("");
+/** The section the open modal's row serves. Its Models list lists only that
+ *  section's models, and only a chat row holds image models. */
+const PurposeContext = createContext<LLMProviderPurpose>("chat");
+
+/** The provider's image models, or none when the modal's row cannot hold
+ *  them. */
+function useModalImageModels(
+  llmProviderId: number | undefined,
+  providerName: string,
+  enabled: boolean
+): ImageGenerationProviderModel[] | undefined {
+  const models = useProviderImageModels(llmProviderId, providerName);
+  return enabled ? models : [];
+}
 
 // ─── DisplayNameField ────────────────────────────────────────────────────────
 
 export interface DisplayNameFieldProps {
   disabled?: boolean;
+  /** The provider cannot save without a name, so the field reads as
+   *  required, not optional. */
+  required?: boolean;
 }
 
-export function DisplayNameField({ disabled }: DisplayNameFieldProps = {}) {
+export function DisplayNameField({
+  disabled,
+  required,
+}: DisplayNameFieldProps = {}) {
   const t = useTranslations("admin.languageModels.modals");
   return (
     <InputPadder>
       <InputVertical
         withLabel="name"
         title={t("setup.displayNameField.title")}
-        suffix={t("setup.optionalSuffix.label")}
+        suffix={required ? undefined : t("setup.optionalSuffix.label")}
         subDescription={t("setup.displayNameField.description")}
       >
         <InputTypeInField
           name="name"
           placeholder={t("setup.displayNameField.placeholder")}
           variant={disabled ? "disabled" : undefined}
+          aria-required={required || undefined}
         />
       </InputVertical>
     </InputPadder>
@@ -163,7 +191,11 @@ export function APIKeyField({
         }
         suffix={optional ? t("setup.optionalSuffix.label") : undefined}
       >
-        <PasswordInputTypeInField name={name} existingValue={existingValue} />
+        <PasswordInputTypeInField
+          name={name}
+          existingValue={existingValue}
+          aria-required={!optional || undefined}
+        />
       </InputVertical>
     </InputPadder>
   );
@@ -223,8 +255,69 @@ export function APIBaseField({
           name="api_base"
           placeholder={placeholder ?? tPlaceholders("url")}
           rightChildren={rightChildren}
+          aria-required={!optional || undefined}
         />
       </InputVertical>
+    </InputPadder>
+  );
+}
+
+// ─── TargetUriField ─────────────────────────────────────────────────────────
+
+export interface TargetUriFieldProps {
+  /** Formik field name. @default "target_uri" */
+  name?: string;
+  subDescription: string | RichStr;
+  placeholder: string;
+}
+
+/** An Azure endpoint URL (Azure OpenAI, Azure Speech). */
+export function TargetUriField({
+  name = "target_uri",
+  subDescription,
+  placeholder,
+}: TargetUriFieldProps) {
+  const t = useTranslations("admin.languageModels.modals");
+  return (
+    <InputPadder>
+      <InputVertical
+        withLabel={name}
+        title={t("setup.targetUriField.title")}
+        subDescription={subDescription}
+      >
+        <InputTypeInField
+          name={name}
+          placeholder={placeholder}
+          // Both Azure services need the endpoint.
+          aria-required
+        />
+      </InputVertical>
+    </InputPadder>
+  );
+}
+
+// ─── ModalTabs ──────────────────────────────────────────────────────────────
+
+export interface ModalTabsProps {
+  value: string;
+  onValueChange: (value: string) => void;
+  /** `Tabs.List`, then any `Tabs.Content` panels. */
+  children: React.ReactNode;
+}
+
+/**
+ * Tabs that pick how a provider connects (a mode, or where it runs). A naked
+ * input group: the padder adds the 0.5rem the modal body does not, and the
+ * panels' inputs sit under the list in the same group.
+ */
+export function ModalTabs({ value, onValueChange, children }: ModalTabsProps) {
+  return (
+    <InputPadder>
+      <Tabs value={value} onValueChange={onValueChange}>
+        <Section gap={1} alignItems="stretch">
+          {children}
+        </Section>
+      </Tabs>
     </InputPadder>
   );
 }
@@ -487,6 +580,8 @@ export function RefetchButton({ onRefetch }: RefetchButtonProps) {
   return (
     <Button
       prominence="tertiary"
+      // The Models header's buttons share one size.
+      size="md"
       icon={isFetching ? IconLoader : SvgRefreshCw}
       aria-label={t("models.refetch.label")}
       tooltip={t("models.refetch.label")}
@@ -498,6 +593,8 @@ export function RefetchButton({ onRefetch }: RefetchButtonProps) {
         try {
           await onRefetch(controller.signal);
         } catch (err) {
+          // A fetch the next click or an unmount cancelled is no error.
+          if (controller.signal.aborted) return;
           if (err instanceof DOMException && err.name === "AbortError") return;
           toast.error(
             err instanceof Error ? err.message : t("models.refetch.errorToast")
@@ -551,7 +648,7 @@ function inherentOrder(models: ModelConfiguration[]): string[] {
 }
 
 /** Whether a model's id or display name contains the search text. */
-function matchesModelQuery(
+export function matchesModelQuery(
   query: string,
   name: string,
   displayName: string | null | undefined
@@ -600,28 +697,15 @@ function buildModelDescription(
   return parts.length > 0 ? parts.join("  ·  ") : undefined;
 }
 
-interface CapabilityTagsProps {
-  badges: BadgeProps[];
-}
-
-/** A model row's capability tags, on their own line under its title. */
-function CapabilityTags({ badges }: CapabilityTagsProps) {
-  if (badges.length === 0) return null;
-  return (
-    <ContentIndent font="main-ui-action">
-      <OpalSection
-        flexDirection="row"
-        justifyContent="start"
-        height="auto"
-        gap={0.25}
-        wrap
-      >
-        {badges.map((badge) => (
-          <Badge key={String(badge.title)} {...badge} />
-        ))}
-      </OpalSection>
-    </ContentIndent>
-  );
+/** The capabilities a model row's tags show, for the capability filter. */
+function modelRowCapabilities(model: ModelConfiguration): Capability[] {
+  return [
+    ...(model.supports_chat !== false ? ["chat" as const] : []),
+    ...(model.supports_image_input ? ["vision" as const] : []),
+    ...(model.supports_decisions ? ["decision" as const] : []),
+    ...(model.supports_stt ? ["stt" as const] : []),
+    ...(model.supports_tts ? ["tts" as const] : []),
+  ];
 }
 
 interface ModelRowProps {
@@ -634,16 +718,8 @@ interface ModelRowProps {
 }
 
 /**
- * A single selectable model row.
- *
- * The row is a clickable `<div role="button">` rather than a real `<button>`,
- * because it hosts real action buttons (rename, settings, set as default) and
- * a `<button>` inside a `<button>` is invalid HTML that triggers a React
- * hydration error.
- *
- * This mirrors `LineItemButton`'s internals (Stateful → Container →
- * ContentAction) but with a typeless `Interactive.Container`, which renders a
- * `<div>` instead of a `<button>`.
+ * One chat model: its capabilities, default roles, rename and settings, on
+ * the shared `SelectableModelRow`.
  */
 function ModelRow({
   model,
@@ -658,9 +734,11 @@ function ModelRow({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const displayName = useModelDisplayName()(model);
   const description = buildModelDescription(model, displayName);
-  const decisionBadge = useModelTypeBadge("decision");
-  const visionBadge = useModelTypeBadge("vision");
-  const chatBadge = useModelTypeBadge("chat");
+  const decisionBadge = useCapabilityBadge("decision");
+  const visionBadge = useCapabilityBadge("vision");
+  const chatBadge = useCapabilityBadge("chat");
+  const sttBadge = useCapabilityBadge("stt");
+  const ttsBadge = useCapabilityBadge("tts");
   const modelTypeBadges: BadgeProps[] = [
     ...(model.supports_chat !== false ? [chatBadge] : []),
     ...(model.supports_image_input ? [visionBadge] : []),
@@ -676,110 +754,45 @@ function ModelRow({
           },
         ]
       : []),
+    ...(model.supports_stt ? [sttBadge] : []),
+    ...(model.supports_tts ? [ttsBadge] : []),
   ];
   const roleBadges = useDefaultRoleBadges(defaultRoles);
-  const isSelected = model.is_visible;
-  const toggleVisibility = () => onToggleVisibility(!model.is_visible);
-  // A click that blurs and commits an inline rename reaches the row after the
-  // edit input unmounts, so the input's presence is sampled at pointerdown.
-  const renamingAtPointerDown = useRef(false);
-  // The row is clickable, but it also hosts real buttons (rename, settings).
-  // Their clicks, including ones the browser synthesizes from Enter, must not
-  // toggle the model.
-  const toggleFromRow = (e: React.MouseEvent) => {
-    if (renamingAtPointerDown.current) return;
-    const interactive = (e.target as HTMLElement).closest(
-      // The checkbox toggles through its own onCheckedChange.
-      'button, input, textarea, [contenteditable="true"], [role="checkbox"]'
-    );
-    if (interactive) return;
-    toggleVisibility();
-  };
-
   return (
-    <Hoverable.Root
-      group="model-row"
+    <SelectableModelRow
+      checked={model.is_visible}
+      onCheckedChange={onToggleVisibility}
+      title={displayName}
+      description={description}
+      badge={roleBadges}
+      tags={modelTypeBadges}
+      hoverGroup="model-row"
       interaction={settingsOpen ? "hover" : "rest"}
-      data-model-name={model.name}
-    >
-      <Interactive.Stateful
-        variant="select-heavy"
-        state={isSelected ? "selected" : "empty"}
-        onPointerDownCapture={(e: React.PointerEvent) => {
-          // Scoped to the title row: the checkbox also owns a hidden input.
-          renamingAtPointerDown.current =
-            e.currentTarget.querySelector(".opal-content-title-row input") !=
-            null;
-        }}
-        onClick={toggleFromRow}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e: React.KeyboardEvent) => {
-          // Only the row itself. React bubbles events from portaled
-          // children too, so a key inside the settings popover would
-          // otherwise toggle the model.
-          if (e.target !== e.currentTarget) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            toggleVisibility();
-          }
-        }}
-      >
-        <Interactive.Container width="full" size="fit" rounding={3}>
-          <OpalSection
-            alignItems="stretch"
-            height="auto"
-            padding={1.5}
-            gap={0.5}
-          >
-            <ContentAction
-              font="main-ui-action"
-              color="interactive"
-              icon={() => (
-                <InputCheckbox
-                  checked={isSelected}
-                  onCheckedChange={toggleVisibility}
+      rightChildren={
+        <OpalSection
+          flexDirection="row"
+          width="fit"
+          height="auto"
+          alignItems="start"
+          gap={1}
+        >
+          <Hoverable.Item group="model-row" variant="appear-on-hover">
+            <OpalSection flexDirection="row" width="fit" height="auto" gap={1}>
+              {model.supports_chat !== false && (
+                <ModelSettingsPopover
+                  model={model}
+                  onChange={onSettingsChange}
+                  onOpenChange={setSettingsOpen}
                 />
               )}
-              title={displayName}
-              description={description}
-              badge={roleBadges}
-              rightChildren={
-                <OpalSection
-                  flexDirection="row"
-                  width="fit"
-                  height="auto"
-                  alignItems="start"
-                  gap={1}
-                >
-                  <Hoverable.Item group="model-row" variant="appear-on-hover">
-                    <OpalSection
-                      flexDirection="row"
-                      width="fit"
-                      height="auto"
-                      gap={1}
-                    >
-                      {model.supports_chat !== false && (
-                        <ModelSettingsPopover
-                          model={model}
-                          onChange={onSettingsChange}
-                          onOpenChange={setSettingsOpen}
-                        />
-                      )}
-                    </OpalSection>
-                  </Hoverable.Item>
-                </OpalSection>
-              }
-              editable
-              editTooltip={t("models.row.renameButton.tooltip")}
-              onTitleChange={(newTitle) => onRename(newTitle || null)}
-              padding={0}
-            />
-            <CapabilityTags badges={modelTypeBadges} />
-          </OpalSection>
-        </Interactive.Container>
-      </Interactive.Stateful>
-    </Hoverable.Root>
+            </OpalSection>
+          </Hoverable.Item>
+        </OpalSection>
+      }
+      onRename={onRename}
+      renameTooltip={t("models.row.renameButton.tooltip")}
+      modelName={model.name}
+    />
   );
 }
 
@@ -804,79 +817,22 @@ function ImageModelRow({
   onRename,
 }: ImageModelRowProps) {
   const t = useTranslations("admin.languageModels.modals");
-  const imageBadge = useModelTypeBadge("image");
+  const imageBadge = useCapabilityBadge("image");
   const roleBadges = useDefaultRoleBadges(defaultRoles);
-  const toggle = () => onToggle(!checked);
-  // A click that blurs and commits an inline rename reaches the row after the
-  // edit input unmounts, so the input's presence is sampled at pointerdown.
-  const renamingAtPointerDown = useRef(false);
-  // The rename button's clicks must not toggle the model.
-  const toggleFromRow = (e: React.MouseEvent) => {
-    if (renamingAtPointerDown.current) return;
-    const interactive = (e.target as HTMLElement).closest(
-      // The checkbox toggles through its own onCheckedChange.
-      'button, input, textarea, [contenteditable="true"], [role="checkbox"]'
-    );
-    if (interactive) return;
-    toggle();
-  };
 
   return (
-    <Hoverable.Root group="image-model-row" data-model-name={model.name}>
-      <Interactive.Stateful
-        variant="select-heavy"
-        state={checked ? "selected" : "empty"}
-        onPointerDownCapture={(e: React.PointerEvent) => {
-          renamingAtPointerDown.current =
-            e.currentTarget.querySelector(".opal-content-title-row input") !=
-            null;
-        }}
-        onClick={toggleFromRow}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e: React.KeyboardEvent) => {
-          if (e.target !== e.currentTarget) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            toggle();
-          }
-        }}
-      >
-        <Interactive.Container width="full" size="fit" rounding={3}>
-          <OpalSection
-            alignItems="stretch"
-            height="auto"
-            padding={1.5}
-            gap={0.5}
-          >
-            <ContentAction
-              font="main-ui-action"
-              color="interactive"
-              icon={() => (
-                <InputCheckbox checked={checked} onCheckedChange={toggle} />
-              )}
-              title={title}
-              description={title === model.name ? undefined : model.name}
-              badge={roleBadges}
-              rightChildren={
-                <OpalSection
-                  flexDirection="row"
-                  width="fit"
-                  height="auto"
-                  alignItems="start"
-                  gap={1}
-                ></OpalSection>
-              }
-              editable
-              editTooltip={t("models.row.renameButton.tooltip")}
-              onTitleChange={(newTitle) => onRename(newTitle || null)}
-              padding={0}
-            />
-            <CapabilityTags badges={[imageBadge]} />
-          </OpalSection>
-        </Interactive.Container>
-      </Interactive.Stateful>
-    </Hoverable.Root>
+    <SelectableModelRow
+      checked={checked}
+      onCheckedChange={onToggle}
+      title={title}
+      description={title === model.name ? undefined : model.name}
+      badge={roleBadges}
+      tags={[imageBadge]}
+      hoverGroup="image-model-row"
+      onRename={onRename}
+      renameTooltip={t("models.row.renameButton.tooltip")}
+      modelName={model.name}
+    />
   );
 }
 
@@ -888,7 +844,8 @@ function ImageModelRow({
 function useListedImageModels(): ImageGenerationProviderModel[] {
   const { values } = useFormikContext<BaseLLMFormValues>();
   const providerName = useContext(ProviderNameContext);
-  const models = useProviderImageModels(values.id, providerName) ?? [];
+  const enabled = useContext(PurposeContext) === "chat";
+  const models = useModalImageModels(values.id, providerName, enabled) ?? [];
   return models.filter(
     (model) => model.is_recommended || model.image_provider_id !== null
   );
@@ -950,6 +907,16 @@ function useImageModelStaging() {
   return { changes, isChecked, stage };
 }
 
+/** The name an image model's row shows, with any staged rename. */
+function imageModelTitle(
+  model: ImageGenerationProviderModel,
+  changes: Record<string, ImageModelChange>
+): string {
+  const staged = changes[model.name]?.customDisplayName;
+  if (staged === undefined) return model.display_name || model.name;
+  return staged ?? model.name;
+}
+
 interface ImageModelRowsProps {
   models: ImageGenerationProviderModel[];
 }
@@ -988,11 +955,7 @@ function ImageModelRows({ models }: ImageModelRowsProps) {
           key={model.name}
           model={model}
           checked={isChecked(model)}
-          title={
-            changes[model.name]?.customDisplayName === undefined
-              ? model.display_name || model.name
-              : (changes[model.name]?.customDisplayName ?? model.name)
-          }
+          title={imageModelTitle(model, changes)}
           defaultRoles={rolesOf(model.name, true)}
           onToggle={(connect) => stage([{ model, connect }])}
           onRename={(value) => stage([{ model, customDisplayName: value }])}
@@ -1002,9 +965,58 @@ function ImageModelRows({ models }: ImageModelRowsProps) {
   );
 }
 
+export interface AddModelInputProps {
+  /** Names already listed; the button stays off for one of them. */
+  existingNames: readonly string[];
+  onAdd: (modelName: string) => void;
+}
+
+/** A Models card's footer field that adds a model by name. */
+export function AddModelInput({ existingNames, onAdd }: AddModelInputProps) {
+  const t = useTranslations("admin.languageModels.modals");
+  const [newModelName, setNewModelName] = useState("");
+  const trimmed = newModelName.trim();
+  const canAdd = trimmed !== "" && !existingNames.includes(trimmed);
+
+  function add() {
+    if (!canAdd) return;
+    onAdd(trimmed);
+    setNewModelName("");
+  }
+
+  return (
+    <Section flexDirection="row" gap={2}>
+      <div className="flex-1">
+        <InputTypeIn
+          placeholder={t("models.addModelInput.placeholder")}
+          value={newModelName}
+          onChange={(e) => setNewModelName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && trimmed) {
+              e.preventDefault();
+              add();
+            }
+          }}
+        />
+      </div>
+      <Button
+        prominence="secondary"
+        icon={SvgPlusCircle}
+        type="button"
+        disabled={!canAdd}
+        onClick={add}
+      >
+        {t("models.addModelButton.label")}
+      </Button>
+    </Section>
+  );
+}
+
 export interface ModelSelectionFieldProps {
   shouldShowAutoUpdateToggle: boolean;
-  onRefetch?: (signal: AbortSignal) => Promise<void> | void;
+  /** Fetches the provider's models, which the list merges in (keeping the
+   *  admin's edits) unless the fetch was cancelled. */
+  onRefetch?: (signal: AbortSignal) => Promise<ModelConfiguration[]>;
   /** Called when the user adds a custom model by name. Enables the "Add Model" input. */
   onAddModel?: (modelName: string) => void;
   /** Overrides the empty-state copy shown when no models are loaded. */
@@ -1018,8 +1030,8 @@ export function ModelSelectionField({
 }: ModelSelectionFieldProps) {
   const t = useTranslations("admin.languageModels.modals");
   const formikProps = useFormikContext<BaseLLMFormValues>();
+  const purpose = useContext(PurposeContext);
   const resolveDisplayName = useModelDisplayName();
-  const [newModelName, setNewModelName] = useState("");
   const [query, setQuery] = useState("");
   const models = formikProps.values.model_configurations;
   const [layout, setLayout] = useState<ModelListLayout | null>(null);
@@ -1044,8 +1056,22 @@ export function ModelSelectionField({
       onAddModel(name);
     });
 
+  const refetch =
+    onRefetch &&
+    (async (signal: AbortSignal) => {
+      const fetched = await onRefetch(signal);
+      if (signal.aborted) return;
+      // A functional update, so edits made while the fetch ran survive.
+      void formikProps.setValues(withFetchedModels(fetched, purpose));
+    });
+
   useEffect(() => {
-    const testModel = models.find((model) => model.is_visible)?.name;
+    // A chat model tests the connection best; a provider with none tests
+    // with its first selected model (decision or voice).
+    const selected = models.filter((model) => model.is_visible);
+    const testModel = (
+      selected.find((model) => model.supports_chat !== false) ?? selected[0]
+    )?.name;
     if (testModel !== formikProps.values.test_model_name) {
       formikProps.setFieldValue("test_model_name", testModel);
     }
@@ -1080,176 +1106,112 @@ export function ModelSelectionField({
   const rolesOf = useModelRoles();
   const imageStaging = useImageModelStaging();
   const hasAnyModel = models.length > 0 || imageModels.length > 0;
+  // Image rows show only the image tag.
+  const capabilityFilter = useModelCapabilityFilter([
+    ...models.map(modelRowCapabilities),
+    ...imageModels.map((): Capability[] => ["image"]),
+  ]);
+  const isShown = (m: (typeof models)[number]) =>
+    matchesModelQuery(query, m.name, resolveDisplayName(m)) &&
+    capabilityFilter.shows(modelRowCapabilities(m));
+  const isImageShown = (m: ImageGenerationProviderModel) =>
+    matchesModelQuery(
+      query,
+      m.name,
+      imageModelTitle(m, imageStaging.changes)
+    ) && capabilityFilter.shows(["image"]);
+  // Select All acts only on the rows the search and the filter show.
+  const shownTextModels = models.filter(isShown);
+  const shownImageModels = imageModels.filter(isImageShown);
   const allSelected =
-    hasAnyModel &&
-    models.every((m) => m.is_visible) &&
-    imageModels.every((m) => imageStaging.isChecked(m));
+    shownTextModels.length + shownImageModels.length > 0 &&
+    shownTextModels.every((m) => m.is_visible) &&
+    shownImageModels.every((m) => imageStaging.isChecked(m));
 
   function handleToggleSelectAll() {
     const nextVisible = !allSelected;
     // Staging replaces the form values, so it runs before the field update.
     imageStaging.stage(
-      imageModels.map((model) => ({ model, connect: nextVisible }))
+      shownImageModels.map((model) => ({ model, connect: nextVisible }))
     );
-    const updated = models.map((m) => ({
-      ...m,
-      is_visible: nextVisible,
-    }));
+    const updated = models.map((m) =>
+      isShown(m) ? { ...m, is_visible: nextVisible } : m
+    );
     formikProps.setFieldValue("model_configurations", updated);
   }
 
+  const { order } = layout ?? sortedLayout(models);
+  const byName = new Map(models.map((m) => [m.name, m]));
+  const ordered = order.flatMap((name) => byName.get(name) ?? []);
+  // Models added since the last re-sort, e.g. a custom model.
+  const known = new Set(order);
+  const added = models.filter((m) => !known.has(m.name));
+  const shownModels = [...ordered, ...added].filter(isShown);
+
   return (
     <>
-      <Card color="background-tint-00" border="none" padding={2}>
-        <Section gap={2} alignItems="stretch">
-          <InputHorizontal
-            title={t("models.field.title")}
-            description={t("models.field.description")}
-            center
-          >
-            <Section flexDirection="row" gap={0}>
-              <Button
-                disabled={!hasAnyModel}
-                prominence="tertiary"
-                size="md"
-                onClick={handleToggleSelectAll}
-              >
-                {allSelected
-                  ? t("models.deselectAllButton.label")
-                  : t("models.selectAllButton.label")}
-              </Button>
-              {onRefetch && <RefetchButton onRefetch={onRefetch} />}
-            </Section>
-          </InputHorizontal>
-
-          {hasAnyModel && (
-            <InputTypeIn
-              icon="search"
-              clearButton
-              placeholder={t("models.search.placeholder")}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          )}
-
-          {!hasAnyModel ? (
-            <EmptyMessageCard
-              title={emptyMessage ?? t("models.empty.title")}
-              padding={2}
-            />
-          ) : (
-            // The shadows span the card's full width; the rows keep the
-            // card's inset inside the scroll area.
-            <ShadowDiv
-              containerClassName="-mx-2"
-              className="max-h-[32rem] px-2"
-              variant={{ top: "shadow", bottom: "mask" }}
+      <ModelsCard
+        title={t("models.field.title")}
+        description={t("models.field.description")}
+        actions={
+          <Section flexDirection="row" gap={0}>
+            <Button
+              disabled={!hasAnyModel}
+              prominence="tertiary"
+              size="md"
+              onClick={handleToggleSelectAll}
             >
-              <Section gap={1} alignItems="stretch" height="auto">
-                {(() => {
-                  const { order } = layout ?? sortedLayout(models);
-                  const byName = new Map(models.map((m) => [m.name, m]));
-                  const ordered = order.flatMap(
-                    (name) => byName.get(name) ?? []
-                  );
-                  // Models added since the last re-sort, e.g. a custom model.
-                  const known = new Set(order);
-                  const added = models.filter((m) => !known.has(m.name));
-                  const shownModels = [...ordered, ...added].filter((m) =>
-                    matchesModelQuery(query, m.name, resolveDisplayName(m))
-                  );
-                  const shownImageModels = imageModels.filter((m) =>
-                    matchesModelQuery(query, m.name, m.display_name)
-                  );
-                  return (
-                    <>
-                      {shownModels.map((model) => (
-                        <ModelRow
-                          key={model.name}
-                          model={model}
-                          onToggleVisibility={(visible) =>
-                            setVisibility(model.name, visible)
-                          }
-                          onRename={(value) =>
-                            setCustomDisplayName(model.name, value)
-                          }
-                          onSettingsChange={(patch) =>
-                            setModelSettings(model.name, patch)
-                          }
-                          defaultRoles={rolesOf(model.name, false)}
-                        />
-                      ))}
-                      <ImageModelRows models={shownImageModels} />
-                      {shownModels.length === 0 &&
-                        shownImageModels.length === 0 && (
-                          <EmptyMessageCard
-                            title={t("models.search.empty")}
-                            padding={2}
-                          />
-                        )}
-                    </>
-                  );
-                })()}
-              </Section>
-            </ShadowDiv>
-          )}
-
-          {onAddModel && (
-            <Section flexDirection="row" gap={2}>
-              <div className="flex-1">
-                <InputTypeIn
-                  placeholder={t("models.addModelInput.placeholder")}
-                  value={newModelName}
-                  onChange={(e) => setNewModelName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && newModelName.trim()) {
-                      e.preventDefault();
-                      const trimmed = newModelName.trim();
-                      if (!models.some((m) => m.name === trimmed)) {
-                        addModel?.(trimmed);
-                        setNewModelName("");
-                      }
-                    }
-                  }}
-                />
-              </div>
-              <Button
-                prominence="secondary"
-                icon={SvgPlusCircle}
-                type="button"
-                disabled={
-                  !newModelName.trim() ||
-                  models.some((m) => m.name === newModelName.trim())
-                }
-                onClick={() => {
-                  const trimmed = newModelName.trim();
-                  if (trimmed && !models.some((m) => m.name === trimmed)) {
-                    addModel?.(trimmed);
-                    setNewModelName("");
-                  }
-                }}
-              >
-                {t("models.addModelButton.label")}
-              </Button>
-            </Section>
-          )}
-
-          {shouldShowAutoUpdateToggle && (
-            <InputHorizontal
-              title={t("models.autoUpdate.title")}
-              description={t("models.autoUpdate.description")}
-              withLabel
-            >
-              <InputSwitch
-                checked={formikProps.values.is_auto_mode}
-                onCheckedChange={(checked) =>
-                  formikProps.setFieldValue("is_auto_mode", checked)
-                }
+              {allSelected
+                ? t("models.deselectAllButton.label")
+                : t("models.selectAllButton.label")}
+            </Button>
+            {refetch && <RefetchButton onRefetch={refetch} />}
+            {capabilityFilter.button}
+          </Section>
+        }
+        query={query}
+        onQueryChange={setQuery}
+        hasModels={hasAnyModel}
+        hasMatches={shownModels.length > 0 || shownImageModels.length > 0}
+        emptyDescription={emptyMessage}
+        footer={
+          <>
+            {addModel && (
+              <AddModelInput
+                existingNames={models.map((m) => m.name)}
+                onAdd={addModel}
               />
-            </InputHorizontal>
-          )}
-        </Section>
-      </Card>
+            )}
+
+            {shouldShowAutoUpdateToggle && (
+              <InputHorizontal
+                title={t("models.autoUpdate.title")}
+                description={t("models.autoUpdate.description")}
+                withLabel
+              >
+                <InputSwitch
+                  checked={formikProps.values.is_auto_mode}
+                  onCheckedChange={(checked) =>
+                    formikProps.setFieldValue("is_auto_mode", checked)
+                  }
+                />
+              </InputHorizontal>
+            )}
+          </>
+        }
+      >
+        {shownModels.map((model) => (
+          <ModelRow
+            key={model.name}
+            model={model}
+            onToggleVisibility={(visible) => setVisibility(model.name, visible)}
+            onRename={(value) => setCustomDisplayName(model.name, value)}
+            onSettingsChange={(patch) => setModelSettings(model.name, patch)}
+            defaultRoles={rolesOf(model.name, false)}
+          />
+        ))}
+        <ImageModelRows models={shownImageModels} />
+      </ModelsCard>
     </>
   );
 }
@@ -1267,6 +1229,10 @@ export interface ModalWrapperProps<
   onSubmit: FormikConfig<T>["onSubmit"];
   children: React.ReactNode;
   description?: string;
+  /** The section the row serves. The title names the provider's product for
+   *  it (e.g. OpenAI's Whisper & TTS for voice), and only a chat row offers
+   *  image models. @default "chat" */
+  purpose?: LLMProviderPurpose;
 }
 export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
   providerName,
@@ -1277,10 +1243,15 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
   onSubmit,
   children,
   description,
+  purpose = "chat",
 }: ModalWrapperProps<T>) {
   const t = useTranslations("admin.languageModels");
   const currentDefaults = useCurrentDefaults();
-  const imageModels = useProviderImageModels(llmProvider?.id, providerName);
+  const imageModels = useModalImageModels(
+    llmProvider?.id,
+    providerName,
+    purpose === "chat"
+  );
   const confirmModal = useCreateModal();
   // A save waiting for its defaults to be chosen, with what it touches.
   const [pending, setPending] = useState<{
@@ -1290,6 +1261,21 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
   } | null>(null);
   const [choices, setChoices] = useState<DefaultChoices>({});
   const [isConfirming, setIsConfirming] = useState(false);
+  // The form starts from the saved models merged with the provider's known
+  // ones, so an edit waits for the known list: a model added to the catalog
+  // later (e.g. a voice model) must be in the form when it mounts.
+  const { isLoading: knownModelsLoading } =
+    useWellKnownLLMProvider(providerName);
+  // Only the first response gates the form: an SWR retry after an error
+  // must not unmount it and drop what the admin typed.
+  const [catalogSettled, setCatalogSettled] = useState(false);
+  if (!knownModelsLoading && !catalogSettled) setCatalogSettled(true);
+  const heading = useModalHeading(
+    providerName,
+    llmProvider,
+    purpose,
+    description
+  );
 
   const stagedImageChanges = pending?.values.image_model_changes ?? {};
   const disconnecting = new Set(
@@ -1375,79 +1361,132 @@ export function ModalWrapper<T extends BaseLLMFormValues = BaseLLMFormValues>({
     }
   }
 
+  // Every form starts from the known models, so a new provider waits too.
+  // One modal serves both states: only its body changes, so the modal does
+  // not close and open again when the models arrive.
+  const showLoader = knownModelsLoading && !catalogSettled;
+
   return (
-    <Formik
-      initialValues={initialValues}
-      validationSchema={validationSchema}
-      validateOnMount
-      onSubmit={handleSubmit}
-    >
-      {() => (
-        <ModalWrapperInner
-          providerName={providerName}
-          llmProvider={llmProvider}
+    <Modal open onOpenChange={onClose}>
+      <Modal.Content width="lg" height="lg">
+        <Modal.Header
+          icon={heading.providerIcon}
+          moreIcon1={SvgArrowExchange}
+          moreIcon2={SvgOnyxLogo}
+          title={heading.title}
+          description={heading.description}
           onClose={onClose}
-          modelConfigurations={initialValues.model_configurations}
-          description={description}
-          // Opened from inside the provider modal, the confirmation slides
-          // in over it, and Cancel slides back to it.
-          nested={
-            <confirmModal.Provider>
-              <Modal
-                open
-                // Cancel, the X and Escape return to the provider modal, as
-                // it was.
-                onOpenChange={(open) => !open && closeConfirmation()}
+        />
+        {showLoader ? (
+          <Modal.Body padding={2} gap={0}>
+            <PageLoader />
+          </Modal.Body>
+        ) : (
+          <Formik
+            initialValues={initialValues}
+            validationSchema={validationSchema}
+            validateOnMount
+            onSubmit={handleSubmit}
+          >
+            {() => (
+              <ModalWrapperInner
+                providerName={providerName}
+                llmProvider={llmProvider}
+                onClose={onClose}
+                modelConfigurations={initialValues.model_configurations}
+                purpose={purpose}
               >
-                <Modal.Content width="md">
-                  <Modal.Header
-                    icon={SvgArrowExchange}
-                    title={t("defaultChanges.title")}
-                    description={t("defaultChanges.description")}
-                    onClose={closeConfirmation}
+                {children}
+              </ModalWrapperInner>
+            )}
+          </Formik>
+        )}
+        {/* Opened from inside the provider modal, the confirmation slides
+            in over it, and Cancel slides back to it. */}
+        <confirmModal.Provider>
+          <Modal
+            open
+            // Cancel, the X and Escape return to the provider modal, as
+            // it was.
+            onOpenChange={(open) => !open && closeConfirmation()}
+          >
+            <Modal.Content width="md">
+              <Modal.Header
+                icon={SvgArrowExchange}
+                title={t("defaultChanges.title")}
+                description={t("defaultChanges.description")}
+                onClose={closeConfirmation}
+              />
+              <Modal.Body alignItems="stretch">
+                {pending && (
+                  <DefaultChoiceRows
+                    affected={pending.affected}
+                    candidates={candidates}
+                    choices={choices}
+                    onChange={(role, choice) =>
+                      setChoices((prev) => ({ ...prev, [role]: choice }))
+                    }
                   />
-                  <Modal.Body alignItems="stretch">
-                    {pending && (
-                      <DefaultChoiceRows
-                        affected={pending.affected}
-                        candidates={candidates}
-                        choices={choices}
-                        onChange={(role, choice) =>
-                          setChoices((prev) => ({ ...prev, [role]: choice }))
-                        }
-                      />
-                    )}
-                  </Modal.Body>
-                  <Modal.Footer>
-                    <Button
-                      prominence="secondary"
-                      icon={SvgChevronLeft}
-                      onClick={closeConfirmation}
-                    >
-                      {t("defaultChanges.back")}
-                    </Button>
-                    <Button
-                      disabled={
-                        isConfirming ||
-                        !pending ||
-                        !candidatesReady ||
-                        !choicesComplete(pending.affected, candidates, choices)
-                      }
-                      onClick={() => void handleConfirm()}
-                    >
-                      {t("defaultChanges.confirm")}
-                    </Button>
-                  </Modal.Footer>
-                </Modal.Content>
-              </Modal>
-            </confirmModal.Provider>
-          }
-        >
-          {children}
-        </ModalWrapperInner>
-      )}
-    </Formik>
+                )}
+              </Modal.Body>
+              <Modal.Footer>
+                <Button
+                  prominence="secondary"
+                  icon={SvgChevronLeft}
+                  onClick={closeConfirmation}
+                >
+                  {t("defaultChanges.back")}
+                </Button>
+                <Button
+                  disabled={
+                    isConfirming ||
+                    !pending ||
+                    !candidatesReady ||
+                    !choicesComplete(pending.affected, candidates, choices)
+                  }
+                  onClick={() => void handleConfirm()}
+                >
+                  {t("defaultChanges.confirm")}
+                </Button>
+              </Modal.Footer>
+            </Modal.Content>
+          </Modal>
+        </confirmModal.Provider>
+      </Modal.Content>
+    </Modal>
   );
+}
+
+/** The icon, title and description a provider modal's header shows. */
+function useModalHeading(
+  providerName: string,
+  llmProvider: LLMProviderView | undefined,
+  purpose: LLMProviderPurpose,
+  descriptionOverride: string | undefined
+) {
+  const t = useTranslations("admin.languageModels.modals");
+  const providerEntry = getProvider(providerName);
+  const { companyName: providerDisplayName, productName: entryProductName } =
+    useProviderNames()(providerEntry);
+  const providerProductName = sectionProductName(
+    providerEntry,
+    entryProductName,
+    purpose
+  );
+  const title = llmProvider
+    ? markdown(
+        t("setup.title.configure", {
+          provider: llmProvider.name ?? providerProductName,
+        })
+      )
+    : t("setup.title.create", { product: providerProductName });
+  const description =
+    descriptionOverride ??
+    t("setup.description", {
+      company: providerDisplayName,
+      product: providerProductName,
+    });
+  return { providerIcon: providerEntry.icon, title, description };
 }
 
 interface ModalWrapperInnerProps {
@@ -1456,18 +1495,18 @@ interface ModalWrapperInnerProps {
   onClose: () => void;
   modelConfigurations?: ModelConfiguration[];
   children: React.ReactNode;
-  description?: string;
-  /** A modal opened from this one, e.g. a confirmation; it stacks above. */
-  nested?: React.ReactNode;
+  purpose: LLMProviderPurpose;
 }
+
+/** The provider modal's form: its body and footer. `ModalWrapper` owns the
+ *  modal and its header, which stay mounted while the models load. */
 function ModalWrapperInner({
   providerName,
   llmProvider,
   onClose,
   modelConfigurations,
   children,
-  description: descriptionOverride,
-  nested,
+  purpose,
 }: ModalWrapperInnerProps) {
   const t = useTranslations("admin.languageModels.modals");
   const {
@@ -1479,9 +1518,13 @@ function ModalWrapperInner({
     setFieldValue,
     values,
   } = useFormikContext<BaseLLMFormValues>();
-  const imageModels = useProviderImageModels(llmProvider?.id, providerName);
-  // A save needs at least one chat or image model checked, after the
-  // staged image changes.
+  const imageModels = useModalImageModels(
+    llmProvider?.id,
+    providerName,
+    purpose === "chat"
+  );
+  // A save needs at least one model checked, counting the staged image
+  // changes.
   const hasChatModel = values.model_configurations.some((m) => m.is_visible);
   const hasImageModel = (imageModels ?? []).some(
     (m) =>
@@ -1526,72 +1569,44 @@ function ModalWrapperInner({
   const disabledTooltip = busy
     ? undefined
     : !hasModel
-      ? t("setup.submitButton.noModelsTooltip")
+      ? purpose === "chat"
+        ? t("setup.submitButton.noModelsTooltip")
+        : t("setup.submitButton.noModelSelectedTooltip")
       : !formValid
         ? t("setup.submitButton.invalidTooltip")
         : !dirty
           ? t("setup.submitButton.pristineTooltip")
           : undefined;
 
-  const providerEntry = getProvider(providerName);
-  const providerIcon = providerEntry.icon;
-  const { companyName: providerDisplayName, productName: providerProductName } =
-    useProviderNames()(providerEntry);
-
-  const title = llmProvider
-    ? markdown(
-        t("setup.title.configure", {
-          provider: llmProvider.name ?? providerProductName,
-        })
-      )
-    : t("setup.title.create", { product: providerProductName });
-  const description =
-    descriptionOverride ??
-    t("setup.description", {
-      company: providerDisplayName,
-      product: providerProductName,
-    });
-
   return (
-    <Modal open onOpenChange={onClose}>
-      <Modal.Content width="lg" height="lg">
-        <Form className="flex flex-col h-full min-h-0">
-          <Modal.Header
-            icon={providerIcon}
-            moreIcon1={SvgArrowExchange}
-            moreIcon2={SvgOnyxLogo}
-            title={title}
-            description={description}
-            onClose={onClose}
-          />
-          <Modal.Body padding={2} gap={0}>
-            <ProviderNameContext.Provider value={providerName}>
-              {children}
-            </ProviderNameContext.Provider>
-          </Modal.Body>
-          <Modal.Footer>
-            {saveIsSlow && (
-              <Text font="secondary-body" color="text-03">
-                {t("setup.slowSave.text")}
-              </Text>
-            )}
-            <Button prominence="secondary" onClick={onClose} type="button">
-              {t("setup.cancelButton.label")}
-            </Button>
-            <Button
-              disabled={!hasModel || !formValid || !dirty || busy}
-              type="submit"
-              icon={busy ? IconLoader : undefined}
-              tooltip={disabledTooltip}
-            >
-              {llmProvider
-                ? t("setup.updateButton.label")
-                : t("setup.connectButton.label")}
-            </Button>
-          </Modal.Footer>
-        </Form>
-        {nested}
-      </Modal.Content>
-    </Modal>
+    <Form className="flex flex-col flex-1 min-h-0">
+      <Modal.Body padding={2} gap={0}>
+        <ProviderNameContext.Provider value={providerName}>
+          <PurposeContext.Provider value={purpose}>
+            {children}
+          </PurposeContext.Provider>
+        </ProviderNameContext.Provider>
+      </Modal.Body>
+      <Modal.Footer>
+        {saveIsSlow && (
+          <Text font="secondary-body" color="text-03">
+            {t("setup.slowSave.text")}
+          </Text>
+        )}
+        <Button prominence="secondary" onClick={onClose} type="button">
+          {t("setup.cancelButton.label")}
+        </Button>
+        <Button
+          disabled={!hasModel || !formValid || !dirty || busy}
+          type="submit"
+          icon={busy ? IconLoader : undefined}
+          tooltip={disabledTooltip}
+        >
+          {llmProvider
+            ? t("setup.updateButton.label")
+            : t("setup.connectButton.label")}
+        </Button>
+      </Modal.Footer>
+    </Form>
   );
 }

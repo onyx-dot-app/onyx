@@ -4,16 +4,30 @@ description: "Configure language model providers and models in Onyx"
 icon: "sliders"
 ---
 
-<Note>
-  Voice is configured separately in [Voice Mode](/admins/actions/voice_mode).
-</Note>
+Two Admin Panel pages manage models:
 
-## AI Models
+- **AI Providers**: connect providers, choose which models users can see, and manage keys and access.
+- **Default Models**: set the default models and the model settings for the workspace.
 
-Open the **Admin Panel** and go to **AI Models**. On this page you connect providers, choose which models users can see,
-set the default models, and control model settings for the workspace.
+For voice providers, see [Voice](/admins/actions/voice_mode).
 
-<img className="rounded-image" src="/assets/admins/ai_models/ai_config_overview.webp" alt="AI Models page overview"/>
+## AI Providers
+
+Open the **Admin Panel** and go to **AI Providers**. The page has these sections:
+
+- **Available Providers**: every provider you have connected, also a provider that an image model
+  connected with its own API key uses. A card shows **Default provider for:** with the defaults its models hold.
+- **Add Provider**, **Gateways & Routers**, and **Self-hosted & Custom**: the chat providers you can connect.
+- **Decisions**: providers for decision models.
+- **Voice**: speech-to-text and text-to-speech providers. See [Voice](/admins/actions/voice_mode).
+
+Each section connects its own provider. To use one vendor for chat and voice, connect it in each section.
+
+## Default Models
+
+Open the **Admin Panel** and go to **Default Models**.
+
+<img className="rounded-image" src="/assets/admins/ai_models/ai_config_overview.webp" alt="Default Models page"/>
 
 The page has these sections:
 
@@ -26,9 +40,8 @@ The page has these sections:
   - The workspace model settings. See [Workspace Model Settings](#workspace-model-settings).
 - **Image Generation**: **Image Model**, the model the Image Generation action uses.
   See [Image Generation](/admins/actions/image_generation).
-- **Available Providers**: every provider you have connected, also a provider that an image model
-  connected with its own API key uses.
-- **Add Provider**, **Gateways & Routers**, and **Self-hosted & Custom**: the providers you can connect.
+- **Voice**: the **Speech to Text Model** and the **Text to Speech Model**. See [Voice](/admins/actions/voice_mode).
+- **Cost Overrides**: the rates Onyx uses for usage costs.
 
 A section stays disabled until you connect a provider with a model it can use.
 
@@ -132,7 +145,7 @@ Every provider dialog has a **Models** section. Use it to control what users see
   Select an image model to connect it. See [Image Generation](/admins/actions/image_generation).
 - Changes in the dialog save together when you click **Update**. **Cancel** discards them.
 - Tags beside a model's name show the defaults it holds, for example **Default Chat** or **Default Image**.
-  Set the defaults at the top of the **AI Models** page.
+  Set the defaults on the **Default Models** page.
 - Tags under each model show what it can do: **Chat**, **Vision** (accepts images), **Decision** (runs
   decision tasks) and **Image** (generates images).
 - **Model Settings** on a model row lets you rename it, set the default and maximum reasoning level,
@@ -140,14 +153,14 @@ Every provider dialog has a **Models** section. Use it to control what users see
 
 ## Workspace Model Settings
 
-The **Chat** section of the **AI Models** page has switches that apply to every model:
+The **Chat** section of the **Default Models** page has settings that apply to every model:
 
 - **Reasoning Control**: let users change the model's reasoning level per session.
 - **Temperature Control**: let users change the model's temperature per session.
 - **Hide Provider Grouping**: show all models as one list in the chat model picker. Best with a small model set.
-- **Auto Mode**: add an **Auto** option to the model picker that picks a model for each message.
-  Select the **Router Model** that handles the routing. A router model is a routing entry on a gateway provider,
-  such as OpenRouter's `openrouter/auto`.
+- **Router Model**: select a router to add an **Auto** option to the model picker that picks a model for each
+  message. A router model is a routing entry on a gateway provider, such as OpenRouter's `openrouter/auto`.
+  Select **Disable Auto Mode** to remove the **Auto** option.
   See [OpenRouter](/admins/ai_models/openrouter#auto-mode-with-the-openrouter-router).
 
 ## Models Access

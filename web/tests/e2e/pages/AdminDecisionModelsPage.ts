@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 
 export class AdminDecisionModelsPage {
@@ -12,23 +12,39 @@ export class AdminDecisionModelsPage {
     ).toBeVisible();
   }
 
+  get modal(): Locator {
+    return this.page.getByRole("dialog").last();
+  }
+
+  /** A model row's checkbox in the open modal, by the model's name. */
+  modelCheckbox(modelName: string): Locator {
+    return this.modal.getByRole("checkbox", { name: modelName, exact: true });
+  }
+
+  /** Opens the Decisions group's Zoom card: the Zoom AI Decisions provider,
+   *  apart from Zoom Scribe's voice provider. */
   async openZoomSetup(): Promise<void> {
-    // The Decisions card to connect Zoom, or its provider card once connected.
     await this.page
-      .getByLabel(/^(Add Zoom Zoom AI Decisions|Zoom AI Decisions)$/)
-      .first()
+      .getByLabel("Add Zoom Zoom AI Decisions", { exact: true })
       .click();
-    const dialog = this.page.getByRole("dialog");
     await expect(
-      dialog.getByText("Connect Zoom AI Services", { exact: true })
+      this.modal.getByText("Configure Zoom AI Decisions", { exact: true })
     ).toBeVisible();
-    await expect(dialog.getByLabel("API Key")).toBeVisible();
-    await expect(dialog.getByLabel("API Secret")).toBeVisible();
-    await expect(dialog).toContainText(
-      "Use one connection for Zoom Scribe and Zoom AI Decisions. Changes apply to both."
-    );
-    await expect(
-      dialog.getByRole("link", { name: "Set up Voice" })
-    ).toHaveCount(0);
+    await expect(this.modal.getByLabel("API Key")).toBeVisible();
+    await expect(this.modal.getByLabel("API Secret")).toBeVisible();
+    await expect(this.modelCheckbox("Zoom Decisions")).toBeVisible();
+    // Zoom Scribe is set up from the Voice group.
+    await expect(this.modelCheckbox("Zoom Scribe Live")).toHaveCount(0);
+  }
+
+  async fillCredentials(apiKey: string, apiSecret: string): Promise<void> {
+    await this.modal.getByLabel("API Key").fill(apiKey);
+    await this.modal.getByLabel("API Secret").fill(apiSecret);
+  }
+
+  async connect(): Promise<void> {
+    const connectButton = this.modal.getByRole("button", { name: "Connect" });
+    await expect(connectButton).toBeEnabled();
+    await connectButton.click();
   }
 }

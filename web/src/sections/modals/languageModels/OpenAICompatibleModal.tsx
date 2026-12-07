@@ -14,7 +14,6 @@ import {
   useInitialValues,
   buildValidationSchema,
   BaseLLMFormValues,
-  withFetchedModels,
 } from "@/sections/modals/languageModels/utils";
 import { submitProvider } from "@/sections/modals/languageModels/svc";
 import { LLMProviderConfiguredSource } from "@/lib/analytics/utils";
@@ -51,18 +50,20 @@ function OpenAICompatibleModalInternals({
     t("openAiCompatible.apiBaseField.learnMore")
   );
 
-  const isFetchDisabled = !formikProps.values.api_base;
+  // The API key is optional.
+  const canFetch = !!formikProps.values.api_base;
 
-  const handleFetchModels = async () => {
+  const handleFetchModels = async (signal: AbortSignal) => {
     const { models, error } = await fetchOpenAICompatibleModels({
       api_base: formikProps.values.api_base,
       api_key: formikProps.values.api_key || undefined,
       provider_id: existingLlmProvider?.id ?? undefined,
+      signal,
     });
     if (error) {
       throw new Error(error);
     }
-    formikProps.setValues(withFetchedModels(models));
+    return models;
   };
 
   return (
@@ -87,7 +88,7 @@ function OpenAICompatibleModalInternals({
       <InputDivider />
       <ModelSelectionField
         shouldShowAutoUpdateToggle={false}
-        onRefetch={isFetchDisabled ? undefined : handleFetchModels}
+        onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
       {!isOnboarding && (

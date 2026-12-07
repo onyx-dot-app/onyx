@@ -18,10 +18,12 @@ from onyx.db.llm import (
     set_role_model,
     sync_auto_mode_models,
     sync_model_configurations,
+    upsert_decision_provider,
     upsert_llm_provider,
 )
 from onyx.db.models import Base
 from onyx.server.manage.llm.models import (
+    DecisionProviderUpsertRequest,
     LLMProviderUpsertRequest,
     LLMProviderView,
     ModelConfigurationUpsertRequest,
@@ -50,7 +52,6 @@ def test_schema_engine() -> Generator[Engine, None, None]:
             tables=[
                 Base.metadata.tables[table_name]
                 for table_name in (
-                    "voice_provider",
                     "llm_provider",
                     "model_configuration",
                     "llm_model_flow",
@@ -97,11 +98,12 @@ def provider(db_session: Session) -> Generator[LLMProviderView, None, None]:
 
 
 def test_typesafe_credentials_persist_without_chat_models(db_session: Session) -> None:
-    saved = upsert_llm_provider(
-        LLMProviderUpsertRequest(
+    # TypeSafe is a decision provider, so it saves through the decision path.
+    saved = upsert_decision_provider(
+        DecisionProviderUpsertRequest(
             provider="typesafe",
             api_key="typesafe-test-key",
-            is_auto_mode=True,
+            selected_model_names=[],
         ),
         db_session,
     )

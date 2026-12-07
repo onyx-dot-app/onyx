@@ -50,18 +50,20 @@ function NebiusTokenfactoryModalInternals({
   const formikProps = useFormikContext<NebiusTokenfactoryModalValues>();
   const { setFieldValue } = formikProps;
 
-  const isFetchDisabled = !formikProps.values.api_base;
+  // A gateway can serve its catalog without a key.
+  const canFetch = !!formikProps.values.api_base;
 
-  const handleFetchModels = async () => {
+  const handleFetchModels = async (signal: AbortSignal) => {
     const { models, error } = await fetchNebiusTokenfactoryModels({
       api_base: formikProps.values.api_base,
       api_key: formikProps.values.api_key || undefined,
       provider_id: existingLlmProvider?.id ?? undefined,
+      signal,
     });
     if (error) {
       throw new Error(error);
     }
-    formikProps.setValues(withFetchedModels(models));
+    return models;
   };
 
   // When editing a saved provider, the models load from the DB without the
@@ -107,7 +109,7 @@ function NebiusTokenfactoryModalInternals({
       <InputDivider />
       <ModelSelectionField
         shouldShowAutoUpdateToggle={false}
-        onRefetch={isFetchDisabled ? undefined : handleFetchModels}
+        onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
       {!isOnboarding && (

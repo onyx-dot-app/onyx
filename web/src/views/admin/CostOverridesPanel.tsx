@@ -45,7 +45,8 @@ import {
   updateCostOverride,
   useCostOverrides,
 } from "@/lib/languageModels/costOverrides";
-import type { CostOverride, ModelCapability } from "@/lib/languageModels/types";
+import type { CostOverride } from "@/lib/languageModels/types";
+import type { ModelCapability } from "@/lib/languageModels/capabilities";
 
 /** Costs apply to every model that runs requests: chat and decision models. */
 const CHAT_AND_DECISION: readonly ModelCapability[] = ["chat", "decision"];

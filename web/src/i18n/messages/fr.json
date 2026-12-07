@@ -323,22 +323,8 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "Gérer les paramètres de discussion dans Modèles par défaut",
       "decisionModel": {
         "openAiDecisionsModelName": "Décisions OpenAI (GPT-6 Luna)"
-      },
-      "providers": {
-        "title": "Fournisseurs de décision",
-        "description": "Connectez un fournisseur ou gérez ses modèles de décision.",
-        "connect": "Connecter"
-      },
-      "loadFailed": "Impossible de charger les modèles de décision.",
-      "zoom": {
-        "title": "Connecter Zoom AI Services",
-        "description": "Utilisez une connexion pour Zoom Scribe et Zoom AI Decisions. Les modifications s’appliquent aux deux.",
-        "connection": "Connexion Zoom",
-        "selectConnection": "Sélectionner une connexion Zoom",
-        "removeDescription": "Cela supprime la connexion Zoom partagée de Voix et Modèles de décision."
       }
     },
     "addConnector": {
@@ -6114,6 +6100,9 @@
         },
         "decisions": {
           "title": "Décisions"
+        },
+        "voice": {
+          "title": "Voix"
         }
       },
       "hideProviderGrouping": {
@@ -6164,15 +6153,13 @@
         },
         "azure": {
           "targetUriField": {
-            "description": "Collez l'URI cible de votre point de terminaison Azure OpenAI (avec la base du point de terminaison API, le nom du déploiement et la version de l'API).",
-            "title": "URI cible"
+            "description": "Collez l'URI cible de votre point de terminaison Azure OpenAI (avec la base du point de terminaison API, le nom du déploiement et la version de l'API)."
           },
           "toasts": {
             "targetUriParseFailed": "Échec de l'analyse de l'URI cible — les valeurs d'origine sont utilisées."
           },
           "validation": {
-            "targetUriInvalid": "L'URI cible doit être une URL valide : une URL /openai/v1/, ou une URL avec le paramètre de requête api-version et soit un nom de déploiement dans le chemin, soit /openai/responses",
-            "targetUriRequired": "L'URI cible est obligatoire"
+            "targetUriInvalid": "L'URI cible doit être une URL valide : une URL /openai/v1/, ou une URL avec le paramètre de requête api-version et soit un nom de déploiement dans le chemin, soit /openai/responses"
           }
         },
         "bedrock": {
@@ -6239,9 +6226,6 @@
           }
         },
         "custom": {
-          "addModelButton": {
-            "label": "Ajouter un modèle"
-          },
           "apiKeyField": {
             "description": "Collez votre clé d'API si votre fournisseur de modèles exige une authentification."
           },
@@ -6284,13 +6268,6 @@
             "name": {
               "header": "Nom du modèle"
             }
-          },
-          "models": {
-            "description": "Listez les modèles LLM que vous voulez utiliser et leurs configurations pour ce fournisseur. Consultez la liste complète des modèles sur LiteLLM.",
-            "empty": {
-              "title": "Aucun modèle ajouté pour l'instant."
-            },
-            "title": "Modèles"
           },
           "providerField": {
             "description": "Consultez la liste complète des fournisseurs de LLM pris en charge sur [LiteLLM](https://docs.litellm.ai/docs/providers).",
@@ -6366,14 +6343,19 @@
             "label": "Tout désélectionner"
           },
           "empty": {
-            "title": "Aucun modèle disponible."
+            "description": "Saisissez les informations du fournisseur pour charger ses modèles.",
+            "filteredDescription": "Aucun modèle ne correspond aux filtres sélectionnés.",
+            "addDescription": "Ajoutez un modèle par son nom ci-dessous."
           },
+          "item": "modèles",
           "field": {
             "description": "Sélectionnez les modèles autorisés dans toute l'application.",
             "title": "Modèles"
           },
+          "filter": {
+            "label": "Filtrer par capacité"
+          },
           "search": {
-            "empty": "Aucun modèle ne correspond à votre recherche.",
             "placeholder": "Rechercher des modèles"
           },
           "refetch": {
@@ -6460,7 +6442,7 @@
           "description": "Connectez-vous à votre passerelle Portkey et configurez des modèles compatibles.",
           "models": {
             "empty": {
-              "title": "Aucun modèle disponible. Fournissez une URL de base et une clé valides."
+              "description": "Indiquez une URL de base valide pour charger ses modèles. Ajoutez une clé si votre passerelle en exige une."
             }
           },
           "restoreDefaultButton": {
@@ -6514,7 +6496,8 @@
           "submitButton": {
             "invalidTooltip": "Veuillez remplir tous les champs obligatoires.",
             "pristineTooltip": "Aucune modification à enregistrer.",
-            "noModelsTooltip": "Sélectionnez au moins un modèle de chat ou d'image"
+            "noModelsTooltip": "Sélectionnez au moins un modèle de chat ou d'image",
+            "noModelSelectedTooltip": "Sélectionnez au moins un modèle."
           },
           "title": {
             "configure": "Configurer *{provider}*",
@@ -6522,6 +6505,9 @@
           },
           "updateButton": {
             "label": "Mettre à jour"
+          },
+          "targetUriField": {
+            "title": "URI cible"
           }
         },
         "toasts": {
@@ -6534,7 +6520,9 @@
         "validation": {
           "apiBaseRequired": "L'URL de base de l'API est obligatoire",
           "apiKeyRequired": "La clé d'API est obligatoire",
-          "modelNameRequired": "Le nom du modèle est obligatoire"
+          "modelNameRequired": "Le nom du modèle est obligatoire",
+          "targetUriRequired": "L'URI cible est obligatoire",
+          "apiSecretRequired": "Le secret d'API est obligatoire"
         },
         "vertexAi": {
           "authMethodField": {
@@ -6598,7 +6586,8 @@
         },
         "editButton": {
           "ariaLabel": "Modifier {provider}"
-        }
+        },
+        "defaultsFor": "Fournisseur par défaut pour :"
       },
       "toasts": {
         "providerDeleteFailed": "Échec de la suppression du fournisseur : {message}",
@@ -6609,10 +6598,11 @@
       },
       "modelRouting": {
         "autoMode": {
-          "title": "Mode auto",
-          "description": "Ajoute une option Auto au sélecteur de modèle qui choisit le modèle le plus adapté à chaque message.",
           "noRoutersTooltip": "Aucun modèle routeur trouvé. Activez d'abord un modèle routeur sur un fournisseur de passerelle.",
-          "noRoutersError": "Aucun modèle routeur trouvé : les utilisateurs ne peuvent pas sélectionner Auto. Activez un modèle routeur chez un fournisseur de passerelle."
+          "noRoutersError": "Aucun modèle routeur trouvé : les utilisateurs ne peuvent pas sélectionner Auto. Activez un modèle routeur chez un fournisseur de passerelle.",
+          "disable": {
+            "label": "Désactiver le mode automatique"
+          }
         },
         "target": {
           "title": "Modèle de routage",
@@ -6646,8 +6636,7 @@
           "description": "Utilisé pour générer des images dans les sessions.",
           "error": "Impossible de modifier le modèle d'image par défaut",
           "noDefault": {
-            "label": "Aucun par défaut",
-            "description": "(Désactiver la génération d'images)"
+            "label": "Désactiver la génération d'images"
           }
         }
       },
@@ -6666,6 +6655,12 @@
           },
           "imageProcessing": {
             "lost": "Aucun autre modèle de vision n'est sélectionné. La description d'images est désactivée."
+          },
+          "stt": {
+            "lost": "Aucun autre modèle de reconnaissance vocale n'est sélectionné. La dictée est désactivée."
+          },
+          "tts": {
+            "lost": "Aucun autre modèle de synthèse vocale n'est sélectionné. La lecture à voix haute est désactivée."
           }
         }
       },
@@ -6680,6 +6675,10 @@
         "imageGeneration": {
           "empty": "Aucun modèle d'image trouvé. Activez-en d'abord un dans les paramètres d'un fournisseur.",
           "title": "Génération d'images"
+        },
+        "voice": {
+          "empty": "Aucun modèle vocal trouvé. Connectez d'abord un fournisseur vocal.",
+          "title": "Voix"
         }
       }
     },
@@ -9132,90 +9131,11 @@
       }
     },
     "voice": {
-      "disconnectModal": {
-        "body": {
-          "description": "Les modèles **{label}** ne seront plus utilisés pour la reconnaissance vocale ni la synthèse vocale, et ce fournisseur ne sera plus votre fournisseur par défaut. L'historique des sessions sera conservé."
-        },
-        "connectAnother": {
-          "description": "Connectez un autre fournisseur pour continuer à utiliser les fonctionnalités vocales."
-        },
-        "disconnectError": {
-          "message": "Échec de la déconnexion du fournisseur."
-        },
-        "disconnectSuccess": {
-          "message": "{label} déconnecté"
-        },
-        "header": {
-          "description": "Cette action supprimera les identifiants enregistrés de ce fournisseur.",
-          "title": "Déconnecter {label}"
-        },
-        "submitButton": {
-          "label": "Déconnecter"
-        }
-      },
-      "header": {
-        "description": "Configurez les fournisseurs de reconnaissance vocale et de synthèse vocale pour la saisie vocale et les réponses parlées.",
-        "title": "Voix"
-      },
-      "models": {
-        "azureSpeechStt": {
-          "subtitle": "Reconnaissance vocale dans Microsoft Foundry Tools."
-        },
-        "azureSpeechTts": {
-          "subtitle": "Synthèse vocale dans Microsoft Foundry Tools."
-        },
-        "elevenlabsStt": {
-          "subtitle": "API de reconnaissance vocale ElevenLabs."
-        },
-        "elevenlabsTts": {
-          "subtitle": "API de synthèse vocale ElevenLabs."
-        },
-        "zoomScribe": {
-          "subtitle": "API de reconnaissance vocale en temps réel Zoom Scribe."
-        },
-        "tts1": {
-          "subtitle": "Modèle de synthèse vocale d'OpenAI optimisé pour la rapidité."
-        },
-        "tts1Hd": {
-          "subtitle": "Modèle de synthèse vocale d'OpenAI optimisé pour la qualité."
-        },
-        "whisper": {
-          "subtitle": "Modèle de reconnaissance vocale polyvalent d'OpenAI."
-        }
-      },
       "setupModal": {
-        "apiKey": {
-          "description": "Collez votre [clé d'API]({url}) de {provider} pour accéder à vos modèles.",
-          "label": "Clé d'API",
-          "placeholder": "Clé d'API",
-          "required": "La clé d'API est obligatoire"
-        },
         "apiSecret": {
           "description": "Collez votre [secret API]({url}) de {provider} pour accéder à Zoom AI Services.",
           "label": "Secret d'API",
-          "placeholder": "Secret d'API",
-          "required": "Le secret d'API est obligatoire"
-        },
-        "cancelButton": {
-          "label": "Annuler"
-        },
-        "connectButton": {
-          "label": "Connecter"
-        },
-        "connectionTestFailed": {
-          "message": "Le test de connexion a échoué"
-        },
-        "createHeader": {
-          "title": "Configurer {provider}"
-        },
-        "editHeader": {
-          "title": "Configurer {provider}"
-        },
-        "header": {
-          "description": "Connectez-vous à {provider} et configurez vos modèles vocaux."
-        },
-        "saveError": {
-          "message": "Échec de l'enregistrement du fournisseur"
+          "placeholder": "Secret d'API"
         },
         "sttLanguages": {
           "azureCapExceeded": "Azure prend en charge au maximum {cap} langues parlées",
@@ -9230,47 +9150,35 @@
           "label": "Langue parlée",
           "required": "La langue parlée est obligatoire"
         },
-        "sttModel": {
-          "label": "Modèle de reconnaissance vocale"
-        },
         "targetUri": {
-          "description": "Collez le point de terminaison affiché dans le [portail Azure (Keys and Endpoint)]({portalUrl}). {appName} en extrait la région de service vocal. Exemples : `https://westus.api.cognitive.microsoft.com/` ou `https://westus.tts.speech.microsoft.com/`.",
-          "label": "URI cible",
-          "required": "L'URI cible est obligatoire"
-        },
-        "ttsModel": {
-          "description": "Ce modèle sera utilisé par défaut par {appName} pour la synthèse vocale.",
-          "label": "Modèle par défaut"
-        },
-        "updateButton": {
-          "label": "Mettre à jour"
+          "description": "Collez le point de terminaison affiché dans le [portail Azure (Keys and Endpoint)]({portalUrl}). {appName} en extrait la région de service vocal. Exemples : `https://westus.api.cognitive.microsoft.com/` ou `https://westus.tts.speech.microsoft.com/`."
         },
         "voice": {
           "description": "Cette voix sera utilisée pour les réponses parlées. Consultez la liste complète des langues et des voix prises en charge sur [{docsLabel}]({docsUrl}).",
           "label": "Voix",
           "loadingPlaceholder": "Chargement des voix...",
-          "placeholder": "Sélectionnez une voix ou saisissez un ID de voix"
+          "placeholder": "Sélectionnez une voix"
         }
-      },
-      "speechToText": {
-        "description": "Sélectionnez un modèle pour transcrire la parole en texte dans les discussions.",
-        "emptyState": {
-          "title": "Connectez un fournisseur de reconnaissance vocale à utiliser dans la discussion."
-        },
-        "title": "Reconnaissance vocale"
-      },
-      "textToSpeech": {
-        "description": "Sélectionnez un modèle pour lire à voix haute les réponses de la discussion.",
-        "emptyState": {
-          "title": "Connectez un fournisseur de synthèse vocale à utiliser dans la discussion."
-        },
-        "title": "Synthèse vocale"
-      },
-      "unexpectedError": {
-        "message": "Une erreur inattendue est survenue."
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
+      },
+      "defaultModels": {
+        "error": "Impossible de modifier le modèle vocal par défaut.",
+        "stt": {
+          "description": "Transcrit la parole en texte dans les discussions.",
+          "noDefault": {
+            "label": "Désactiver la parole en texte"
+          },
+          "title": "Modèle de parole en texte"
+        },
+        "tts": {
+          "description": "Lit à voix haute les réponses du chat.",
+          "noDefault": {
+            "label": "Désactiver le texte en parole"
+          },
+          "title": "Modèle de texte en parole"
+        }
       }
     },
     "webSearch": {
@@ -14308,22 +14216,24 @@
         "legacy": "ancien"
       },
       "labels": {
-        "default": "Par défaut",
-        "defaultChat": "Chat par défaut",
-        "defaultImage": "Image par défaut"
+        "default": "Par défaut"
       },
       "defaultRoles": {
         "chat": "Chat par défaut",
         "imageGeneration": "Image par défaut",
         "imageProcessing": "Traitement d'images par défaut",
         "chatNaming": "Nommage des chats par défaut",
-        "searchSelection": "Sélection de recherche par défaut"
+        "searchSelection": "Sélection de recherche par défaut",
+        "stt": "STT par défaut",
+        "tts": "TTS par défaut"
       },
-      "modelTypes": {
+      "capabilities": {
         "chat": "Chat",
         "decision": "Décision",
         "image": "Image",
-        "vision": "Vision"
+        "vision": "Vision",
+        "stt": "Parole en texte",
+        "tts": "Texte en parole"
       }
     },
     "payloadView": {
@@ -15483,9 +15393,6 @@
         },
         "users": {
           "label": "Utilisateurs"
-        },
-        "voice": {
-          "label": "Voix"
         },
         "webSearch": {
           "label": "Recherche web"

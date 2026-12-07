@@ -793,7 +793,7 @@ async def websocket_transcribe(
         logger.info("WebSocket transcribe: fetching STT provider from database")
         engine = get_sqlalchemy_engine()
         with Session(engine) as db_session:
-            provider_db = fetch_default_stt_provider(db_session)
+            provider_db = fetch_default_stt_provider(db_session, _user)
             if provider_db is None:
                 logger.warning(
                     "WebSocket transcribe: no default STT provider configured"
@@ -1258,7 +1258,7 @@ async def websocket_synthesize(
         logger.info("WebSocket synthesize: fetching TTS provider from database")
         engine = get_sqlalchemy_engine()
         with Session(engine) as db_session:
-            provider_db = fetch_default_tts_provider(db_session)
+            provider_db = fetch_default_tts_provider(db_session, _user)
             if provider_db is None:
                 logger.warning(
                     "WebSocket synthesize: no default TTS provider configured"

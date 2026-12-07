@@ -323,22 +323,8 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "Manage chat settings in Default Models",
       "decisionModel": {
         "openAiDecisionsModelName": "OpenAI Decisions (GPT-6 Luna)"
-      },
-      "providers": {
-        "title": "Decision Providers",
-        "description": "Connect a provider or manage its decision models.",
-        "connect": "Connect"
-      },
-      "loadFailed": "Could not load decision models.",
-      "zoom": {
-        "title": "Connect Zoom AI Services",
-        "description": "Use one connection for Zoom Scribe and Zoom AI Decisions. Changes apply to both.",
-        "connection": "Zoom connection",
-        "selectConnection": "Select a Zoom connection",
-        "removeDescription": "This removes the shared Zoom connection from Voice and Decision Models."
       }
     },
     "addConnector": {
@@ -6114,6 +6100,9 @@
         },
         "decisions": {
           "title": "Decisions"
+        },
+        "voice": {
+          "title": "Voice"
         }
       },
       "hideProviderGrouping": {
@@ -6164,15 +6153,13 @@
         },
         "azure": {
           "targetUriField": {
-            "description": "Paste your endpoint target URI from Azure OpenAI (including API endpoint base, deployment name, and API version).",
-            "title": "Target URI"
+            "description": "Paste your endpoint target URI from Azure OpenAI (including API endpoint base, deployment name, and API version)."
           },
           "toasts": {
             "targetUriParseFailed": "Failed to parse target URI — using original values."
           },
           "validation": {
-            "targetUriInvalid": "Target URI must be a valid URL: an /openai/v1/ URL, or a URL with the api-version query parameter and either a deployment name in the path or /openai/responses",
-            "targetUriRequired": "Target URI is required"
+            "targetUriInvalid": "Target URI must be a valid URL: an /openai/v1/ URL, or a URL with the api-version query parameter and either a deployment name in the path or /openai/responses"
           }
         },
         "bedrock": {
@@ -6239,9 +6226,6 @@
           }
         },
         "custom": {
-          "addModelButton": {
-            "label": "Add Model"
-          },
           "apiKeyField": {
             "description": "Paste your API key if your model provider requires authentication."
           },
@@ -6284,13 +6268,6 @@
             "name": {
               "header": "Model Name"
             }
-          },
-          "models": {
-            "description": "List LLM models you wish to use and their configurations for this provider. See full list of models at LiteLLM.",
-            "empty": {
-              "title": "No models added yet."
-            },
-            "title": "Models"
           },
           "providerField": {
             "description": "See full list of supported LLM providers at [LiteLLM](https://docs.litellm.ai/docs/providers).",
@@ -6366,14 +6343,19 @@
             "label": "Deselect All"
           },
           "empty": {
-            "title": "No models available."
+            "description": "Enter the provider's details to load its models.",
+            "filteredDescription": "No models match the selected filters.",
+            "addDescription": "Add a model by name below."
           },
+          "item": "models",
           "field": {
             "description": "Select models to allow for usage throughout the app.",
             "title": "Models"
           },
+          "filter": {
+            "label": "Filter by capability"
+          },
           "search": {
-            "empty": "No models match your search.",
             "placeholder": "Search models"
           },
           "refetch": {
@@ -6460,7 +6442,7 @@
           "description": "Connect to your Portkey gateway and set up compatible models.",
           "models": {
             "empty": {
-              "title": "No models available. Provide a valid base URL and key."
+              "description": "Provide a valid base URL to load its models. Add a key if your gateway requires one."
             }
           },
           "restoreDefaultButton": {
@@ -6514,7 +6496,8 @@
           "submitButton": {
             "invalidTooltip": "Please fill in all required fields.",
             "pristineTooltip": "No changes to save.",
-            "noModelsTooltip": "Select at least one chat or image model"
+            "noModelsTooltip": "Select at least one chat or image model",
+            "noModelSelectedTooltip": "Select at least one model."
           },
           "title": {
             "configure": "Configure *{provider}*",
@@ -6522,6 +6505,9 @@
           },
           "updateButton": {
             "label": "Update"
+          },
+          "targetUriField": {
+            "title": "Target URI"
           }
         },
         "toasts": {
@@ -6534,7 +6520,9 @@
         "validation": {
           "apiBaseRequired": "API Base URL is required",
           "apiKeyRequired": "API Key is required",
-          "modelNameRequired": "Model name is required"
+          "modelNameRequired": "Model name is required",
+          "targetUriRequired": "Target URI is required",
+          "apiSecretRequired": "API secret is required"
         },
         "vertexAi": {
           "authMethodField": {
@@ -6598,7 +6586,8 @@
         },
         "editButton": {
           "ariaLabel": "Edit {provider}"
-        }
+        },
+        "defaultsFor": "Default provider for:"
       },
       "toasts": {
         "providerDeleteFailed": "Failed to delete provider: {message}",
@@ -6609,10 +6598,11 @@
       },
       "modelRouting": {
         "autoMode": {
-          "title": "Auto Mode",
-          "description": "Add an Auto option to the model picker that picks the best-fit model for each message.",
           "noRoutersTooltip": "No router models found. Enable a router model on a gateway provider first.",
-          "noRoutersError": "No router models found, so users can't select Auto. Enable a router model on a gateway provider."
+          "noRoutersError": "No router models found, so users can't select Auto. Enable a router model on a gateway provider.",
+          "disable": {
+            "label": "Disable Auto Mode"
+          }
         },
         "target": {
           "title": "Router Model",
@@ -6646,8 +6636,7 @@
           "description": "Used to generate images in sessions.",
           "error": "Could not change the default image model",
           "noDefault": {
-            "label": "No Default",
-            "description": "(Disable Image Generation)"
+            "label": "Disable Image Generation"
           }
         }
       },
@@ -6666,6 +6655,12 @@
           },
           "imageProcessing": {
             "lost": "No other vision model is selected. Image captioning turns off."
+          },
+          "stt": {
+            "lost": "No other speech-to-text model is selected. Dictation turns off."
+          },
+          "tts": {
+            "lost": "No other text-to-speech model is selected. Read aloud turns off."
           }
         }
       },
@@ -6680,6 +6675,10 @@
         "imageGeneration": {
           "empty": "No image models found. Turn one on in a provider's settings first.",
           "title": "Image Generation"
+        },
+        "voice": {
+          "empty": "No voice models found. Connect a voice provider first.",
+          "title": "Voice"
         }
       }
     },
@@ -9132,90 +9131,11 @@
       }
     },
     "voice": {
-      "disconnectModal": {
-        "body": {
-          "description": "**{label}** models will no longer be used for speech-to-text or text-to-speech, and it will no longer be your default. Session history will be preserved."
-        },
-        "connectAnother": {
-          "description": "Connect another provider to continue using voice features."
-        },
-        "disconnectError": {
-          "message": "Failed to disconnect provider."
-        },
-        "disconnectSuccess": {
-          "message": "{label} disconnected"
-        },
-        "header": {
-          "description": "This will remove the stored credentials for this provider.",
-          "title": "Disconnect {label}"
-        },
-        "submitButton": {
-          "label": "Disconnect"
-        }
-      },
-      "header": {
-        "description": "Configure speech-to-text and text-to-speech providers for voice input and spoken responses.",
-        "title": "Voice"
-      },
-      "models": {
-        "azureSpeechStt": {
-          "subtitle": "Speech to text in Microsoft Foundry Tools."
-        },
-        "azureSpeechTts": {
-          "subtitle": "Text to speech in Microsoft Foundry Tools."
-        },
-        "elevenlabsStt": {
-          "subtitle": "ElevenLabs Speech to Text API."
-        },
-        "elevenlabsTts": {
-          "subtitle": "ElevenLabs Text to Speech API."
-        },
-        "zoomScribe": {
-          "subtitle": "Zoom Scribe real-time speech-to-text API."
-        },
-        "tts1": {
-          "subtitle": "OpenAI's text-to-speech model optimized for speed."
-        },
-        "tts1Hd": {
-          "subtitle": "OpenAI's text-to-speech model optimized for quality."
-        },
-        "whisper": {
-          "subtitle": "OpenAI's general purpose speech recognition model."
-        }
-      },
       "setupModal": {
-        "apiKey": {
-          "description": "Paste your [API key]({url}) from {provider} to access your models.",
-          "label": "API Key",
-          "placeholder": "API key",
-          "required": "API key is required"
-        },
         "apiSecret": {
           "description": "Paste your [API secret]({url}) from {provider} to access Zoom AI Services.",
           "label": "API Secret",
-          "placeholder": "API secret",
-          "required": "API secret is required"
-        },
-        "cancelButton": {
-          "label": "Cancel"
-        },
-        "connectButton": {
-          "label": "Connect"
-        },
-        "connectionTestFailed": {
-          "message": "Connection test failed"
-        },
-        "createHeader": {
-          "title": "Set up {provider}"
-        },
-        "editHeader": {
-          "title": "Configure {provider}"
-        },
-        "header": {
-          "description": "Connect to {provider} and set up your voice models."
-        },
-        "saveError": {
-          "message": "Failed to save provider"
+          "placeholder": "API secret"
         },
         "sttLanguages": {
           "azureCapExceeded": "Azure supports at most {cap} spoken languages",
@@ -9230,47 +9150,35 @@
           "label": "Spoken Language",
           "required": "Spoken language is required"
         },
-        "sttModel": {
-          "label": "STT Model"
-        },
         "targetUri": {
-          "description": "Paste the endpoint shown in [Azure Portal (Keys and Endpoint)]({portalUrl}). {appName} extracts the speech region from this URL. Examples: `https://westus.api.cognitive.microsoft.com/` or `https://westus.tts.speech.microsoft.com/`.",
-          "label": "Target URI",
-          "required": "Target URI is required"
-        },
-        "ttsModel": {
-          "description": "This model will be used by {appName} by default for text-to-speech.",
-          "label": "Default Model"
-        },
-        "updateButton": {
-          "label": "Update"
+          "description": "Paste the endpoint shown in [Azure Portal (Keys and Endpoint)]({portalUrl}). {appName} extracts the speech region from this URL. Examples: `https://westus.api.cognitive.microsoft.com/` or `https://westus.tts.speech.microsoft.com/`."
         },
         "voice": {
           "description": "This voice will be used for spoken responses. See full list of supported languages and voices at [{docsLabel}]({docsUrl}).",
           "label": "Voice",
           "loadingPlaceholder": "Loading voices...",
-          "placeholder": "Select a voice or enter voice ID"
+          "placeholder": "Select a voice"
         }
-      },
-      "speechToText": {
-        "description": "Select a model to transcribe speech to text in chats.",
-        "emptyState": {
-          "title": "Connect a speech to text provider to use in chat."
-        },
-        "title": "Speech to Text"
-      },
-      "textToSpeech": {
-        "description": "Select a model to speak out chat responses.",
-        "emptyState": {
-          "title": "Connect a text to speech provider to use in chat."
-        },
-        "title": "Text to Speech"
-      },
-      "unexpectedError": {
-        "message": "Unexpected error occurred."
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
+      },
+      "defaultModels": {
+        "error": "Could not change the default voice model.",
+        "stt": {
+          "description": "Transcribes speech to text in chats.",
+          "noDefault": {
+            "label": "Disable Speech to Text"
+          },
+          "title": "Speech to Text Model"
+        },
+        "tts": {
+          "description": "Speaks chat responses aloud.",
+          "noDefault": {
+            "label": "Disable Text to Speech"
+          },
+          "title": "Text to Speech Model"
+        }
       }
     },
     "webSearch": {
@@ -14308,22 +14216,24 @@
         "legacy": "legacy"
       },
       "labels": {
-        "default": "Default",
-        "defaultChat": "Default Chat",
-        "defaultImage": "Default Image"
+        "default": "Default"
       },
       "defaultRoles": {
         "chat": "Default Chat",
         "imageGeneration": "Default Image",
         "imageProcessing": "Default Image Processing",
         "chatNaming": "Default Chat Naming",
-        "searchSelection": "Default Search Selection"
+        "searchSelection": "Default Search Selection",
+        "stt": "Default STT",
+        "tts": "Default TTS"
       },
-      "modelTypes": {
+      "capabilities": {
         "chat": "Chat",
         "decision": "Decision",
         "image": "Image",
-        "vision": "Vision"
+        "vision": "Vision",
+        "stt": "Speech to Text",
+        "tts": "Text to Speech"
       }
     },
     "payloadView": {
@@ -15483,9 +15393,6 @@
         },
         "users": {
           "label": "Users"
-        },
-        "voice": {
-          "label": "Voice"
         },
         "webSearch": {
           "label": "Web Search"

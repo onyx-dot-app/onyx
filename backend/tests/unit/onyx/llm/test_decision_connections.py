@@ -4,7 +4,6 @@ import httpx
 import jwt
 import pytest
 
-from onyx.db.models import LLMProvider
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.decisions import factory
@@ -25,26 +24,10 @@ from onyx.server.manage.llm.models import (
 )
 from onyx.server.manage.llm.models import TestLLMRequest as LLMTestRequest
 from onyx.tracing.flows import LLMFlow
-from onyx.utils.sensitive import SensitiveValue
+from onyx.voice.providers.zoom import build_zoom_scribe_jwt
 
 
-def _secret(value: str) -> SensitiveValue[str]:
-    return SensitiveValue(
-        encrypted_bytes=value.encode(), decrypt_fn=lambda raw: raw.decode()
-    )
-
-
-def _voice(key: str = "scribe-key", secret: str = "scribe-secret" * 4) -> LLMProvider:
-    return LLMProvider(
-        id=4,
-        name="Zoom",
-        provider="zoom_ai",
-        api_key=_secret(key),
-        api_secret=_secret(secret),
-    )
-
-
-def test_zoom_setup_options_include_both_decision_models() -> None:
+def test_zoom_setup_options_include_decision_and_scribe_models() -> None:
     with patch.object(
         llm_provider_options,
         "get_recommendations",
@@ -52,17 +35,18 @@ def test_zoom_setup_options_include_both_decision_models() -> None:
     ):
         options = api.fetch_llm_provider_options("zoom_ai", MagicMock())
     assert options.name == "zoom_ai"
-    assert [model.name for model in options.known_models] == [
+    decision_models = [m for m in options.known_models if m.supports_decisions]
+    assert [model.name for model in decision_models] == [
         "zoom-decisions",
         "zoom-decisions-pro",
     ]
-    assert all(model.supports_decisions for model in options.known_models)
+    assert [m.name for m in options.known_models if m.supports_stt] == ["scribe-live"]
     assert all(not model.supports_chat for model in options.known_models)
 
 
-def test_linked_zoom_reads_rotated_credentials_for_each_request() -> None:
-    voice = _voice()
+def test_zoom_client_signs_a_fresh_token_for_each_request() -> None:
     tokens: list[str] = []
+    issued_at = iter([1000, 2000])
 
     def handle(request: httpx.Request) -> httpx.Response:
         assert str(request.url) == "https://api.zoom.us/v2/aiservices/decisions/decide"
@@ -77,24 +61,25 @@ def test_linked_zoom_reads_rotated_credentials_for_each_request() -> None:
 
     original_client = httpx.Client
     with (
-        patch.object(factory, "get_session_with_current_tenant"),
-        patch.object(
-            factory,
-            "fetch_zoom_credential_provider",
-            side_effect=lambda *_, **__: voice,
-        ),
         patch(
             "onyx.llm.decisions.client.SSRFGuardClient",
             side_effect=lambda _policy, **kwargs: original_client(
                 transport=httpx.MockTransport(handle), **kwargs
             ),
         ),
+        patch.object(
+            factory,
+            "build_zoom_scribe_jwt",
+            side_effect=lambda key, secret: build_zoom_scribe_jwt(
+                key, secret, now=next(issued_at)
+            ),
+        ),
     ):
         client = factory.build_decision_client(
             provider="zoom_ai",
             model="zoom-decisions",
-            api_key=None,
-            zoom_voice_provider_id=4,
+            api_key="scribe-key",
+            api_secret="scribe-secret" * 4,
         )
         request = DecisionRequest(
             input="The sky is blue",
@@ -103,69 +88,68 @@ def test_linked_zoom_reads_rotated_credentials_for_each_request() -> None:
             ],
         )
         client.decide(request, flow=LLMFlow.MODEL_VALIDATION)
-        voice = _voice("rotated-key", "rotated-secret" * 4)
         client.decide(request, flow=LLMFlow.MODEL_VALIDATION)
 
-    assert (
-        jwt.decode(tokens[0], "scribe-secret" * 4, algorithms=["HS256"])["iss"]
-        == "scribe-key"
-    )
-    assert (
-        jwt.decode(tokens[1], "rotated-secret" * 4, algorithms=["HS256"])["iss"]
-        == "rotated-key"
-    )
+    for token in tokens:
+        assert (
+            jwt.decode(
+                token,
+                "scribe-secret" * 4,
+                algorithms=["HS256"],
+                options={"verify_exp": False, "verify_iat": False},
+            )["iss"]
+            == "scribe-key"
+        )
     assert tokens[0] != tokens[1]
 
 
 @pytest.mark.parametrize(
-    "voice",
-    [
-        None,
-        LLMProvider(provider="zoom_ai"),
-        LLMProvider(provider="zoom_ai", api_key=_secret("key")),
-    ],
+    "api_key,api_secret", [(None, None), ("key", None), (None, "secret")]
 )
-def test_link_requires_zoom_key_and_secret(voice: LLMProvider | None) -> None:
-    with patch.object(factory, "fetch_zoom_credential_provider", return_value=voice):
-        with pytest.raises(ValueError):
-            factory.validate_zoom_voice_provider(MagicMock(), 4)
+def test_zoom_client_requires_key_and_secret(
+    api_key: str | None, api_secret: str | None
+) -> None:
+    with pytest.raises(ValueError):
+        factory.build_decision_client(
+            provider="zoom_ai",
+            model="zoom-decisions",
+            api_key=api_key,
+            api_secret=api_secret,
+        )
 
 
 @pytest.mark.parametrize(
-    "provider,source,api_base,custom_config,api_key",
+    "api_base,custom_config,api_key,api_secret",
     [
-        ("openai", 4, None, None, None),
-        ("zoom_ai", 4, "https://example.com", None, None),
-        ("zoom_ai", 4, None, {"api_secret": "secret"}, None),
-        ("zoom_ai", 4, None, None, "copied-key"),
+        ("https://example.com", None, "key", "secret"),
+        (None, {"region": "us"}, "key", "secret"),
+        (None, None, None, "secret"),
+        (None, None, "key", None),
     ],
 )
 @pytest.mark.parametrize(
     "operation", ["test", "update", "decision_test", "decision_update"]
 )
-def test_generic_routes_reject_invalid_zoom_link(
-    provider: str,
-    source: int,
+def test_routes_reject_invalid_zoom_provider(
     api_base: str | None,
     custom_config: dict[str, str] | None,
     api_key: str | None,
+    api_secret: str | None,
     operation: str,
 ) -> None:
-    with (
-        patch.object(api, "has_global_permission", return_value=True),
-        patch.object(api, "build_decision_client") as build,
-    ):
-        with pytest.raises(OnyxError):
+    with patch.object(api, "build_decision_client") as build:
+        with pytest.raises(OnyxError) as error:
             if operation == "test":
                 api.test_llm_configuration(
                     LLMTestRequest(
-                        provider=provider,
+                        provider="zoom_ai",
                         model="zoom-decisions",
-                        zoom_voice_provider_id=source,
                         api_key=api_key,
+                        api_secret=api_secret,
                         api_base=api_base,
                         custom_config=custom_config,
                         api_key_changed=True,
+                        api_secret_changed=True,
                         custom_config_changed=True,
                     ),
                     MagicMock(),
@@ -174,13 +158,14 @@ def test_generic_routes_reject_invalid_zoom_link(
             elif operation == "decision_test":
                 api.test_decision_provider(
                     DecisionTestRequest(
-                        provider=provider,
+                        provider="zoom_ai",
                         model="zoom-decisions",
-                        zoom_voice_provider_id=source,
                         api_key=api_key,
+                        api_secret=api_secret,
                         api_base=api_base,
                         custom_config=custom_config,
                         api_key_changed=True,
+                        api_secret_changed=True,
                         custom_config_changed=True,
                     ),
                     MagicMock(),
@@ -189,12 +174,14 @@ def test_generic_routes_reject_invalid_zoom_link(
             elif operation == "decision_update":
                 api.put_decision_provider(
                     DecisionProviderUpsertRequest(
-                        provider=provider,
+                        provider="zoom_ai",
                         selected_model_names=["zoom-decisions"],
-                        zoom_voice_provider_id=source,
                         api_key=api_key,
+                        api_secret=api_secret,
                         api_base=api_base,
                         custom_config=custom_config,
+                        api_key_changed=True,
+                        api_secret_changed=True,
                     ),
                     MagicMock(),
                     MagicMock(),
@@ -202,70 +189,20 @@ def test_generic_routes_reject_invalid_zoom_link(
             else:
                 api.put_llm_provider(
                     LLMProviderUpsertRequest(
-                        provider=provider,
-                        zoom_voice_provider_id=source,
+                        provider="zoom_ai",
                         api_key=api_key,
+                        api_secret=api_secret,
                         api_base=api_base,
                         custom_config=custom_config,
+                        api_key_changed=True,
+                        api_secret_changed=True,
                     ),
                     True,
                     MagicMock(),
                     MagicMock(),
                 )
+    assert error.value.error_code == OnyxErrorCode.VALIDATION_ERROR
     build.assert_not_called()
-
-
-@pytest.mark.parametrize(
-    "operation", ["test", "update", "decision_test", "decision_update"]
-)
-def test_llm_manager_cannot_test_or_update_linked_voice_credentials(
-    operation: str,
-) -> None:
-    # A Zoom provider that holds the Zoom key is its own Zoom connection.
-    saved = LLMProvider(id=7, provider="zoom_ai", api_key=_secret("scribe-key"))
-    with (
-        patch.object(api, "fetch_existing_llm_provider_by_id", return_value=saved),
-        patch.object(api, "has_global_permission", return_value=False),
-    ):
-        with pytest.raises(OnyxError) as error:
-            if operation == "test":
-                api.test_llm_configuration(
-                    LLMTestRequest(
-                        id=7,
-                        provider="zoom_ai",
-                        model="zoom-decisions",
-                        api_key_changed=True,
-                        custom_config_changed=True,
-                    ),
-                    MagicMock(),
-                    MagicMock(),
-                )
-            elif operation == "decision_test":
-                api.test_decision_provider(
-                    DecisionTestRequest(
-                        id=7, provider="zoom_ai", model="zoom-decisions"
-                    ),
-                    MagicMock(),
-                    MagicMock(),
-                )
-            elif operation == "decision_update":
-                api.put_decision_provider(
-                    DecisionProviderUpsertRequest(
-                        id=7, provider="zoom_ai", selected_model_names=[]
-                    ),
-                    MagicMock(),
-                    MagicMock(),
-                )
-            else:
-                api.put_llm_provider(
-                    LLMProviderUpsertRequest(
-                        id=7, provider="zoom_ai", api_key_changed=True
-                    ),
-                    False,
-                    MagicMock(),
-                    MagicMock(),
-                )
-    assert error.value.error_code == OnyxErrorCode.INSUFFICIENT_PERMISSIONS
 
 
 def test_zoom_client_rejects_custom_destination() -> None:
@@ -275,16 +212,6 @@ def test_zoom_client_rejects_custom_destination() -> None:
             "zoom-decisions",
             "secret",
             api_base="https://example.com",
-        )
-
-
-def test_other_provider_cannot_resolve_voice_credentials() -> None:
-    with pytest.raises(ValueError, match="Only Zoom"):
-        factory.build_decision_client(
-            provider="openai",
-            model="gpt-6-luna",
-            api_key=None,
-            zoom_voice_provider_id=4,
         )
 
 
@@ -310,8 +237,8 @@ def test_decision_scope_tests_dual_capability_openai_model_with_decision_protoco
         provider="openai",
         model="gpt-6-luna",
         api_key="test-key",
+        api_secret=None,
         api_base=None,
-        zoom_voice_provider_id=None,
     )
     build.return_value.decide.assert_called_once()
     chat.assert_not_called()

@@ -1,7 +1,10 @@
 "use client";
 
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
-import { useLabelBadge } from "@/lib/badges/components";
+import {
+  DefaultCapabilities,
+  type Capability,
+} from "@/lib/languageModels/capabilities";
 import { useState, useMemo, useEffect, useDeferredValue } from "react";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
@@ -25,14 +28,23 @@ import { SettingsLayouts } from "@opal/layouts";
 import { useSearchableGrid } from "@opal/hooks";
 import { GridSearchInput, NoResults } from "@/lib/common/components";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import { getProvider } from "@/lib/languageModels/utils";
+import {
+  getProvider,
+  getProviderModal,
+  providerPurpose,
+  sectionProductName,
+} from "@/lib/languageModels/utils";
 import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
 import { deleteLlmProvider, updateDefaults } from "@/lib/languageModels/svc";
 import { useSettings } from "@/lib/settings/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { ConfirmationModalLayout } from "@opal/layouts";
 import { useCreateModal } from "@opal/components";
-import { LLMProviderName, LLMProviderView } from "@/lib/languageModels/types";
+import {
+  LLMProviderName,
+  type LLMProviderPurpose,
+  type LLMProviderView,
+} from "@/lib/languageModels/types";
 import { markdown } from "@opal/utils";
 import { usePHFeatureFlag, PHFeatureFlag } from "@/lib/analytics/hooks";
 import {
@@ -64,6 +76,9 @@ interface ProviderGroup {
   providerNames: string[];
   // Append the custom-provider card to this group.
   includeCustom?: boolean;
+  // The section a card of this group connects; it picks the modal. Voice
+  // cards show the provider's voice product name.
+  purpose: LLMProviderPurpose;
 }
 
 // ============================================================================
@@ -74,6 +89,8 @@ interface ExistingProviderCardProps {
   provider: LLMProviderView;
   isDefaultText: boolean;
   isDefaultImage: boolean;
+  isDefaultStt: boolean;
+  isDefaultTts: boolean;
   isLastProvider: boolean;
 }
 
@@ -81,14 +98,17 @@ function ExistingProviderCard({
   provider,
   isDefaultText,
   isDefaultImage,
+  isDefaultStt,
+  isDefaultTts,
   isLastProvider,
 }: ExistingProviderCardProps) {
   const t = useTranslations("admin.languageModels");
-  const defaultChatBadge = useLabelBadge("defaultChat");
-  const defaultImageBadge = useLabelBadge("defaultImage");
-  const badges = [
-    ...(isDefaultText ? [defaultChatBadge] : []),
-    ...(isDefaultImage ? [defaultImageBadge] : []),
+  // The capabilities this provider holds a default model for.
+  const defaultCapabilities: Capability[] = [
+    ...(isDefaultText ? ["chat" as const] : []),
+    ...(isDefaultImage ? ["image" as const] : []),
+    ...(isDefaultStt ? ["stt" as const] : []),
+    ...(isDefaultTts ? ["tts" as const] : []),
   ];
   const { mutate } = useSWRConfig();
   const providerModal = useCreateModal();
@@ -161,11 +181,15 @@ function ExistingProviderCard({
     }
   };
 
+  const purpose = providerPurpose(provider);
   const providerEntry = getProvider(provider.provider, provider);
-  const { icon, Modal } = providerEntry;
+  const { icon } = providerEntry;
+  const Modal = getProviderModal(provider.provider, purpose, provider);
   const providerNames = useProviderNames()(providerEntry);
   const { companyName } = providerNames;
-  const displayName = provider.name || providerNames.productName;
+  const displayName =
+    provider.name ||
+    sectionProductName(providerEntry, providerNames.productName, purpose);
 
   return (
     <>
@@ -238,47 +262,58 @@ function ExistingProviderCard({
           data-provider-card=""
           onClick={() => setIsOpen(true)}
         >
-          <ContentAction
-            font="main-ui-action"
-            icon={icon}
-            title={displayName}
-            description={companyName}
-            titleMaxLines={1}
-            descriptionMaxLines={1}
-            padding={2}
-            badge={badges.length > 0 ? badges : undefined}
-            rightChildren={
-              <Section flexDirection="row" width="fit" height="fit" gap={0}>
-                <Hoverable.Item
-                  group="ExistingProviderCard"
-                  variant="appear-on-hover"
-                >
+          <Section gap={0} alignItems="stretch" height="fit">
+            <ContentAction
+              font="main-ui-action"
+              icon={icon}
+              title={displayName}
+              description={companyName}
+              titleMaxLines={1}
+              descriptionMaxLines={1}
+              padding={2}
+              rightChildren={
+                <Section flexDirection="row" width="fit" height="fit" gap={0}>
+                  <Hoverable.Item
+                    group="ExistingProviderCard"
+                    variant="appear-on-hover"
+                  >
+                    <Button
+                      icon={SvgTrash}
+                      prominence="tertiary"
+                      aria-label={t("providerCard.deleteButton.ariaLabel", {
+                        provider: displayName,
+                      })}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openDeleteModal();
+                      }}
+                    />
+                  </Hoverable.Item>
                   <Button
-                    icon={SvgTrash}
+                    icon={SvgSettings}
                     prominence="tertiary"
-                    aria-label={t("providerCard.deleteButton.ariaLabel", {
+                    aria-label={t("providerCard.editButton.ariaLabel", {
                       provider: displayName,
                     })}
                     onClick={(e) => {
                       e.stopPropagation();
-                      openDeleteModal();
+                      setIsOpen(true);
                     }}
                   />
-                </Hoverable.Item>
-                <Button
-                  icon={SvgSettings}
-                  prominence="tertiary"
-                  aria-label={t("providerCard.editButton.ariaLabel", {
-                    provider: displayName,
-                  })}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsOpen(true);
-                  }}
+                </Section>
+              }
+            />
+            {defaultCapabilities.length > 0 && (
+              // Lines up under the description: the ContentAction padding,
+              // then the content's icon box and gap.
+              <div className="ps-2 pb-2">
+                <DefaultCapabilities
+                  label={t("providerCard.defaultsFor")}
+                  capabilities={defaultCapabilities}
                 />
-              </Section>
-            }
-          />
+              </div>
+            )}
+          </Section>
         </SelectCard>
       </Hoverable.Root>
     </>
@@ -292,18 +327,29 @@ function ExistingProviderCard({
 interface NewProviderCardProps {
   providerName: string;
   isFirstProvider: boolean;
+  /** The section the card connects. A voice card shows the voice product
+   *  name. */
+  purpose: LLMProviderPurpose;
 }
 
 function NewProviderCard({
   providerName,
   isFirstProvider,
+  purpose,
 }: NewProviderCardProps) {
   const t = useTranslations("admin.languageModels");
   const providerModal = useCreateModal();
   const setIsOpen = providerModal.toggle;
   const providerEntry = getProvider(providerName);
-  const { icon, Modal } = providerEntry;
-  const { productName, companyName } = useProviderNames()(providerEntry);
+  const { icon } = providerEntry;
+  const Modal = getProviderModal(providerName, purpose);
+  const names = useProviderNames()(providerEntry);
+  const productName = sectionProductName(
+    providerEntry,
+    names.productName,
+    purpose
+  );
+  const { companyName } = names;
 
   return (
     <SelectCard
@@ -420,8 +466,12 @@ export default function AIProvidersPage() {
   const t = useTranslations("admin.languageModels");
   const adminRouteTitle = useAdminRouteTitle();
   const settings = useSettings();
-  const { llmProviders: existingLlmProviders, defaultText } =
-    useAdminLanguageModels();
+  const {
+    llmProviders: existingLlmProviders,
+    defaultText,
+    defaultStt,
+    defaultTts,
+  } = useAdminLanguageModels();
   const { defaultConfig: defaultImageConfig } = useImageGenerationConfigs();
   const { llmProviders: imageModelProviders } =
     useAdminLanguageModelsWithImageModels();
@@ -438,6 +488,7 @@ export default function AIProvidersPage() {
           appName: settings.appName,
         }),
         emphasis: true,
+        purpose: "chat",
         providerNames: [
           LLMProviderName.OPENAI,
           LLMProviderName.ANTHROPIC,
@@ -449,6 +500,7 @@ export default function AIProvidersPage() {
       {
         id: "gateways",
         title: t("groups.gateways.title"),
+        purpose: "chat",
         providerNames: [
           LLMProviderName.OPENROUTER,
           LLMProviderName.LITELLM_PROXY,
@@ -462,6 +514,7 @@ export default function AIProvidersPage() {
       {
         id: "selfHosted",
         title: t("groups.selfHosted.title"),
+        purpose: "chat",
         providerNames: [
           LLMProviderName.OLLAMA_CHAT,
           LLMProviderName.LM_STUDIO,
@@ -472,7 +525,25 @@ export default function AIProvidersPage() {
       {
         id: "decisions",
         title: t("groups.decisions.title"),
-        providerNames: [LLMProviderName.TYPESAFE, LLMProviderName.ZOOM_AI],
+        purpose: "decision",
+        providerNames: [
+          LLMProviderName.OPENAI,
+          LLMProviderName.OPENROUTER,
+          LLMProviderName.VERCEL_AI_GATEWAY,
+          LLMProviderName.TYPESAFE,
+          LLMProviderName.ZOOM_AI,
+        ],
+      },
+      {
+        id: "voice",
+        title: t("groups.voice.title"),
+        providerNames: [
+          LLMProviderName.OPENAI,
+          LLMProviderName.AZURE_SPEECH,
+          LLMProviderName.ELEVENLABS,
+          LLMProviderName.ZOOM_AI,
+        ],
+        purpose: "voice",
       },
     ],
     [t, settings.appName]
@@ -491,19 +562,24 @@ export default function AIProvidersPage() {
   // under.
   function matchesQuery(
     providerName: string,
-    savedName?: string | null
+    savedName: string | null,
+    purpose: LLMProviderPurpose
   ): boolean {
     if (query === "") return true;
-    const { productName, companyName } = getProviderNames(
-      getProvider(providerName)
-    );
-    return [productName, companyName, savedName ?? ""].some((name) =>
-      name.toLowerCase().includes(query)
-    );
+    const entry = getProvider(providerName);
+    const { productName, companyName } = getProviderNames(entry);
+    return [
+      sectionProductName(entry, productName, purpose),
+      companyName,
+      savedName ?? "",
+    ].some((name) => name.toLowerCase().includes(query));
   }
 
+  function isChatProvider(provider: LLMProviderView): boolean {
+    return providerPurpose(provider) === "chat";
+  }
   const chatProviderCount = (existingLlmProviders ?? []).filter(
-    (provider) => !getProvider(provider.provider).decisionOnly
+    isChatProvider
   ).length;
   const isFirstProvider = chatProviderCount === 0;
 
@@ -535,15 +611,19 @@ export default function AIProvidersPage() {
   });
 
   const visibleProviders = sortedProviders.filter((provider) =>
-    matchesQuery(provider.provider, provider.name)
+    matchesQuery(provider.provider, provider.name, providerPurpose(provider))
   );
   const visibleGroups = providerGroups
     .map((group) => ({
       ...group,
-      providerNames: group.providerNames.filter((name) => matchesQuery(name)),
-      includeCustom: group.includeCustom && matchesQuery("custom"),
+      providerNames: group.providerNames.filter((name) =>
+        matchesQuery(name, null, group.purpose)
+      ),
+      includeCustom:
+        group.includeCustom && matchesQuery("custom", null, "chat"),
     }))
     .filter((group) => group.providerNames.length > 0 || group.includeCustom);
+  const hasNoProviders = sortedProviders.length === 0;
   const hasResults = visibleProviders.length > 0 || visibleGroups.length > 0;
 
   return (
@@ -589,16 +669,17 @@ export default function AIProvidersPage() {
                       isDefaultImage={
                         defaultImageConfig?.llm_provider_id === provider.id
                       }
+                      isDefaultStt={defaultStt?.provider_id === provider.id}
+                      isDefaultTts={defaultTts?.provider_id === provider.id}
                       isLastProvider={
-                        chatProviderCount === 1 &&
-                        !getProvider(provider.provider).decisionOnly
+                        chatProviderCount === 1 && isChatProvider(provider)
                       }
                     />
                   ))}
                 </Section>
               </Section>
             ) : (
-              sortedProviders.length === 0 &&
+              hasNoProviders &&
               query === "" && (
                 <MessageCard
                   variant="info"
@@ -646,7 +727,11 @@ export default function AIProvidersPage() {
                         <NewProviderCard
                           key={name}
                           providerName={name}
-                          isFirstProvider={isFirstProvider}
+                          // Only a chat provider can become the chat default.
+                          isFirstProvider={
+                            isFirstProvider && group.purpose === "chat"
+                          }
+                          purpose={group.purpose}
                         />
                       ))}
                       {group.includeCustom && (

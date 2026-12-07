@@ -3,8 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import { useFormikContext } from "formik";
-import InputTypeInField from "@/refresh-components/form/InputTypeInField";
-import { InputDivider, InputPadder, InputVertical, toast } from "@opal/layouts";
+import { InputDivider, toast } from "@opal/layouts";
 import {
   LLMProviderFormProps,
   LLMProviderName,
@@ -24,6 +23,7 @@ import {
   ModelAccessField,
   ModelSelectionField,
   ModalWrapper,
+  TargetUriField,
 } from "@/sections/modals/languageModels/shared";
 import {
   buildTargetUri,
@@ -41,10 +41,12 @@ interface AzureModalValues extends BaseLLMFormValues {
 }
 
 function AzureModelSelection() {
+  const t = useTranslations("admin.languageModels.modals");
   const formikProps = useFormikContext<AzureModalValues>();
   return (
     <ModelSelectionField
       shouldShowAutoUpdateToggle={false}
+      emptyMessage={t("models.empty.addDescription")}
       onAddModel={(modelName) => {
         const current = formikProps.values.model_configurations;
         if (current.some((m) => m.name === modelName)) return;
@@ -118,7 +120,7 @@ export default function AzureModal({
     apiKey: true,
     extra: {
       target_uri: Yup.string()
-        .required(t("azure.validation.targetUriRequired"))
+        .required(t("validation.targetUriRequired"))
         .test(
           "valid-target-uri",
           t("azure.validation.targetUriInvalid"),
@@ -162,18 +164,10 @@ export default function AzureModal({
         });
       }}
     >
-      <InputPadder>
-        <InputVertical
-          withLabel="target_uri"
-          title={t("azure.targetUriField.title")}
-          subDescription={t("azure.targetUriField.description")}
-        >
-          <InputTypeInField
-            name="target_uri"
-            placeholder={tPlaceholders("azure.chatCompletionsUrl")}
-          />
-        </InputVertical>
-      </InputPadder>
+      <TargetUriField
+        subDescription={t("azure.targetUriField.description")}
+        placeholder={tPlaceholders("azure.chatCompletionsUrl")}
+      />
 
       <APIKeyField providerName="Azure" />
 

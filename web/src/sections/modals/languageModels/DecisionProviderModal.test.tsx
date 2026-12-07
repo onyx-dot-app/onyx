@@ -1,24 +1,35 @@
 import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import DecisionProviderModal from "@/sections/modals/languageModels/DecisionProviderModal";
-import type {
-  LLMProviderView,
-  WellKnownLLMProviderDescriptor,
+import {
+  LLMProviderName,
+  type LLMProviderView,
+  type WellKnownLLMProviderDescriptor,
 } from "@/lib/languageModels/types";
 
 let mockKnownProvider: WellKnownLLMProviderDescriptor | undefined;
 
 jest.mock("@/lib/languageModels/hooks", () => ({
+  ...jest.requireActual("@/lib/languageModels/hooks"),
   useWellKnownLLMProvider: () => ({ wellKnownLLMProvider: mockKnownProvider }),
   useAdminLanguageModels: () => ({
     defaultText: { provider_id: 7, model_name: "chat-model" },
   }),
 }));
 
+// The modal's own requests are the only fetches; lists it reads load empty.
+jest.mock("swr", () => ({
+  ...jest.requireActual("swr"),
+  __esModule: true,
+  default: () => ({ data: undefined, error: undefined, isLoading: false }),
+  useSWRConfig: () => ({ mutate: jest.fn() }),
+}));
+
 const provider: LLMProviderView = {
   id: 7,
   name: "Saved OpenAI",
   provider: "openai",
+  purpose: "decision",
   api_key: "********",
   api_base: null,
   api_version: null,
@@ -59,7 +70,7 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-it.each(["openai", "vercel_ai_gateway"])(
+it.each([LLMProviderName.OPENAI, LLMProviderName.VERCEL_AI_GATEWAY] as const)(
   "%s edits only decision models and never assigns a chat default",
   async (providerName) => {
     const fetchSpy = jest
@@ -84,17 +95,16 @@ it.each(["openai", "vercel_ai_gateway"])(
       screen.queryByRole("button", { name: "Refresh models" }) !== null
     ).toBe(providerName === "vercel_ai_gateway");
     expect(screen.queryByText("Auto-update models")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Rename" })
-    ).not.toBeInTheDocument();
+    // Decision models take an admin name, but have no chat settings.
     expect(
       screen.queryByRole("button", { name: "Model Settings" })
     ).not.toBeInTheDocument();
+    // A decision row has no chat settings to link to.
     expect(
-      screen.getByRole("link", {
+      screen.queryByRole("link", {
         name: "Manage chat settings in Default Models",
       })
-    ).toHaveAttribute("href", "/admin/default-models");
+    ).not.toBeInTheDocument();
     await user.clear(screen.getByLabelText(/display name/i));
     await user.type(
       screen.getByLabelText(/display name/i),
@@ -132,28 +142,18 @@ it.each(["openai", "vercel_ai_gateway"])(
   }
 );
 
-it("can remove every decision model without submitting shared chat models", async () => {
-  const fetchSpy = jest
-    .spyOn(global, "fetch")
-    .mockResolvedValue(new Response(JSON.stringify(provider)));
-  const onSuccess = jest.fn();
+it("cannot save an edit that deselects every decision model", async () => {
+  const fetchSpy = jest.spyOn(global, "fetch");
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   render(
     <DecisionProviderModal
-      providerName="openai"
+      providerName={LLMProviderName.OPENAI}
       existingLlmProvider={provider}
-      onSuccess={onSuccess}
     />
   );
   await user.click(await screen.findByRole("button", { name: "Deselect All" }));
-  await user.click(screen.getByRole("button", { name: "Update" }));
-  await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
-  const request = fetchSpy.mock.calls.find(
-    ([url]) => url === "/api/admin/llm/decision-provider"
-  )?.[1];
-  expect(JSON.parse(String(request?.body))).toMatchObject({
-    selected_model_names: [],
-  });
+  expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
+  expect(fetchSpy).not.toHaveBeenCalled();
 });
 
 it("adds decision options when the catalog loads after a saved chat connection", async () => {
@@ -166,7 +166,7 @@ it("adds decision options when the catalog loads after a saved chat connection",
   };
   const rendered = render(
     <DecisionProviderModal
-      providerName="openai"
+      providerName={LLMProviderName.OPENAI}
       existingLlmProvider={existing}
     />
   );
@@ -178,7 +178,7 @@ it("adds decision options when the catalog loads after a saved chat connection",
   };
   rendered.rerender(
     <DecisionProviderModal
-      providerName="openai"
+      providerName={LLMProviderName.OPENAI}
       existingLlmProvider={existing}
     />
   );
@@ -201,7 +201,7 @@ it("offers an unselected decision option when a shared model only has chat enabl
   };
   render(
     <DecisionProviderModal
-      providerName="openai"
+      providerName={LLMProviderName.OPENAI}
       existingLlmProvider={existing}
     />
   );
@@ -237,7 +237,7 @@ it.each([true, false])(
     mockKnownProvider = cached ? catalog : undefined;
     const rendered = render(
       <DecisionProviderModal
-        providerName="openai"
+        providerName={LLMProviderName.OPENAI}
         existingLlmProvider={existing}
       />
     );
@@ -246,7 +246,7 @@ it.each([true, false])(
       mockKnownProvider = catalog;
       rendered.rerender(
         <DecisionProviderModal
-          providerName="openai"
+          providerName={LLMProviderName.OPENAI}
           existingLlmProvider={existing}
         />
       );
@@ -260,17 +260,12 @@ it.each([true, false])(
       screen.getByLabelText(/display name/i),
       "Saved decision connection"
     );
-    await user.click(screen.getByRole("button", { name: "Update" }));
-    await waitFor(() =>
-      expect(fetchSpy).toHaveBeenCalledWith(
-        "/api/admin/llm/decision-provider",
-        expect.objectContaining({ method: "PUT" })
-      )
-    );
-    const request = fetchSpy.mock.calls.find(
-      ([url]) => url === "/api/admin/llm/decision-provider"
-    )?.[1];
-    expect(JSON.parse(String(request?.body)).selected_model_names).toEqual([]);
+    expect(
+      screen.getByRole("checkbox", { name: "OpenAI Decisions" })
+    ).not.toBeChecked();
+    // A decision row needs a model.
+    expect(screen.getByRole("button", { name: "Update" })).toBeDisabled();
+    expect(fetchSpy).not.toHaveBeenCalled();
   }
 );
 
@@ -284,7 +279,7 @@ it("stops saving when changed decision credentials fail validation", async () =>
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   render(
     <DecisionProviderModal
-      providerName="openai"
+      providerName={LLMProviderName.OPENAI}
       existingLlmProvider={provider}
       onSuccess={onSuccess}
     />
@@ -314,6 +309,12 @@ it("keeps catalog discoveries unselected and preserves saved selections on refre
           String(url).endsWith("available-models")
             ? [
                 {
+                  name: "gpt-6-luna",
+                  display_name: "OpenAI Decisions",
+                  supports_decisions: true,
+                  supports_chat: true,
+                },
+                {
                   name: "new-decision",
                   display_name: "New Decision",
                   supports_decisions: true,
@@ -328,7 +329,7 @@ it("keeps catalog discoveries unselected and preserves saved selections on refre
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
   render(
     <DecisionProviderModal
-      providerName="openrouter"
+      providerName={LLMProviderName.OPENROUTER}
       existingLlmProvider={saved}
       onSuccess={onSuccess}
     />

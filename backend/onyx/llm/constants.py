@@ -61,6 +61,8 @@ APPROX_CHARS_PER_TOKEN = 4
 WELL_KNOWN_PROVIDER_NAMES = [
     LlmProviderNames.TYPESAFE,
     LlmProviderNames.ZOOM_AI,
+    LlmProviderNames.AZURE_SPEECH,
+    LlmProviderNames.ELEVENLABS,
     LlmProviderNames.OPENAI,
     LlmProviderNames.ANTHROPIC,
     LlmProviderNames.VERTEX_AI,

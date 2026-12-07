@@ -22,7 +22,6 @@ export type AdminNavItemId =
   | "aiProviders"
   | "languageModels"
   | "webSearch"
-  | "voice"
   | "chatPreferences"
   | "llmGateway"
   | "skills"
@@ -77,7 +76,6 @@ export const NAV_ITEM_IDS: Record<
 > = {
   AI_PROVIDERS: "aiProviders",
   LLM_MODELS: "languageModels",
-  VOICE: "voice",
   WEB_SEARCH: "webSearch",
   CHAT_PREFERENCES: "chatPreferences",
   LLM_GATEWAY: "llmGateway",

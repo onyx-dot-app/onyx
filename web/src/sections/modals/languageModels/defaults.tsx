@@ -13,9 +13,9 @@ import {
 import type {
   DefaultModel,
   LLMProviderView,
-  ModelCapability,
   ModelConfiguration,
 } from "@/lib/languageModels/types";
+import type { ModelCapability } from "@/lib/languageModels/capabilities";
 import { useSettings } from "@/lib/settings/hooks";
 import { useImageGenerationConfigs } from "@/lib/imageGeneration/hooks";
 import type { ImageGenerationProviderModel } from "@/lib/imageGeneration/types";
@@ -47,6 +47,8 @@ const ROLE_ORDER: DefaultRole[] = [
   "image_processing",
   "chat_naming",
   "search_selection",
+  "stt",
+  "tts",
 ];
 
 /** Every default the deployment holds, chat first. */
@@ -56,6 +58,8 @@ export function useCurrentDefaults(): CurrentDefault[] {
     defaultVision,
     defaultChatNaming,
     defaultSearchSelection,
+    defaultStt,
+    defaultTts,
   } = useAdminLanguageModels();
   const { defaultConfig: imageDefault } = useImageGenerationConfigs();
 
@@ -65,6 +69,8 @@ export function useCurrentDefaults(): CurrentDefault[] {
       image_processing: defaultVision,
       chat_naming: defaultChatNaming,
       search_selection: defaultSearchSelection,
+      stt: defaultStt,
+      tts: defaultTts,
     };
     const defaults: CurrentDefault[] = [];
     for (const role of ROLE_ORDER) {
@@ -93,6 +99,8 @@ export function useCurrentDefaults(): CurrentDefault[] {
     defaultVision,
     defaultChatNaming,
     defaultSearchSelection,
+    defaultStt,
+    defaultTts,
     imageDefault,
   ]);
 }
@@ -102,6 +110,8 @@ function canHold(role: DefaultRole, model: ModelConfiguration): boolean {
   if (role === "image_generation")
     return model.supports_image_generation === true;
   if (!model.is_visible || model.id == null) return false;
+  if (role === "stt") return model.supports_stt === true;
+  if (role === "tts") return model.supports_tts === true;
   if (model.supports_chat === false) return false;
   return role !== "image_processing" || model.supports_image_input;
 }
@@ -273,6 +283,7 @@ function useRoleCopy(): Record<
   const languageModels = useTranslations("admin.languageModels");
   const chatPreferences = useTranslations("admin.chatPreferences");
   const indexSettings = useTranslations("admin.indexSettings");
+  const voice = useTranslations("admin.voice.defaultModels");
   return {
     chat: {
       title: languageModels("defaultModel.title"),
@@ -297,6 +308,16 @@ function useRoleCopy(): Record<
       title: chatPreferences("searchDecisionModel.title"),
       description: chatPreferences("searchDecisionModel.description"),
     },
+    stt: {
+      title: voice("stt.title"),
+      description: voice("stt.description"),
+      lost: t("flows.stt.lost"),
+    },
+    tts: {
+      title: voice("tts.title"),
+      description: voice("tts.description"),
+      lost: t("flows.tts.lost"),
+    },
   };
 }
 
@@ -312,6 +333,8 @@ const OPTIONAL_ROLES: ReadonlySet<DefaultRole> = new Set([
 const CHAT: readonly ModelCapability[] = ["chat"];
 const VISION: readonly ModelCapability[] = ["vision"];
 const IMAGE: readonly ModelCapability[] = ["image"];
+const STT: readonly ModelCapability[] = ["stt"];
+const TTS: readonly ModelCapability[] = ["tts"];
 
 interface RoleSelectProps {
   role: DefaultRole;
@@ -350,6 +373,18 @@ function RoleSelect({
           providers={providers}
           value={value}
           grouped={grouped}
+          onChange={pick}
+        />
+      );
+    case "stt":
+    case "tts":
+      return (
+        <SimpleModelSelector
+          capabilities={role === "stt" ? STT : TTS}
+          providers={providers}
+          value={value}
+          grouped={grouped}
+          disabled={disabled}
           onChange={pick}
         />
       );

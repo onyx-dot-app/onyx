@@ -323,22 +323,8 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "إدارة إعدادات الدردشة في النماذج الافتراضية",
       "decisionModel": {
         "openAiDecisionsModelName": "قرارات OpenAI (GPT-6 Luna)"
-      },
-      "providers": {
-        "title": "مزوّدو القرارات",
-        "description": "اربط موفرًا أو أدر نماذج القرار الخاصة به.",
-        "connect": "ربط"
-      },
-      "loadFailed": "تعذر تحميل نماذج القرار.",
-      "zoom": {
-        "title": "ربط خدمات Zoom AI",
-        "description": "استخدم اتصالاً واحداً لـ Zoom Scribe وZoom AI Decisions. تسري التغييرات على كليهما.",
-        "connection": "اتصال Zoom",
-        "selectConnection": "اختر اتصال Zoom",
-        "removeDescription": "يؤدي هذا إلى إزالة اتصال Zoom المشترك من الصوت ونماذج القرار."
       }
     },
     "addConnector": {
@@ -6114,6 +6100,9 @@
         },
         "decisions": {
           "title": "القرارات"
+        },
+        "voice": {
+          "title": "الصوت"
         }
       },
       "hideProviderGrouping": {
@@ -6164,15 +6153,13 @@
         },
         "azure": {
           "targetUriField": {
-            "description": "الصق عنوان URI الهدف لنقطة النهاية من Azure OpenAI (بما في ذلك عنوان API الأساسي واسم النشر وإصدار API).",
-            "title": "عنوان URI الهدف"
+            "description": "الصق عنوان URI الهدف لنقطة النهاية من Azure OpenAI (بما في ذلك عنوان API الأساسي واسم النشر وإصدار API)."
           },
           "toasts": {
             "targetUriParseFailed": "فشل تحليل عنوان URI الهدف، وتُستخدم القيم الأصلية."
           },
           "validation": {
-            "targetUriInvalid": "يجب أن يكون عنوان URI الهدف عنوان URL صالحًا: عنوان URL بالشكل ‎/openai/v1/‎، أو عنوان URL يتضمن معامل api-version وإما اسم نشر في المسار أو ‎/openai/responses",
-            "targetUriRequired": "عنوان URI الهدف مطلوب"
+            "targetUriInvalid": "يجب أن يكون عنوان URI الهدف عنوان URL صالحًا: عنوان URL بالشكل ‎/openai/v1/‎، أو عنوان URL يتضمن معامل api-version وإما اسم نشر في المسار أو ‎/openai/responses"
           }
         },
         "bedrock": {
@@ -6239,9 +6226,6 @@
           }
         },
         "custom": {
-          "addModelButton": {
-            "label": "إضافة نموذج"
-          },
           "apiKeyField": {
             "description": "الصق مفتاح API إذا كان موفر النموذج يتطلب مصادقة."
           },
@@ -6284,13 +6268,6 @@
             "name": {
               "header": "اسم النموذج"
             }
-          },
-          "models": {
-            "description": "أدرج نماذج LLM التي تريد استخدامها وتهيئاتها لهذا الموفر. راجع القائمة الكاملة للنماذج في LiteLLM.",
-            "empty": {
-              "title": "لم تُضف نماذج بعد."
-            },
-            "title": "النماذج"
           },
           "providerField": {
             "description": "راجع القائمة الكاملة لموفري LLM المدعومين في [LiteLLM](https://docs.litellm.ai/docs/providers).",
@@ -6366,14 +6343,19 @@
             "label": "إلغاء تحديد الكل"
           },
           "empty": {
-            "title": "لا توجد نماذج متاحة."
+            "description": "أدخل تفاصيل المزوّد لتحميل نماذجه.",
+            "filteredDescription": "لا توجد نماذج تطابق عوامل التصفية المحددة.",
+            "addDescription": "أضف نموذجًا باسمه أدناه."
           },
+          "item": "نماذج",
           "field": {
             "description": "اختر النماذج المسموح باستخدامها في جميع أنحاء التطبيق.",
             "title": "النماذج"
           },
+          "filter": {
+            "label": "التصفية حسب القدرة"
+          },
           "search": {
-            "empty": "لا توجد نماذج تطابق بحثك.",
             "placeholder": "ابحث في النماذج"
           },
           "refetch": {
@@ -6460,7 +6442,7 @@
           "description": "اتصل ببوابة Portkey الخاصة بك وأعدّ النماذج المتوافقة.",
           "models": {
             "empty": {
-              "title": "لا توجد نماذج متاحة. قدّم عنوان URL أساسيًا ومفتاحًا صالحين."
+              "description": "أدخل عنوان URL أساسيًا صالحًا لتحميل نماذجه. أضف مفتاحًا إذا كانت البوابة تتطلبه."
             }
           },
           "restoreDefaultButton": {
@@ -6514,7 +6496,8 @@
           "submitButton": {
             "invalidTooltip": "يرجى ملء جميع الحقول المطلوبة.",
             "pristineTooltip": "لا توجد تغييرات للحفظ.",
-            "noModelsTooltip": "اختر نموذج دردشة أو نموذج صور واحدًا على الأقل"
+            "noModelsTooltip": "اختر نموذج دردشة أو نموذج صور واحدًا على الأقل",
+            "noModelSelectedTooltip": "اختر نموذجًا واحدًا على الأقل."
           },
           "title": {
             "configure": "تهيئة *{provider}*",
@@ -6522,6 +6505,9 @@
           },
           "updateButton": {
             "label": "تحديث"
+          },
+          "targetUriField": {
+            "title": "عنوان URI الهدف"
           }
         },
         "toasts": {
@@ -6534,7 +6520,9 @@
         "validation": {
           "apiBaseRequired": "عنوان URL الأساسي لـ API مطلوب",
           "apiKeyRequired": "مفتاح API مطلوب",
-          "modelNameRequired": "اسم النموذج مطلوب"
+          "modelNameRequired": "اسم النموذج مطلوب",
+          "targetUriRequired": "عنوان URI الهدف مطلوب",
+          "apiSecretRequired": "سر API مطلوب"
         },
         "vertexAi": {
           "authMethodField": {
@@ -6598,7 +6586,8 @@
         },
         "editButton": {
           "ariaLabel": "تعديل {provider}"
-        }
+        },
+        "defaultsFor": "المزوّد الافتراضي لـ:"
       },
       "toasts": {
         "providerDeleteFailed": "فشل حذف الموفر: {message}",
@@ -6609,10 +6598,11 @@
       },
       "modelRouting": {
         "autoMode": {
-          "title": "الوضع التلقائي",
-          "description": "أضف خيارًا تلقائيًا إلى منتقي النموذج لاختيار النموذج الأنسب لكل رسالة.",
           "noRoutersTooltip": "لم يتم العثور على نماذج توجيه. قم بتمكين نموذج توجيه على موفر بوابة أولاً.",
-          "noRoutersError": "لم يتم العثور على نماذج توجيه، لذا لا يمكن للمستخدمين اختيار الوضع التلقائي. فعّل نموذج توجيه لدى موفّر بوابة."
+          "noRoutersError": "لم يتم العثور على نماذج توجيه، لذا لا يمكن للمستخدمين اختيار الوضع التلقائي. فعّل نموذج توجيه لدى موفّر بوابة.",
+          "disable": {
+            "label": "تعطيل الوضع التلقائي"
+          }
         },
         "target": {
           "title": "نموذج التوجيه",
@@ -6646,8 +6636,7 @@
           "description": "يُستخدم لإنشاء الصور في الجلسات.",
           "error": "تعذّر تغيير نموذج الصور الافتراضي",
           "noDefault": {
-            "label": "بلا افتراضي",
-            "description": "(تعطيل إنشاء الصور)"
+            "label": "تعطيل إنشاء الصور"
           }
         }
       },
@@ -6666,6 +6655,12 @@
           },
           "imageProcessing": {
             "lost": "لم يتم تحديد نموذج رؤية آخر. يتوقف وصف الصور."
+          },
+          "stt": {
+            "lost": "لم يتم تحديد نموذج آخر لتحويل الكلام إلى نص. سيتم إيقاف الإملاء."
+          },
+          "tts": {
+            "lost": "لم يتم تحديد نموذج آخر لتحويل النص إلى كلام. سيتم إيقاف القراءة بصوت عالٍ."
           }
         }
       },
@@ -6680,6 +6675,10 @@
         "imageGeneration": {
           "empty": "لم يتم العثور على نماذج صور. فعّل واحداً في إعدادات أحد المزوّدين أولاً.",
           "title": "إنشاء الصور"
+        },
+        "voice": {
+          "empty": "لم يتم العثور على نماذج صوت. اربط مزود صوت أولاً.",
+          "title": "الصوت"
         }
       }
     },
@@ -9132,90 +9131,11 @@
       }
     },
     "voice": {
-      "disconnectModal": {
-        "body": {
-          "description": "لن تُستخدم نماذج **{label}** بعد الآن لتحويل الكلام إلى نص أو النص إلى كلام، ولن يكون افتراضيك بعد الآن. سيُحتفظ بسجل الجلسات."
-        },
-        "connectAnother": {
-          "description": "اربط موفرًا آخر لمواصلة استخدام ميزات الصوت."
-        },
-        "disconnectError": {
-          "message": "فشل قطع الاتصال بالموفر."
-        },
-        "disconnectSuccess": {
-          "message": "تم قطع الاتصال بـ {label}"
-        },
-        "header": {
-          "description": "سيزيل هذا بيانات الاعتماد المخزنة لهذا الموفر.",
-          "title": "قطع الاتصال بـ {label}"
-        },
-        "submitButton": {
-          "label": "قطع الاتصال"
-        }
-      },
-      "header": {
-        "description": "هيّئ موفري تحويل الكلام إلى نص والنص إلى كلام للإدخال الصوتي والردود المنطوقة.",
-        "title": "الصوت"
-      },
-      "models": {
-        "azureSpeechStt": {
-          "subtitle": "تحويل الكلام إلى نص في Microsoft Foundry Tools."
-        },
-        "azureSpeechTts": {
-          "subtitle": "تحويل النص إلى كلام في Microsoft Foundry Tools."
-        },
-        "elevenlabsStt": {
-          "subtitle": "واجهة ElevenLabs لتحويل الكلام إلى نص."
-        },
-        "elevenlabsTts": {
-          "subtitle": "واجهة ElevenLabs لتحويل النص إلى كلام."
-        },
-        "zoomScribe": {
-          "subtitle": "واجهة Zoom Scribe لتحويل الكلام إلى نص في الوقت الحقيقي."
-        },
-        "tts1": {
-          "subtitle": "نموذج OpenAI لتحويل النص إلى كلام محسّن للسرعة."
-        },
-        "tts1Hd": {
-          "subtitle": "نموذج OpenAI لتحويل النص إلى كلام محسّن للجودة."
-        },
-        "whisper": {
-          "subtitle": "نموذج OpenAI للتعرف على الكلام للأغراض العامة."
-        }
-      },
       "setupModal": {
-        "apiKey": {
-          "description": "الصق [مفتاح API]({url}) من {provider} للوصول إلى نماذجك.",
-          "label": "مفتاح API",
-          "placeholder": "مفتاح API",
-          "required": "مفتاح API مطلوب"
-        },
         "apiSecret": {
           "description": "الصق [سر API]({url}) من {provider} للوصول إلى خدمات Zoom AI.",
           "label": "سر API",
-          "placeholder": "سر API",
-          "required": "سر API مطلوب"
-        },
-        "cancelButton": {
-          "label": "إلغاء"
-        },
-        "connectButton": {
-          "label": "ربط"
-        },
-        "connectionTestFailed": {
-          "message": "فشل اختبار الاتصال"
-        },
-        "createHeader": {
-          "title": "إعداد {provider}"
-        },
-        "editHeader": {
-          "title": "تهيئة {provider}"
-        },
-        "header": {
-          "description": "اتصل بـ {provider} وأعدّ نماذج الصوت الخاصة بك."
-        },
-        "saveError": {
-          "message": "فشل حفظ الموفر"
+          "placeholder": "سر API"
         },
         "sttLanguages": {
           "azureCapExceeded": "يدعم Azure ما لا يزيد على {cap} لغات منطوقة",
@@ -9230,47 +9150,35 @@
           "label": "اللغة المنطوقة",
           "required": "اللغة المنطوقة مطلوبة"
         },
-        "sttModel": {
-          "label": "نموذج تحويل الكلام إلى نص"
-        },
         "targetUri": {
-          "description": "الصق نقطة النهاية الظاهرة في [بوابة Azure (المفاتيح ونقطة النهاية)]({portalUrl}). يستخرج {appName} منطقة الكلام من هذا العنوان. أمثلة: `https://westus.api.cognitive.microsoft.com/` أو `https://westus.tts.speech.microsoft.com/`.",
-          "label": "عنوان URI الهدف",
-          "required": "عنوان URI الهدف مطلوب"
-        },
-        "ttsModel": {
-          "description": "سيستخدم {appName} هذا النموذج افتراضيًا لتحويل النص إلى كلام.",
-          "label": "النموذج الافتراضي"
-        },
-        "updateButton": {
-          "label": "تحديث"
+          "description": "الصق نقطة النهاية الظاهرة في [بوابة Azure (المفاتيح ونقطة النهاية)]({portalUrl}). يستخرج {appName} منطقة الكلام من هذا العنوان. أمثلة: `https://westus.api.cognitive.microsoft.com/` أو `https://westus.tts.speech.microsoft.com/`."
         },
         "voice": {
           "description": "سيُستخدم هذا الصوت للردود المنطوقة. راجع القائمة الكاملة للغات والأصوات المدعومة في [{docsLabel}]({docsUrl}).",
           "label": "الصوت",
           "loadingPlaceholder": "جارٍ تحميل الأصوات...",
-          "placeholder": "اختر صوتًا أو أدخل معرّف صوت"
+          "placeholder": "اختر صوتًا"
         }
-      },
-      "speechToText": {
-        "description": "اختر نموذجًا لنسخ الكلام إلى نص في المحادثات.",
-        "emptyState": {
-          "title": "اربط موفر تحويل كلام إلى نص لاستخدامه في المحادثة."
-        },
-        "title": "تحويل الكلام إلى نص"
-      },
-      "textToSpeech": {
-        "description": "اختر نموذجًا لنطق ردود المحادثة.",
-        "emptyState": {
-          "title": "اربط موفر تحويل نص إلى كلام لاستخدامه في المحادثة."
-        },
-        "title": "تحويل النص إلى كلام"
-      },
-      "unexpectedError": {
-        "message": "حدث خطأ غير متوقع."
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
+      },
+      "defaultModels": {
+        "error": "تعذّر تغيير نموذج الصوت الافتراضي.",
+        "stt": {
+          "description": "يحوّل الكلام إلى نص في المحادثات.",
+          "noDefault": {
+            "label": "تعطيل تحويل الكلام إلى نص"
+          },
+          "title": "نموذج تحويل الكلام إلى نص"
+        },
+        "tts": {
+          "description": "ينطق ردود المحادثة بصوت عالٍ.",
+          "noDefault": {
+            "label": "تعطيل تحويل النص إلى كلام"
+          },
+          "title": "نموذج تحويل النص إلى كلام"
+        }
       }
     },
     "webSearch": {
@@ -14308,22 +14216,24 @@
         "legacy": "قديم"
       },
       "labels": {
-        "default": "افتراضي",
-        "defaultChat": "الدردشة الافتراضية",
-        "defaultImage": "الصورة الافتراضية"
+        "default": "افتراضي"
       },
       "defaultRoles": {
         "chat": "الدردشة الافتراضية",
         "imageGeneration": "الصورة الافتراضية",
         "imageProcessing": "معالجة الصور الافتراضية",
         "chatNaming": "تسمية الدردشة الافتراضية",
-        "searchSelection": "اختيار البحث الافتراضي"
+        "searchSelection": "اختيار البحث الافتراضي",
+        "stt": "تحويل الكلام إلى نص الافتراضي",
+        "tts": "تحويل النص إلى كلام الافتراضي"
       },
-      "modelTypes": {
+      "capabilities": {
         "chat": "الدردشة",
         "decision": "قرار",
         "image": "صورة",
-        "vision": "رؤية"
+        "vision": "رؤية",
+        "stt": "تحويل الكلام إلى نص",
+        "tts": "تحويل النص إلى كلام"
       }
     },
     "payloadView": {
@@ -15483,9 +15393,6 @@
         },
         "users": {
           "label": "المستخدمون"
-        },
-        "voice": {
-          "label": "الصوت"
         },
         "webSearch": {
           "label": "البحث في الويب"

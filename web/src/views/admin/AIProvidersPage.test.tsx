@@ -31,6 +31,11 @@ jest.mock("@/lib/settings/hooks", () => ({
   }),
 }));
 
+// Not a full admin: voice providers are managed like any other provider.
+jest.mock("@/providers/UserProvider", () => ({
+  useUser: () => ({ isAdmin: false }),
+}));
+
 jest.mock("@/lib/analytics/hooks", () => ({
   PHFeatureFlag: { LANGUAGE_MODEL_CONFIGURATION_DISABLED: "disabled" },
   usePHFeatureFlag: () => false,
@@ -89,6 +94,7 @@ let currentProviders = providers;
 
 const typesafeProvider: LLMProviderView = {
   ...makeProvider({ id: 22, provider: "typesafe", model_configurations: [] }),
+  purpose: "decision",
   api_key: null,
   api_base: null,
   api_version: null,
@@ -161,7 +167,10 @@ describe("AIProvidersPage", () => {
     currentProviders = [typesafeProvider];
     const user = setupUser();
     render(<AIProvidersPage />);
-    await user.click(await screen.findByLabelText("Add OpenAI GPT"));
+    // The Decisions group's OpenAI card reads "OpenAI Decisions".
+    const [chatCard] = await screen.findAllByLabelText("Add OpenAI GPT");
+    if (!chatCard) throw new Error("Missing the OpenAI chat card");
+    await user.click(chatCard);
     expect(screen.getByTestId("chat-provider-setup")).toHaveAttribute(
       "data-default",
       "true"

@@ -25,6 +25,10 @@ restricting a provider to groups needs EE.
   saved. The page runs this test, not the save API.
 - **An admin** connects decision providers from the Decisions group of Add
   Provider on AI Providers. No product feature uses a decision model yet.
+- **Each AI Providers section has its own providers.** A chat provider, a
+  decision provider and a voice provider of one vendor (for example OpenAI)
+  are separate rows, each with its own name, key, access and delete. The admin
+  enters the key once in each section.
 - **A user** picks a model per chat, or keeps the agent's model, or the
   workspace default. Tokens and, where the model supports it, reasoning stream
   in. A short network failure before the first token retries without notice.
@@ -53,7 +57,7 @@ Its neighbours own:
 - [[llm-gateway]]: exposing these providers as an external API.
 - [[chat-preferences]]: the task-model selectors on the Chat Preferences page
   and the personal default model setting.
-- [[voice]]: the Zoom credential that Zoom Decisions sign with.
+- [[voice]]: the voice runtime that reads the STT and TTS defaults.
 - [[image-generation]]: the hidden provider rows that image-generation
   configs own.
 
@@ -93,6 +97,20 @@ rejects a model without CHAT capability. It calls `policy_fn` with the
 resolved provider to get the `LlmRequestPolicy`. `llm/factory.py:get_llm`
 merges the request and env headers, then the provider headers
 (`_build_provider_extra_headers`), then the policy headers and model kwargs.
+
+**Purpose.** `llm_provider.purpose` (`LLMProviderPurpose`: chat, decision or
+voice) is the one section of AI Providers a row serves.
+`db/llm.py:PURPOSE_FLOW_TYPES` lists the capabilities each purpose's models may
+carry: chat rows hold chat, vision, reasoning and image models; decision rows
+only DECISION models; voice rows only STT and TTS models.
+`db/llm.py:provider_purposes` lists the purposes each type can serve.
+`PUT /admin/llm/provider` saves chat and voice rows
+(`resolve_upsert_purpose`); `PUT /admin/llm/decision-provider` saves decision
+rows. Each refuses a row of another purpose and a model with another section's
+capability, so no API save mixes sections. Lookups by provider type for an LLM
+call (`fetch_first_llm_provider`, the name and type lookups) read chat rows
+only (`chat_provider_clause`). Revision `a466739e2e2a` split the older mixed
+rows.
 
 **Capabilities and roles.** `LLMModelFlow` rows join a `ModelConfiguration`
 to an `LLMModelFlowType`: a capability (chat, vision, reasoning, decisions,
@@ -206,11 +224,36 @@ on the router row still wins.
 choice, score) with probabilities, through
 `llm/decisions/client.py:DecisionClient`, not through LiteLLM. Decision
 providers (the `DecisionProvider` enum in `llm/decisions/models.py`) save
-through `db/llm.py:upsert_decision_provider`. Of the flow rows, it adds or
-removes only DECISION rows. It keeps chat settings, defaults, visibility and
-access, and adds new models hidden. There is no decision role: no product
-feature uses a decision model yet, so none is selected. Only the admin and Zoom
-test endpoints build decision clients, to check credentials.
+through `db/llm.py:upsert_decision_provider`, which creates or edits only
+decision rows. It stores the selected models with only the DECISION
+capability, hidden, with their admin names (`custom_display_names`), and
+removes a deselected model, except one with a cost override, which keeps its
+row without the capability. It applies the save's `default_changes` in the same
+transaction. On the web,
+`web/src/sections/modals/languageModels/DecisionProviderModal.tsx` is the
+standard provider modal (`ModalWrapper` with `purpose="decision"`). Its form
+selects models with `is_visible`, and `submitProvider` sends the selection
+to the decision API through `decisionProviderRequests`. For OpenRouter and Vercel
+AI Gateway it lists the decision models from the vendor's catalog
+(`server/manage/llm/api.py:_decision_provider_catalog`). Model discovery
+(`sync_model_configurations`) writes to chat rows only and never adds a
+decision-only model to one. There is no decision role: no product
+feature uses a decision model yet, so none is selected. Only the admin test
+endpoints build decision clients, to check credentials. A Zoom provider signs
+each decision request with a fresh token from its own key and secret
+(`llm/decisions/factory.py:build_decision_client`).
+
+**Voice models.** A voice model is a `model_configuration` with an `STT` or
+`TTS` flow on a voice row. An admin selects it with `is_visible` in the voice
+modal, and the STT and TTS defaults are `model_role` rows that
+`/admin/llm/defaults` sets. `llm/model_catalog.py:VOICE_MODEL_CATALOG` lists
+each type's voice models for the well-known descriptors. `azure_speech` and
+`elevenlabs` serve only voice. The admin listing shows voice rows, and
+`db/llm.py:voice_provider_clause` keeps them out of every other listing.
+`server/manage/llm/utils.py:filter_model_configurations` keeps voice models out
+of every view except the admin ones. A `zoom_ai` row holds a key and an
+encrypted `api_secret`: a decision row holds the Zoom Decisions models, and a
+voice row holds the Scribe model.
 
 ---
 
@@ -346,11 +389,19 @@ test endpoints build decision clients, to check credentials.
     (`invoke_raw`, `stream_raw`, used by the gateway) do not send `AUTO` for
     `NONE`: `_completion` omits the schemas of a `NONE` request to the providers
     in `PROVIDERS_WITHOUT_NONE_TOOL_CHOICE` and sends `NONE` to other models.
+17. `one-purpose-per-row` **A provider row serves one section.** A save that
+    gives a model a capability outside `PURPOSE_FLOW_TYPES[purpose]` fails with
+    `VALIDATION_ERROR`, and the purpose never changes after creation. A new
+    write path that adds flows must check the row's purpose, or it makes a
+    mixed row that the AI Providers page cannot open in one modal.
 
 ---
 
 ## Decisions
 
+- **One row per section.** Chat, decision and voice providers are separate
+  rows, even for one vendor and one key, so each section has its own name,
+  key, access and delete. Key sharing between sections is not built.
 - **Roles live in `model_role`, capabilities in `LLMModelFlow`.** `model_role`
   has one row per role, keyed by the role, so a role has at most one model.
   `LLMModelFlow` says only what a model can do, and `ROLE_REQUIREMENTS` checks
@@ -380,7 +431,7 @@ test endpoints build decision clients, to check credentials.
 - [[observability]]: generation spans and `LLMFlow` tags.
 - [[rate-and-usage-limits]]: the managed-key cost check and counter.
 - [[authorization]]: `MANAGE_LLMS` for the group-check bypass.
-- [[voice]]: the Zoom credential for Zoom Decisions.
+- [[voice]]: the voice clients that test voice providers and list their voices.
 - [[multi-tenancy]]: env injection stays off on multi-tenant deployments.
 
 ---

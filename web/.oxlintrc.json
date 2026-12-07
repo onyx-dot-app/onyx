@@ -523,7 +523,6 @@
         "src/views/admin/UsersPage/UserActionModals.tsx",
         "src/views/admin/UsersPage/UserFilters.tsx",
         "src/views/admin/UsersPage/UsersTable.tsx",
-        "src/views/admin/VoicePage/index.tsx",
         "src/views/admin/WebSearchPage/index.tsx",
         "src/views/admin/WorkspaceAnalyticsPage/UsageReports.tsx",
         "src/views/admin/connectors/AddConnectorPage/components/AddConnectorWrapper.tsx",
