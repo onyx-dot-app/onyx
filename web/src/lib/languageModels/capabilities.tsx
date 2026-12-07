@@ -31,12 +31,13 @@ export const CAPABILITY_ORDER: readonly Capability[] = [
   "tts",
 ];
 
-/** A capability badge's props, for a `tag` or `badge` slot: a blue tag whose
+/** A capability badge's props, for a `tag` or `badge` slot: a grey tag whose
  *  label is the capability's key under `common.badges.capabilities`. */
 export function useCapabilityBadge(capability: Capability): BadgeProps {
   const t = useTranslations("common.badges.capabilities");
   return useMemo(
-    () => ({ title: t(capability), color: "info", size: 4 }),
+    // Grey, so the blue default-role badges stand out beside them.
+    () => ({ title: t(capability), color: "default", size: 4 }),
     [t, capability]
   );
 }

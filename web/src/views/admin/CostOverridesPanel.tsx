@@ -13,7 +13,7 @@ import {
   Section,
   toast,
 } from "@opal/layouts";
-import { PageLoader } from "@opal/loaders";
+import { CardLoader } from "@opal/loaders";
 import {
   BasicModalFooter,
   Button,
@@ -525,7 +525,9 @@ export default function CostOverridesPanel() {
           title={t("panel.error.title")}
         />
       ) : isLoading ? (
-        <PageLoader />
+        // In the shape of an override row: padding 2 on the card and 2 on
+        // its content.
+        <CardLoader />
       ) : costOverrides && costOverrides.length > 0 ? (
         <div className="flex flex-col gap-2">
           {costOverrides.map((override) => (
