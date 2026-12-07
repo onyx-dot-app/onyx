@@ -293,7 +293,19 @@
   catalog and the skill read tools, and the model can load deep-research
   itself when its description matches. The `/` menu hides it in multi-model
   and incognito chats (`sections/input/AppInputBar.tsx`); the server still
-  lists it there. The request option
+  lists it there. A chat built-in can also ship agent definitions as
+  `agents/<name>.md` beside its skills (`skills/built_in.py:_plugin_agents`,
+  the Claude Code subagent format: Onyx honors `name`, `description`,
+  `tools`, `disallowedTools` and `maxTurns`, and ignores the other fields,
+  also `hooks`). A chat gets the definitions of the built-ins whose skills it
+  lists, as `onyx:<built-in>:<agent>`, and its agents can start them
+  ([[agent-runtime]]). The registry refuses a definition that names a tool
+  outside `tools/constants.py:AGENT_DEFINITION_TOOL_NAMES`. Deep research
+  ships `onyx:deep-research:researcher`
+  (`backend/onyx/skills/builtin/deep-research/agents/researcher.md`): search
+  and read tools only, 9 steps, and its SKILL.md starts every research agent
+  with that type. An uploaded
+  plugin's `agents` stay an unused part. The request option
   `deep_research` is a second way to send the pick: `prepare_chat_turn` adds
   the pick to the request's `mentions` once
   (`skills/chat.py:with_deep_research_pick`) and clears the option, so the turn

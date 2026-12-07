@@ -84,6 +84,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolApprovalRequest,
     ToolQuestionRequest,
 )
+from onyx.skills.models import AgentDefinition
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles, SavedLoadedFile
 from onyx.tools.models import (
     ChatFile,
@@ -702,6 +703,10 @@ class SavedAgentContext(BaseModel):
 
     agent_id: str
     configuration: ResearchConfiguration | ChatConfiguration | None
+    # The name of the agent definition that bounds the agent: its own, or
+    # with `agent_type_inherited` that of its nearest typed ancestor.
+    agent_type: str | None = None
+    agent_type_inherited: bool = False
     messages: list[Message]
     checkpoint: CompactionCheckpoint | None = None
     previous_run_id: str | None = None
@@ -1057,6 +1062,9 @@ class ChatFeatureState(BaseModel):
     has_called_search_tool: bool
     search_context: SearchContext
     code_cells: list[SavedCodeCell] = Field(default_factory=list)
+    # As `SavedAgentContext.agent_type` and `agent_type_inherited`.
+    agent_type: str | None = None
+    agent_type_inherited: bool = False
 
 
 class ReservedChatResponse(BaseModel):
@@ -1130,6 +1138,9 @@ class ChatTurnSetup(BaseModel):
     # The turn offers the skill authoring tools, which create and change the
     # user's skills (tools/tool_implementations/skills/authoring_tools.py).
     skill_authoring: bool = False
+    # The agent definitions the turn's agents can start, by name: those of
+    # the built-ins whose skills the user had as the turn started.
+    agent_definitions: tuple[AgentDefinition, ...] = ()
     cache: CacheBackend
     admission: ChatTurnAdmission
     slack_context: SlackContext | None

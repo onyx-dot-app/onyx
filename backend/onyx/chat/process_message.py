@@ -186,6 +186,7 @@ from onyx.server.usage_limits import (
     check_usage_and_raise,
     limited_user_id,
 )
+from onyx.skills.built_in import built_in_agent_definitions
 from onyx.skills.chat import (
     accept_picks,
     picks_deep_research,
@@ -1387,6 +1388,11 @@ def prepare_chat_turn(
             search_past_chats=preferences.search_past_chats,
             has_chat_skills=bool(chat_skills),
             skill_authoring=skill_authoring,
+            agent_definitions=built_in_agent_definitions(
+                skill.built_in_skill_id
+                for skill in chat_skills
+                if skill.built_in_skill_id is not None
+            ),
             cache=get_cache_backend(),
             admission=admission,
             slack_context=slack_context,
