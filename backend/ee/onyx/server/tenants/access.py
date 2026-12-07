@@ -1,3 +1,4 @@
+import secrets
 from datetime import datetime, timedelta, timezone
 
 import jwt
@@ -27,8 +28,16 @@ def generate_data_plane_token() -> str:
 
 
 async def control_plane_dep(request: Request) -> None:
+    if not EXPECTED_API_KEY or not DATA_PLANE_SECRET:
+        logger.error("EXPECTED_API_KEY or DATA_PLANE_SECRET is not set")
+        raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "Invalid API key")
+
     api_key = request.headers.get("X-API-KEY")
-    if api_key != EXPECTED_API_KEY:
+    # Compare bytes: compare_digest raises on non-ASCII str, and Starlette
+    # decodes header values as latin-1.
+    if api_key is None or not secrets.compare_digest(
+        api_key.encode("latin-1"), EXPECTED_API_KEY.encode("utf-8")
+    ):
         logger.warning("Invalid API key")
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "Invalid API key")
 
