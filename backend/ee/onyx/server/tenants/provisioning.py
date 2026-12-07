@@ -23,6 +23,7 @@ from ee.onyx.db.user_tenant_mapping import (
 )
 from ee.onyx.server.tenants.access import generate_data_plane_token
 from ee.onyx.server.tenants.models import (
+    CompanyInfoResponse,
     SignUpDomainState,
     TenantByDomainResponse,
     TenantCreationPayload,
@@ -83,6 +84,7 @@ from onyx.llm.well_known_providers.llm_provider_options import (
     get_recommendations,
     model_configurations_for_provider,
 )
+from onyx.server.features.playground_onboarding.models import CompanyInfo
 from onyx.server.manage.embedding.models import CloudEmbeddingProviderCreationRequest
 from onyx.server.manage.llm.models import (
     LLMProviderUpsertRequest,
@@ -221,6 +223,30 @@ async def fetch_sign_up_domain_state(email: str) -> SignUpDomainState:
         )
     response.raise_for_status()
     return SignUpDomainState(response.json()["state"])
+
+
+# The onboarding step waits for this answer, so it gives up quickly.
+_COMPANY_LOOKUP_TIMEOUT_S = 5
+
+
+def fetch_company_info(email: str) -> CompanyInfo | None:
+    """The company behind a work email, from the control plane. None when it
+    has none or cannot answer: onboarding then asks for the industry."""
+    try:
+        response = httpx.post(
+            f"{CONTROL_PLANE_API_BASE_URL}/company-info",
+            headers={"Authorization": f"Bearer {generate_data_plane_token()}"},
+            json={"email": email},
+            timeout=_COMPANY_LOOKUP_TIMEOUT_S,
+        )
+        response.raise_for_status()
+        answer = CompanyInfoResponse.model_validate(response.json())
+    except (httpx.HTTPError, ValueError) as e:
+        logger.info("Company lookup failed: %s", e)
+        return None
+    if not answer.found or not answer.company_name:
+        return None
+    return CompanyInfo.model_validate(answer.model_dump(exclude={"found"}))
 
 
 def check_playground_address(email: str) -> None:

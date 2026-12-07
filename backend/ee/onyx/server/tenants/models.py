@@ -165,6 +165,16 @@ class SignUpDomainState(str, Enum):
     LIMIT_REACHED = "limit_reached"
 
 
+class CompanyInfoResponse(BaseModel):
+    """The control plane's answer to `POST /company-info`."""
+
+    found: bool
+    company_name: str | None = None
+    industry: str | None = None
+    employee_count: int | None = None
+    size: str | None = None
+
+
 class TenantByDomainResponse(BaseModel):
     tenant_id: str
     number_of_users: int
