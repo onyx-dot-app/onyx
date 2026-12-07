@@ -110,6 +110,7 @@ def open_tool_approval(
             tool_name=tool_name,
             display_name=details.display_name,
             arguments=shown_arguments,
+            reason=details.ask_reason,
         )
         integration = (
             get_integration_by_id(scope.integration_id, db_session)
@@ -127,6 +128,7 @@ def open_tool_approval(
         display_arguments=shown_arguments,
         app_name=app_name,
         can_approve_for_chat=can_approve_for_chat,
+        reason=details.ask_reason,
     )
 
 

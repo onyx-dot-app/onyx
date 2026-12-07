@@ -66,6 +66,8 @@ class PendingToolInput(BaseModel):
     display_arguments: dict[str, JsonValue] | None = None
     app_name: str | None = None
     can_approve_for_chat: bool = True
+    # Why the requester asks, for display: a plugin hook's reason.
+    reason: str | None = None
     # For the request of a call that a tool makes for the model
     # (`NestedInputRequest.nested_call`): the call's arguments are the result
     # of its tool's `prepare_arguments`, so an approved call runs with them

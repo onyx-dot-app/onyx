@@ -1,6 +1,6 @@
 import json
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
@@ -23,6 +23,7 @@ from onyx.tools.plugin_hooks import (
     claude_tool_names,
     pre_tool_use_outcome,
 )
+from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 
 
 def _hook(plugin: str = "guard", matcher: str | None = None) -> ActivePluginHook:
@@ -271,3 +272,29 @@ def test_a_hook_ask_needs_a_card_even_when_the_tool_needs_none() -> None:
     assert details is not None and details.ask_reason == "Confirm the push."
     # A call that no hook asked about keeps the tool's own answer.
     assert tool.call_approval_details({"a": 2}) is None
+
+
+def test_a_later_call_that_no_hook_asks_about_drops_the_old_reason() -> None:
+    hooks = _Hooks([_run(_decision("ask", permissionDecisionReason="Not now."))])
+    step = ToolPreToolUse(hooks, ["Bash"], can_ask_user=True)
+    step({"a": 1})
+    assert step.ask_reason({"a": 1}) == "Not now."
+    hooks.runs = [_run(_decision("allow"))]
+    step({"a": 1})
+    assert step.ask_reason({"a": 1}) is None
+
+
+class _BrokenTurn:
+    @property
+    def sandbox(self) -> Any:
+        raise RuntimeError("no docker")
+
+    def start_call(self) -> Any:
+        raise AssertionError("not reached")
+
+
+def test_a_sandbox_that_cannot_start_fails_the_hooks_not_the_chat() -> None:
+    hooks = TurnPluginHooks([_hook(matcher="Bash")], cast(SandboxTurn, _BrokenTurn()))
+    (run,) = hooks.run("PreToolUse", {}, match="Bash")
+    assert run.error == "Onyx could not start the sandbox for the hook: no docker"
+    assert not run.blocks

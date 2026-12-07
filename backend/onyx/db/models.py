@@ -3818,6 +3818,9 @@ class ApprovalRequest(Base):
     # What the card shows of the call that waits: its arguments, or what its
     # tool's approval_details gives.
     arguments: Mapped[dict[str, JsonValue]] = mapped_column(PGJSONB, nullable=False)
+    # Why a plugin hook asked for the request, for its card. None when no
+    # hook asked.
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

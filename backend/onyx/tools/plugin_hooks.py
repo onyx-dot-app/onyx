@@ -32,6 +32,9 @@ from onyx.tools.constants import (
 )
 from onyx.tools.models import PreToolUseOutcome, ToolCallException
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
 
 PRE_TOOL_USE: Final = "PreToolUse"
 _CLAUDE_TOOL_NAMES: Final[Mapping[str, str]] = {
@@ -119,9 +122,16 @@ class TurnPluginHooks:
             return [
                 HookRun(hook=hook, exit_code=None, error=_NO_SANDBOX) for hook in hooks
             ]
-        return run_plugin_hooks(
-            turn.sandbox, turn.start_call(), hooks, event, payload, match=match
-        )
+        try:
+            sandbox, ref = turn.sandbox, turn.start_call()
+        except Exception as exc:
+            # Cancellation is a BaseException, so it still ends the turn. A
+            # sandbox that cannot start fails the hooks, which then follow
+            # their failure policy.
+            logger.warning("plugin_hook_sandbox_failed event=%s", event, exc_info=True)
+            error = f"Onyx could not start the sandbox for the hook: {exc}"
+            return [HookRun(hook=hook, exit_code=None, error=error) for hook in hooks]
+        return run_plugin_hooks(sandbox, ref, hooks, event, payload, match=match)
 
 
 def _text(value: JsonValue) -> str | None:
@@ -243,8 +253,13 @@ class ToolPreToolUse:
             if outcome.updated_input is None
             else {**arguments, **outcome.updated_input}
         )
-        if outcome.ask_reason is not None:
-            self._asks[_arguments_key(prepared)] = outcome.ask_reason
+        # The latest run decides: a later call that no hook asks about drops
+        # an earlier reason for the same arguments.
+        key = _arguments_key(prepared)
+        if outcome.ask_reason is None:
+            self._asks.pop(key, None)
+        else:
+            self._asks[key] = outcome.ask_reason
         return prepared
 
     def ask_reason(self, arguments: Mapping[str, JsonValue]) -> str | None:

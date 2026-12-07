@@ -444,7 +444,7 @@ def test_a_pre_tool_use_hook_denies_or_changes_a_call(
         ref: HarnessSandboxRef,
         active: ActivePluginHook,
     ) -> None:
-        folder = plugin_root_folder(active.plugin_id)
+        folder = plugin_root_folder(active)
         sandbox.install_skill(
             ref,
             folder,

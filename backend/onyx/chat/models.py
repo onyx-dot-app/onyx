@@ -1153,6 +1153,8 @@ class SavedToolApproval(BaseModel):
     tool_name: str
     display_name: str
     arguments: dict[str, JsonValue]
+    # Why a plugin hook asked for the request.
+    reason: str | None = None
     created_at: datetime
     decision: ApprovalDecision | None
     decided_via: ApprovalDecidedVia | None
