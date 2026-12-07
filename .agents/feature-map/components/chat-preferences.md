@@ -38,10 +38,11 @@ chat retention needs Enterprise. The settings API enforces these tiers.
   that taught it; memories that the migration carried over have none
   (`memory_line_source`, written by `db/memory.py:MemoryEdit`: a new line
   takes the edit's chat, a rewritten line keeps the sources and the earliest
-  added date of the lines it replaced). There is no change history or undo.
-  To change memory, the user asks the assistant; the input below the memory
-  window (`sections/settings/MemoryEditInput.tsx`) opens a new chat that
-  sends the request.
+  added date of the lines it replaced). Lines carry no dates; the nightly
+  dream reads each line's added date from its sources. There is no change
+  history or undo. To change memory, the user asks the assistant; the input
+  below the memory window (`sections/settings/MemoryEditInput.tsx`) opens a
+  new chat that sends the request.
 - **A user** asks about an earlier chat. Every signed-in user's turn has the
   `search_chats` tool
   (`backend/onyx/tools/tool_implementations/memory/search_chats_tool.py`), which
@@ -309,7 +310,7 @@ paths read it; find them with `git grep -n load_settings backend`.
    approval mode picks `removals` in `tools/tool_constructor.py`: interactive
    asks, an eval run allows, and a run with nobody to ask (bots, anonymous)
    refuses the call. Adds and one-for-one updates never ask. Nightly dreams
-   remove without asking; the user undoes the change from the history instead. A client that
+   remove without asking; the user sees the result in Settings. A client that
    sends chat messages through the API must answer the approval, or the
    removal never runs.
 7. `prompt-section-explicit-position` **A new prompt section needs an explicit
@@ -369,11 +370,13 @@ paths read it; find them with `git grep -n load_settings backend`.
   profile still dreams once a day. One model call reads the day's
   chats next to the memory files
   (`secondary_llm_flows/memory_dreaming.py:dream_user_memory`) and returns
-  `add`, `update`, `merge` and `remove` operations on whole bullet lines,
-  applied in one locked edit through `apply_memory_command`, so every write
-  check applies. It first drops repeats of an
-  exact bullet line, which `str_replace` cannot remove. It skips each operation on a
-  file whose revision changed after it read the files. As in
+  memory tool commands (`append`, and `str_replace` with an empty `new_str`
+  to remove) on whole bullet lines, applied in one locked edit through
+  `apply_memory_command`, so every write check applies. Each entry it reads
+  ends with `⟨added YYYY-MM-DD⟩` from its line sources; the note is stripped
+  from the commands. It drops repeats of an exact bullet line, which
+  `str_replace` cannot remove, before and after its commands. It skips each
+  command on a file whose text hash changed after it read the files. As in
   Devin, it catches facts the chat missed, rewrites entries that time or a
   newer chat made wrong, merges duplicates and removes stale or transient
   entries, so memory does not only grow. It skips the chat's removal approval
