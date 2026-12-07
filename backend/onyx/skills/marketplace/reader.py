@@ -73,6 +73,7 @@ _ENTRY_FIELDS: Final = (
     "license",
     "keywords",
     "mcpServers",
+    "hooks",
 )
 _BUILT_PLUGIN_JSON: Final = ".claude-plugin/plugin.json"
 _GITHUB_HOSTS: Final = frozenset({"github.com", "www.github.com"})
@@ -100,7 +101,9 @@ def _unique_object(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
 
 
 _NESTED_TOO_DEEPLY: Final = "The marketplace files are nested too deeply."
-SKILLS_AND_MCP_ONLY_REASON: Final = "Onyx runs only skills and MCP servers."
+SKILLS_AND_MCP_ONLY_REASON: Final = (
+    "Onyx runs only skills, commands, command hooks and MCP servers."
+)
 
 
 def _json_object(data: bytes, path: str) -> dict[str, JsonValue]:

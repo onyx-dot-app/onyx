@@ -70,6 +70,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.server.settings.store import load_settings
 from onyx.skills.models import (
     PluginFileEntry,
+    PluginHook,
     PluginManifest,
     PluginNeed,
     PluginVersionContent,
@@ -286,6 +287,14 @@ def _add_version_rows(
                 for need in content.needs
             ]
             if content.needs is not None
+            else None
+        ),
+        hooks=(
+            [
+                hook.model_dump(mode="json", exclude={"supported"})
+                for hook in content.hooks
+            ]
+            if content.hooks is not None
             else None
         ),
         created_by_user_id=created_by.id if created_by is not None else None,
@@ -660,6 +669,23 @@ def get_versions_manifests(
             )
         ).tuples()
         if manifest is not None
+    }
+
+
+def get_versions_hooks(
+    version_ids: Iterable[UUID], db_session: Session
+) -> dict[UUID, list[PluginHook]]:
+    """The hook entries of each version that stored them."""
+    ids = sorted(set(version_ids))
+    if not ids:
+        return {}
+    return {
+        version_id: [PluginHook.model_validate(hook) for hook in hooks or []]
+        for version_id, hooks in db_session.execute(
+            select(PluginVersion.id, PluginVersion.hooks).where(
+                PluginVersion.id.in_(ids), PluginVersion.hooks.is_not(None)
+            )
+        ).tuples()
     }
 
 

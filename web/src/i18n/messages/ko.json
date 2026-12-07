@@ -16518,7 +16518,7 @@
       "note": {
         "askAdmin": "관리자에게 문의하세요"
       },
-      "localServer": "로컬 서버",
+      "localServer": "로컬 서버. Onyx는 로컬(stdio) MCP 서버를 실행하지 않습니다.",
       "noUrl": "서버 URL 없음",
       "turnOn": {
         "label": "켜기",
@@ -16570,7 +16570,8 @@
         "skills": "스킬 · {count}",
         "integrations": "통합 · {count}",
         "unused": "Onyx에서 사용하지 않음",
-        "warnings": "경고"
+        "warnings": "경고",
+        "hooks": "훅 · {count}"
       },
       "integrationsNote": "저장하면 이미 사용할 수 있는 통합이 켜집니다. 플러그인은 통합에 대한 액세스 권한을 주지 않습니다.",
       "integrationsNoteOff": "저장 후에도 플러그인이 꺼져 있으므로 통합이 켜지지 않습니다.",
@@ -16785,6 +16786,21 @@
       "apply": "{count, plural, one {플러그인 #개에 적용} other {플러그인 #개에 적용}}",
       "publishWarning": {
         "description": "적용하면 조직의 모든 사용자가 선택한 플러그인을 사용할 수 있습니다. 게시된 플러그인은 다시 비공개로 만들 수 없습니다. 조직 전체 스킬 관리자만 삭제할 수 있습니다."
+      }
+    },
+    "hooks": {
+      "label": "훅",
+      "intro": "플러그인이 켜져 있는 동안 훅은 샌드박스에서 명령을 실행합니다. Onyx는 '실행'으로 표시된 훅을 실행하고 나머지는 건너뜁니다.",
+      "columns": {
+        "event": "이벤트",
+        "command": "명령",
+        "status": "상태"
+      },
+      "allTools": "모든 도구",
+      "typeOnly": "{type} 훅",
+      "state": {
+        "runs": "실행",
+        "skipped": "건너뜀"
       }
     }
   },
@@ -17089,7 +17105,8 @@
     "pluginPage": {
       "tabs": {
         "skills": "스킬 · {count}",
-        "integrations": "통합 · {count}"
+        "integrations": "통합 · {count}",
+        "hooks": "훅 · {count}"
       }
     },
     "search": "검색",

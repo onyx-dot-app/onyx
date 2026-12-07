@@ -240,7 +240,7 @@ def test_skills_list_entry_in_its_own_folder_adds_to_skills_dir() -> None:
 def test_skills_list_entry_with_no_folder_found_is_blocked_with_the_reason() -> None:
     files = {
         CLAUDE: catalog({"name": "kit", "source": "./kit", "skills": ["./typo"]}),
-        "kit/commands/go.md": b"Go.",
+        "kit/agents/go.md": b"Go.",
     }
     entry = next(entry for entry in _complete(files))
     assert entry == BlockedPlugin(
@@ -658,7 +658,7 @@ def test_source_kind_that_is_not_text_is_not_supported() -> None:
     assert isinstance(entry, UnsupportedPlugin)
 
 
-def test_plugin_with_only_commands_is_not_supported() -> None:
+def test_plugin_with_only_commands_loads_them_as_skills() -> None:
     files = {
         CLAUDE: catalog({"name": "commands-only", "source": "./commands-only"}),
         "commands-only/commands/review.md": b"Review the diff.\n",
@@ -666,23 +666,25 @@ def test_plugin_with_only_commands_is_not_supported() -> None:
         "commands-only/docs/SKILL.md": skill_md("misplaced"),
     }
     (entry,) = _complete(files)
-    assert entry == UnsupportedPlugin(
-        entry_key="commands-only",
-        reason="Onyx runs only skills and MCP servers.",
-        reason_code=MarketplaceReasonCode.SKILLS_AND_MCP_ONLY,
-        unused_parts=[PluginUnusedPart.COMMANDS, PluginUnusedPart.HOOKS],
-    )
+    assert isinstance(entry, ReadyPlugin)
+    assert entry.skill_paths == ["onyx-commands/review"]
 
 
-def test_plugin_with_commands_and_agents_names_both() -> None:
+def test_plugin_with_only_agents_and_hooks_of_other_events_is_not_supported() -> None:
     files = {
         CLAUDE: catalog({"name": "kit", "source": "./kit"}),
         "kit/.claude-plugin/plugin.json": plugin_json("kit", agents=["./team.md"]),
-        "kit/commands/review.md": b"Review the diff.\n",
+        "kit/hooks/hooks.json": json.dumps(
+            {
+                "hooks": {
+                    "Notification": [{"hooks": [{"type": "command", "command": "x"}]}]
+                }
+            }
+        ).encode(),
     }
     (entry,) = _complete(files)
     assert isinstance(entry, UnsupportedPlugin)
-    assert entry.unused_parts == [PluginUnusedPart.COMMANDS, PluginUnusedPart.AGENTS]
+    assert entry.unused_parts == [PluginUnusedPart.AGENTS, PluginUnusedPart.HOOKS]
 
 
 _LSP_SERVERS = {"ruby": {"command": "ruby-lsp", "extensionToLanguage": {".rb": "ruby"}}}
@@ -717,7 +719,7 @@ def test_plugin_with_only_declared_unused_parts_is_not_supported(
     (entry,) = _complete(files)
     assert entry == UnsupportedPlugin(
         entry_key="ruby-lsp",
-        reason="Onyx runs only skills and MCP servers.",
+        reason="Onyx runs only skills, commands, command hooks and MCP servers.",
         reason_code=MarketplaceReasonCode.SKILLS_AND_MCP_ONLY,
         unused_parts=[PluginUnusedPart.LSP_SERVERS],
     )
@@ -727,7 +729,7 @@ def test_plugin_that_names_missing_skill_folders_is_blocked_with_the_reason() ->
     files = {
         CLAUDE: catalog({"name": "kit", "source": "./kit"}),
         "kit/.claude-plugin/plugin.json": plugin_json("kit", skills=["./typo"]),
-        "kit/commands/review.md": b"Review the diff.\n",
+        "kit/agents/review.md": b"Review the diff.\n",
     }
     (entry,) = _complete(files)
     assert entry == BlockedPlugin(

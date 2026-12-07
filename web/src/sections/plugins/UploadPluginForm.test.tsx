@@ -56,6 +56,7 @@ function preview(over: Partial<PluginUploadPreview> = {}): PluginUploadPreview {
       keywords: [],
       unused_parts: ["commands"],
     },
+    hooks: [],
     skills: [
       {
         path: "skills/review",
@@ -321,6 +322,50 @@ test("a plugin saved off says the save turns on no integrations", async () => {
     await screen.findByText(
       "The plugin is off after the save, so the save turns on no integrations."
     )
+  ).toBeInTheDocument();
+});
+
+test("a plugin with hooks lists each hook and why Onyx skips one", async () => {
+  mockFetch({
+    "/api/integrations": [],
+    "POST /api/plugins/upload/inspect": () =>
+      preview({
+        hooks: [
+          {
+            event: "PreToolUse",
+            matcher: "Bash",
+            type: "command",
+            command: "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/check.py",
+            timeout_seconds: null,
+            block_on_failure: false,
+            unsupported_reason: null,
+            supported: true,
+          },
+          {
+            event: "Notification",
+            matcher: null,
+            type: "command",
+            command: "notify.sh",
+            timeout_seconds: null,
+            block_on_failure: false,
+            unsupported_reason: "Onyx does not run Notification hooks yet.",
+            supported: false,
+          },
+        ],
+      }),
+  });
+  renderModal();
+  await choose(zip("review-kit.zip"));
+
+  expect(await screen.findByText("Hooks · 2")).toBeInTheDocument();
+  expect(
+    screen.getByText("python3 ${CLAUDE_PLUGIN_ROOT}/hooks/check.py")
+  ).toBeInTheDocument();
+  expect(screen.getByText("All tools")).toBeInTheDocument();
+  expect(screen.getByText("Runs")).toBeInTheDocument();
+  expect(screen.getByText("Skipped")).toBeInTheDocument();
+  expect(
+    screen.getByText("Onyx does not run Notification hooks yet.")
   ).toBeInTheDocument();
 });
 

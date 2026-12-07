@@ -204,6 +204,40 @@ class PluginNeed(BaseModel):
         return self.url is not None and self.transport in MCP_URL_TRANSPORTS
 
 
+# The hook events that Onyx runs. Other events of the Claude Code hook spec
+# are parsed and kept as unsupported entries.
+SUPPORTED_HOOK_EVENTS: Final = frozenset(
+    {"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"}
+)
+# The hook types that Onyx runs. Other types of the spec (http, prompt,
+# agent, mcp_tool) are kept as unsupported entries.
+SUPPORTED_HOOK_TYPES: Final = frozenset({"command"})
+
+
+class PluginHook(BaseModel):
+    """One hook entry of a plugin's hook config (Claude Code hook spec), with
+    the event and matcher of its group. Unsupported entries are kept, with
+    the reason, so people can see what Onyx skips."""
+
+    model_config = ConfigDict(frozen=True)
+
+    event: str
+    # None matches every tool, as an empty matcher does in the spec.
+    matcher: str | None = None
+    type: str
+    command: str | None = None
+    timeout_seconds: float | None = None
+    # `onFailure: "block"`: an error other than exit code 2 blocks the event.
+    block_on_failure: bool = False
+    # Why Onyx does not run the entry. None for an entry that Onyx runs.
+    unsupported_reason: str | None = None
+
+    @computed_field
+    @property
+    def supported(self) -> bool:
+        return self.unsupported_reason is None
+
+
 class PluginVersionContent(BaseModel):
     """Everything one new plugin version stores, built from the normalized
     bundle bytes that the file store holds."""
@@ -223,6 +257,7 @@ class PluginVersionContent(BaseModel):
     skills: list[PluginSkillContent]
     manifest: PluginManifest | None = None
     needs: list[PluginNeed] | None = None
+    hooks: list[PluginHook] | None = None
 
 
 class PluginBundleSkill(BaseModel):
@@ -239,6 +274,7 @@ class PluginBundle(BaseModel):
     manifest: PluginManifest
     skills: list[PluginBundleSkill]
     needs: list[PluginNeed]
+    hooks: list[PluginHook] = Field(default_factory=list)
     warnings: list[str]
 
 

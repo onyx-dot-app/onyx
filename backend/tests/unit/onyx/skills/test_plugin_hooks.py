@@ -1,0 +1,272 @@
+import io
+import json
+import zipfile
+
+import pytest
+
+from onyx.error_handling.exceptions import OnyxError
+from onyx.skills.bundle import SKILL_MD_NAME
+from onyx.skills.metadata import parse_skill_document
+from onyx.skills.models import PluginHook, PluginUnusedPart
+from onyx.skills.plugin_bundle import NO_SKILL_OR_MCP_SERVER, read_plugin_bundle
+
+
+def _zip(files: dict[str, str]) -> bytes:
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w") as bundle_zip:
+        for path, content in files.items():
+            bundle_zip.writestr(path, content)
+    return output.getvalue()
+
+
+def _plugin(**fields: object) -> str:
+    return json.dumps({"name": "guard", **fields})
+
+
+def _hooks(config: dict[str, object]) -> str:
+    return json.dumps({"description": "Guard hooks.", "hooks": config})
+
+
+def _command(command: str, **fields: object) -> dict[str, object]:
+    return {"type": "command", "command": command, **fields}
+
+
+def test_reads_each_hook_entry_with_its_event_and_matcher() -> None:
+    bundle = read_plugin_bundle(
+        _zip(
+            {
+                ".claude-plugin/plugin.json": _plugin(),
+                "hooks/hooks.json": _hooks(
+                    {
+                        "PreToolUse": [
+                            {
+                                "matcher": "Bash|Edit",
+                                "hooks": [
+                                    _command(
+                                        "python3 ${CLAUDE_PLUGIN_ROOT}/hooks/pre.py",
+                                        timeout=10,
+                                        onFailure="block",
+                                    )
+                                ],
+                            }
+                        ],
+                        "Stop": [{"hooks": [_command("bash stop.sh")]}],
+                        "SessionStart": [
+                            {
+                                "matcher": "*",
+                                "hooks": [_command("echo hi", timeout=9e9)],
+                            }
+                        ],
+                    }
+                ),
+                "hooks/pre.py": "print('ok')",
+            }
+        )
+    )
+    assert bundle.hooks == [
+        PluginHook(
+            event="PreToolUse",
+            matcher="Bash|Edit",
+            type="command",
+            command="python3 ${CLAUDE_PLUGIN_ROOT}/hooks/pre.py",
+            timeout_seconds=10,
+            block_on_failure=True,
+        ),
+        PluginHook(event="Stop", type="command", command="bash stop.sh"),
+        PluginHook(
+            event="SessionStart",
+            type="command",
+            command="echo hi",
+            timeout_seconds=600,
+        ),
+    ]
+    assert all(hook.supported for hook in bundle.hooks)
+    # A plugin whose only part is hooks is accepted.
+    assert bundle.skills == []
+    assert bundle.manifest.unused_parts == []
+
+
+def test_keeps_entries_that_onyx_does_not_run_with_the_reason() -> None:
+    bundle = read_plugin_bundle(
+        _zip(
+            {
+                ".claude-plugin/plugin.json": _plugin(),
+                "hooks/hooks.json": _hooks(
+                    {
+                        "PreToolUse": [
+                            {
+                                "hooks": [
+                                    {"type": "prompt", "prompt": "Is this safe?"},
+                                    {"type": "command"},
+                                    _command("ok.sh"),
+                                ]
+                            }
+                        ],
+                        "Notification": [{"hooks": [_command("notify.sh")]}],
+                    }
+                ),
+            }
+        )
+    )
+    assert [
+        (hook.event, hook.type, hook.unsupported_reason) for hook in bundle.hooks
+    ] == [
+        (
+            "PreToolUse",
+            "prompt",
+            "Onyx does not run 'prompt' hooks. It runs 'command' hooks.",
+        ),
+        ("PreToolUse", "command", "A command hook needs a 'command'."),
+        ("PreToolUse", "command", None),
+        ("Notification", "command", "Onyx does not run Notification hooks yet."),
+    ]
+
+
+def test_reads_inline_and_named_hook_configs_from_plugin_json() -> None:
+    bundle = read_plugin_bundle(
+        _zip(
+            {
+                ".claude-plugin/plugin.json": _plugin(
+                    hooks=[
+                        "./extra/hooks.json",
+                        {"UserPromptSubmit": [{"hooks": [_command("inline.sh")]}]},
+                    ]
+                ),
+                "extra/hooks.json": _hooks(
+                    {"PostToolUse": [{"hooks": [_command("named.sh")]}]}
+                ),
+                "hooks/hooks.json": _hooks(
+                    {"PreToolUse": [{"hooks": [_command("default.sh")]}]}
+                ),
+            }
+        )
+    )
+    assert [(hook.event, hook.command) for hook in bundle.hooks] == [
+        ("PostToolUse", "named.sh"),
+        ("UserPromptSubmit", "inline.sh"),
+        ("PreToolUse", "default.sh"),
+    ]
+
+
+def test_bad_hook_config_parts_are_skipped_with_warnings() -> None:
+    bundle = read_plugin_bundle(
+        _zip(
+            {
+                ".claude-plugin/plugin.json": _plugin(hooks="./missing.json"),
+                "hooks/hooks.json": _hooks(
+                    {
+                        "PreToolUse": {"not": "a list"},
+                        "Stop": [{"matcher": "x"}, {"hooks": ["not an object"]}],
+                        "PostToolUse": [{"hooks": [_command("kept.sh")]}],
+                    }
+                ),
+            }
+        )
+    )
+    assert [hook.command for hook in bundle.hooks] == ["kept.sh"]
+    assert bundle.warnings == [
+        ".claude-plugin/plugin.json names the hook file ./missing.json, which is "
+        "missing.",
+        "Onyx skips the PreToolUse hooks in hooks/hooks.json. They must be a list.",
+        "Onyx skips a Stop group in hooks/hooks.json. A group needs a 'hooks' list.",
+        "Onyx skips a Stop hook in hooks/hooks.json. A hook needs a 'type'.",
+    ]
+
+
+def test_a_plugin_with_only_unsupported_hooks_is_refused() -> None:
+    with pytest.raises(OnyxError) as error:
+        read_plugin_bundle(
+            _zip(
+                {
+                    ".claude-plugin/plugin.json": _plugin(),
+                    "hooks/hooks.json": _hooks(
+                        {"Notification": [{"hooks": [_command("notify.sh")]}]}
+                    ),
+                }
+            )
+        )
+    assert error.value.detail.startswith(NO_SKILL_OR_MCP_SERVER)
+
+
+def test_commands_load_as_skills() -> None:
+    bundle = read_plugin_bundle(
+        _zip(
+            {
+                ".claude-plugin/plugin.json": _plugin(),
+                "commands/review.md": (
+                    "---\ndescription: Review the diff.\nargument-hint: <branch>\n"
+                    "---\n\nReview $ARGUMENTS against main.\n"
+                ),
+                "commands/team/plain.md": "Say hello.",
+                "commands/notes.txt": "Not a command.",
+            }
+        )
+    )
+    assert [(skill.content.path, skill.content.name) for skill in bundle.skills] == [
+        ("onyx-commands/plain", "plain"),
+        ("onyx-commands/review", "review"),
+    ]
+    review = bundle.skills[1].content
+    assert review.description == "Review the diff. Arguments: <branch>"
+    with zipfile.ZipFile(io.BytesIO(bundle.content)) as bundle_zip:
+        document = parse_skill_document(
+            bundle_zip.read(f"onyx-commands/review/{SKILL_MD_NAME}")
+        )
+    assert "`$ARGUMENTS` is the text that the user gave" in (
+        document.instructions_markdown
+    )
+    assert "Review $ARGUMENTS against main." in document.instructions_markdown
+    assert bundle.skills[0].content.description == (
+        "The /plain command of the guard plugin."
+    )
+    assert PluginUnusedPart.COMMANDS not in bundle.manifest.unused_parts
+
+
+def test_a_skill_wins_over_a_command_of_the_same_name() -> None:
+    bundle = read_plugin_bundle(
+        _zip(
+            {
+                ".claude-plugin/plugin.json": _plugin(),
+                "skills/review/SKILL.md": (
+                    "---\nname: review\ndescription: The skill.\n---\n\nSteps.\n"
+                ),
+                "commands/review.md": "The command.",
+            }
+        )
+    )
+    assert [skill.content.path for skill in bundle.skills] == ["skills/review"]
+    assert bundle.warnings == [
+        "Onyx skips the command 'review'. A skill of the plugin has that name."
+    ]
+
+
+def test_reading_a_stored_bundle_again_gives_the_same_bundle() -> None:
+    first = read_plugin_bundle(
+        _zip(
+            {
+                ".claude-plugin/plugin.json": _plugin(),
+                "commands/review.md": "Review the diff.",
+                "onyx-commands/stale/SKILL.md": "uploaded by hand",
+            }
+        )
+    )
+    second = read_plugin_bundle(first.content)
+    assert second.content == first.content
+    assert [skill.content.path for skill in second.skills] == ["onyx-commands/review"]
+
+
+def test_a_bundle_without_commands_is_stored_as_normalized() -> None:
+    files = {
+        ".claude-plugin/plugin.json": _plugin(),
+        "skills/review/SKILL.md": (
+            "---\nname: review\ndescription: The skill.\n---\n\nSteps.\n"
+        ),
+    }
+    bundle = read_plugin_bundle(_zip(files))
+    # No command skills are written, so the stored bytes (and their hash) stay
+    # those of the normalized upload.
+    assert read_plugin_bundle(bundle.content).content == bundle.content
+    with zipfile.ZipFile(io.BytesIO(bundle.content)) as bundle_zip:
+        assert not any(
+            name.startswith("onyx-commands/") for name in bundle_zip.namelist()
+        )

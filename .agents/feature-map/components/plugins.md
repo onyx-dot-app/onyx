@@ -285,7 +285,9 @@ uploaded plugins: each row has `kind` (`skill` or `plugin`) and
 `GET /plugins/{id}` add `plugin`: the skills, the plugin.json fields and the
 needs with their state for the user ([[skills#plugin-upload]]). The plugin page's Overview shows "N of M
 integrations available" (the list row shows the description); a `kind: plugin` page reads `GET /plugins/{id}`
-(`lib/plugins/hooks.ts:usePluginDetail`) for its Skills and Integrations tabs
+(`lib/plugins/hooks.ts:usePluginDetail`) for its Skills, Integrations and Hooks tabs
+(the Hooks tab and the upload preview list the hook entries with
+`sections/plugins/PluginHookList.tsx`)
 and does not redirect to the skill page. A skill row sets
 `?skill=<path>`, and the same `CustomizeDetailLayout` shows that skill's
 SKILL.md under a Plugins > plugin > skill breadcrumb, in both panels. The admin skills table leaves out

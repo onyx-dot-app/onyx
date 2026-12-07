@@ -16518,7 +16518,7 @@
       "note": {
         "askAdmin": "Peça a um admin"
       },
-      "localServer": "Servidor local",
+      "localServer": "Servidor local. O Onyx não executa servidores MCP locais (stdio).",
       "noUrl": "Sem URL de servidor",
       "turnOn": {
         "label": "Ativar",
@@ -16570,7 +16570,8 @@
         "skills": "Skills · {count}",
         "integrations": "Integrações · {count}",
         "unused": "Não usado no Onyx",
-        "warnings": "Avisos"
+        "warnings": "Avisos",
+        "hooks": "Hooks · {count}"
       },
       "integrationsNote": "Salvar ativa as integrações que você já pode usar. Um plugin nunca dá acesso a uma integração.",
       "integrationsNoteOff": "O plugin fica desativado após salvar, então nenhuma integração é ativada.",
@@ -16785,6 +16786,21 @@
       "apply": "{count, plural, one {Aplicar a # plugin} other {Aplicar a # plugins}}",
       "publishWarning": {
         "description": "Depois de aplicar, todos na organização podem usar os plugins selecionados. Plugins publicados não podem voltar a ser privados. Somente um gerenciador de skills de toda a organização pode excluí-los."
+      }
+    },
+    "hooks": {
+      "label": "Hooks",
+      "intro": "Os hooks executam comandos no seu sandbox enquanto o plugin está ativado. O Onyx executa os hooks marcados como “Executa” e ignora os outros.",
+      "columns": {
+        "event": "Evento",
+        "command": "Comando",
+        "status": "Status"
+      },
+      "allTools": "Todas as ferramentas",
+      "typeOnly": "Um hook do tipo {type}",
+      "state": {
+        "runs": "Executa",
+        "skipped": "Ignorado"
       }
     }
   },
@@ -17089,7 +17105,8 @@
     "pluginPage": {
       "tabs": {
         "skills": "Habilidades · {count}",
-        "integrations": "Integrações · {count}"
+        "integrations": "Integrações · {count}",
+        "hooks": "Hooks · {count}"
       }
     },
     "search": "Pesquisar",
