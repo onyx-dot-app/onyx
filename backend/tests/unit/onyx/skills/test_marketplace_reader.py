@@ -981,6 +981,10 @@ def test_a_listed_root_entry_keeps_the_files_its_hooks_run() -> None:
                                 "type": "command",
                                 "command": "bash -c 'sh ${CLAUDE_PLUGIN_ROOT}/bin/plain.sh --fast'",
                             },
+                            {
+                                "type": "command",
+                                "command": 'python3 "${CLAUDE_PLUGIN_ROOT}/hooks/user\'s-check.py"',
+                            },
                         ]
                     }
                 ]
@@ -1018,7 +1022,10 @@ def test_a_listed_root_entry_keeps_the_files_its_hooks_run() -> None:
         "hooks/hooks.json": hooks,
         "hooks/check.py": b"print('ok')",
         "hooks/my café.sh": b"true",
+        # Not kept: only the quoted name with the space names a file.
+        "hooks/my/other.sh": b"not kept",
         "hooks/nested.py": b"true",
+        "hooks/user's-check.py": b"true",
         "bin/plain.sh": b"true",
         "bin/stop": b"true",
         "docs/notes.md": b"not kept",
@@ -1034,6 +1041,7 @@ def test_a_listed_root_entry_keeps_the_files_its_hooks_run() -> None:
         "hooks/hooks.json",
         "hooks/my café.sh",
         "hooks/nested.py",
+        "hooks/user's-check.py",
         "scripts/lint/run.sh",
         "skills/kit/SKILL.md",
     ]

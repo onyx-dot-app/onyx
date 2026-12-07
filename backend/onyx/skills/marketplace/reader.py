@@ -106,9 +106,12 @@ def _unique_object(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
 # Where a hook command reads a path from the plugin's files, and the shell
 # characters that end that path in a command word.
 _PLUGIN_ROOT: Final = re.compile(r"\$\{?CLAUDE_PLUGIN_ROOT\}?/")
-_PATH_END: Final = re.compile(r"[;|&<>()`$\"']")
-# A word with spaces or quotes, such as the script of ``bash -c '...'``, is a
-# shell string: its own words are read too, this many levels deep.
+_PATH_END: Final = re.compile(r"[;|&<>()`$]")
+# The script of ``bash -c '...'`` is a command of its own: its words are read
+# too, this many levels deep. Other words, such as a quoted file name with a
+# space, are not split again.
+_SHELLS: Final = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
+_COMMAND_OPTION: Final = re.compile(r"-[A-Za-z]*c[A-Za-z]*")
 _MAX_SHELL_DEPTH: Final = 3
 # Hook configs nest event, group and hook; deeper values are not hooks.
 _MAX_HOOK_CONFIG_DEPTH: Final = 16
@@ -657,6 +660,17 @@ def build_entries(
         del current
 
 
+def _shell_scripts(words: Sequence[str]) -> list[str]:
+    """The scripts that ``words`` give a shell with ``-c``, as in
+    ``bash -c 'python3 "$CLAUDE_PLUGIN_ROOT/hooks/check.py"'``."""
+    return [
+        words[index]
+        for index in range(2, len(words))
+        if _COMMAND_OPTION.fullmatch(words[index - 1])
+        and any(word.rsplit("/", 1)[-1] in _SHELLS for word in words[: index - 1])
+    ]
+
+
 def _plugin_root_paths(hook_configs: Sequence[JsonValue]) -> set[str]:
     """The paths in the plugin that the commands of hook configs reach
     through CLAUDE_PLUGIN_ROOT, such as the script of ``python3
@@ -686,11 +700,7 @@ def _plugin_root_paths(hook_configs: Sequence[JsonValue]) -> set[str]:
             split = text.split()
         words += split
         if depth < _MAX_SHELL_DEPTH:
-            strings += [
-                (word, depth + 1)
-                for word in split
-                if word != text and any(char in word for char in " \t'\"")
-            ]
+            strings += [(payload, depth + 1) for payload in _shell_scripts(split)]
     # A path that a word gives but the plugin lacks copies nothing.
     for word in words:
         for match in _PLUGIN_ROOT.finditer(word):
