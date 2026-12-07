@@ -38,9 +38,6 @@ def store_product_gating(tenant_id: str, application_status: ApplicationStatus) 
 
         # Store gated tenant information in the cache
         update_tenant_gating(tenant_id, application_status)
-    except Exception:
-        logger.exception("Failed to gate product")
-        raise
     finally:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
