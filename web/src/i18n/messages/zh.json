@@ -14863,6 +14863,18 @@
       "back": {
         "label": "返回"
       },
+      "indexing": {
+        "addAnother": {
+          "label": "添加其他来源"
+        },
+        "description": "现在就可以聊天。随着更多文档进入，回答会越来越好。",
+        "done": "你的第一个来源已索引完成。",
+        "goToChat": {
+          "label": "前往聊天"
+        },
+        "inProgress": "正在索引你的第一个来源…",
+        "title": "已开始索引"
+      },
       "industry": {
         "choices": {
           "software": "软件",
@@ -14923,7 +14935,17 @@
         "skip": {
           "label": "稍后再说"
         },
-        "title": "连接你的第一个来源"
+        "title": "连接你的第一个来源",
+        "upload": {
+          "connectorName": "已上传的文件",
+          "files": {
+            "label": "文件"
+          },
+          "start": {
+            "label": "开始索引"
+          },
+          "title": "上传文件"
+        }
       },
       "teamSize": {
         "choices": {

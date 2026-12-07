@@ -234,13 +234,15 @@ Postgres, so an unlocked cache refill cannot bring back an older record; the
 lookup has its own lock, so it runs once without blocking answers. The web asks role,
 team size, use case and industry in a full-screen dialog over `/app`
 (`web/src/sections/playground-onboarding/PlaygroundOnboardingGate.tsx`), only
-for the creator; it shows nothing from the `indexing` step on yet. The source
-step offers the tools that fit the use case and sends the creator to the admin
-add pages with `?return_to=/app`; the catalog passes `return_to` on, and the add page
+for the creator. The source step uploads files in place, with `submitFiles`
+as the File add page does, and offers the tools that fit the use case; those
+send the creator to the admin add pages with `?return_to=/app`; the catalog passes `return_to` on, and the add page
 goes back there once the connector is added (the federated setup too). A
 connector, indexed or federated, then moves the step to `indexing`, once by
 itself and again with "Continue". Without one, "I'll do this later" ends
-onboarding with `source_skipped`. It starts the
+onboarding with `source_skipped`. The `indexing` step polls the connector
+list until a first run succeeds; "Go to chat" sets the step to `done` at any
+time, which ends onboarding. It starts the
 company lookup when it opens, so the industry step can ask "Is this your
 company?"; with no company, or a failed lookup, it shows the industry list. `use_case_for` in
 `onyx/server/features/suggested_questions/store.py` reads the record.

@@ -275,4 +275,93 @@ describe("playground onboarding gate", () => {
 
     await waitFor(() => expect(patches).toBe(2));
   });
+
+  test("uploaded files become the first connector and move on to indexing", async () => {
+    let uploaded = false;
+    const fetchMock = mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({ step: "source", use_case: "hr" }),
+      [`GET ${CAPS_URL}`]: { connectors: { used: 0, limit: 5 } },
+      [`GET ${CONNECTORS_URL}`]: () =>
+        uploaded ? [{ cc_pair_id: 1, source: "file" }] : [],
+      [`GET ${FEDERATED_URL}`]: [],
+      [`POST /api/manage/admin/connector/file/upload`]: () => {
+        uploaded = true;
+        return { file_paths: ["a"], file_names: ["handbook.txt"] };
+      },
+      [`POST /api/manage/admin/connector`]: { id: 7 },
+      [`POST /api/manage/credential`]: { id: 9 },
+      [`PUT /api/manage/connector/7/credential/9`]: { data: 1 },
+      [`POST /api/manage/admin/connector/run-once`]: {},
+      [`PATCH ${ONBOARDING_URL}`]: record({ step: "indexing" }),
+    });
+    const user = setupUser();
+    render(<PlaygroundOnboardingGate />);
+
+    await user.click(await screen.findByText("Upload from local files"));
+    const picker = (
+      await screen.findByTestId("onboarding-upload")
+    ).querySelector<HTMLInputElement>('input[type="file"]');
+    if (!picker) throw new Error("No file input");
+    await user.upload(
+      picker,
+      new File(["16 weeks of leave"], "handbook.txt", { type: "text/plain" })
+    );
+    await user.click(screen.getByRole("button", { name: "Start indexing" }));
+
+    await waitFor(() =>
+      expect(requestBody(fetchMock, "PATCH", ONBOARDING_URL)).toEqual({
+        step: "indexing",
+      })
+    );
+    // The backend rejects a null group list.
+    expect(
+      requestBody(fetchMock, "PUT", "/api/manage/connector/7/credential/9")
+    ).toMatchObject({ access_type: "public", groups: [] });
+  });
+
+  test("Back from the file upload returns to the sources without a save", async () => {
+    const fetchMock = mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({ step: "source", use_case: "hr" }),
+      [`GET ${CAPS_URL}`]: { connectors: { used: 0, limit: 5 } },
+      [`GET ${CONNECTORS_URL}`]: [],
+      [`GET ${FEDERATED_URL}`]: [],
+    });
+    const user = setupUser();
+    render(<PlaygroundOnboardingGate />);
+
+    await user.click(await screen.findByText("Upload from local files"));
+    await screen.findByRole("heading", { name: "Upload files" });
+    await user.click(screen.getByRole("button", { name: "Back" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Connect your first source" })
+    ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")
+    ).toBe(false);
+  });
+
+  test("Go to chat finishes onboarding once the first source is indexed", async () => {
+    const fetchMock = mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({ step: "indexing" }),
+      [`GET ${CONNECTORS_URL}`]: [
+        { cc_pair_id: 1, source: "file", has_successful_run: true },
+      ],
+      [`PATCH ${ONBOARDING_URL}`]: record({ step: "done" }),
+    });
+    const user = setupUser();
+    render(<PlaygroundOnboardingGate />);
+
+    expect(
+      await screen.findByText("Your first source is indexed.")
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Go to chat" }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    );
+    expect(requestBody(fetchMock, "PATCH", ONBOARDING_URL)).toEqual({
+      step: "done",
+    });
+  });
 });

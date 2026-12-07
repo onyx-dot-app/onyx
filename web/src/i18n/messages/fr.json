@@ -14863,6 +14863,18 @@
       "back": {
         "label": "Retour"
       },
+      "indexing": {
+        "addAnother": {
+          "label": "Ajouter une autre source"
+        },
+        "description": "Vous pouvez discuter dès maintenant. Les réponses s'améliorent à mesure que les documents arrivent.",
+        "done": "Votre première source est indexée.",
+        "goToChat": {
+          "label": "Aller au chat"
+        },
+        "inProgress": "Indexation de votre première source…",
+        "title": "Indexation lancée"
+      },
       "industry": {
         "choices": {
           "software": "Logiciel",
@@ -14923,7 +14935,17 @@
         "skip": {
           "label": "Je le ferai plus tard"
         },
-        "title": "Connectez votre première source"
+        "title": "Connectez votre première source",
+        "upload": {
+          "connectorName": "Fichiers importés",
+          "files": {
+            "label": "Fichiers"
+          },
+          "start": {
+            "label": "Lancer l'indexation"
+          },
+          "title": "Importer des fichiers"
+        }
       },
       "teamSize": {
         "choices": {

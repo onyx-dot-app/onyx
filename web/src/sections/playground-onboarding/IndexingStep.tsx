@@ -1,0 +1,81 @@
+"use client";
+
+import { Button, Text } from "@opal/components";
+import { SvgArrowRight, SvgCheckCircle } from "@opal/icons";
+import { Content, Section } from "@opal/layouts";
+import { TextLoader } from "@opal/loaders";
+import { useNavigation } from "@opal/navigation";
+import { useTranslations } from "next-intl";
+import useCCPairs from "@/hooks/useCCPairs";
+import { useVisibilityGatedInterval } from "@/hooks/useVisibilityGatedInterval";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { BlockingScreenTitle } from "@/layouts/BlockingScreen";
+import { withConnectorReturn } from "@/lib/connectors/returnTo";
+import { ONBOARDING_PATH } from "@/lib/playground-onboarding/steps";
+
+const POLL_MS = 5000;
+
+interface IndexingStepProps {
+  disabled: boolean;
+  onGoToChat: () => void;
+}
+
+/** The first source is indexing: chat works now, and gets better as
+ * documents come in. */
+export default function IndexingStep({
+  disabled,
+  onGoToChat,
+}: IndexingStepProps) {
+  const t = useTranslations("onboarding.playground.indexing");
+  const navigation = useNavigation();
+  const { ccPairs, refetch } = useCCPairs();
+  const indexed = ccPairs.some((pair) => pair.has_successful_run);
+
+  // The connector list is read once per session, so ask again until a first
+  // run finishes.
+  useVisibilityGatedInterval(() => void refetch(), indexed ? null : POLL_MS);
+
+  const addAnother = withConnectorReturn(
+    ADMIN_ROUTES.CONNECTORS.path,
+    ONBOARDING_PATH
+  );
+  return (
+    <>
+      <BlockingScreenTitle>
+        <Content
+          font="heading-headline"
+          orientation="stacked"
+          headingLevel={1}
+          color="success"
+          titleColor="text-05"
+          icon={SvgCheckCircle}
+          title={t("title")}
+          description={t("description")}
+        />
+      </BlockingScreenTitle>
+      {indexed ? (
+        <Text as="p" font="secondary-body" color="text-03">
+          {t("done")}
+        </Text>
+      ) : (
+        <TextLoader font="secondary-body">{t("inProgress")}</TextLoader>
+      )}
+      <Section flexDirection="row" justifyContent="end" gap={2} height="fit">
+        <Button
+          prominence="secondary"
+          disabled={disabled}
+          onClick={() => addAnother && navigation.go(addAnother)}
+        >
+          {t("addAnother.label")}
+        </Button>
+        <Button
+          rightIcon={SvgArrowRight}
+          disabled={disabled}
+          onClick={onGoToChat}
+        >
+          {t("goToChat.label")}
+        </Button>
+      </Section>
+    </>
+  );
+}

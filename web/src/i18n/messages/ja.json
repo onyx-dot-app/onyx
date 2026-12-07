@@ -14863,6 +14863,18 @@
       "back": {
         "label": "戻る"
       },
+      "indexing": {
+        "addAnother": {
+          "label": "別のソースを追加"
+        },
+        "description": "今すぐチャットできます。ドキュメントが増えるほど回答は良くなります。",
+        "done": "最初のソースのインデックスが完了しました。",
+        "goToChat": {
+          "label": "チャットへ"
+        },
+        "inProgress": "最初のソースをインデックス中…",
+        "title": "インデックス作成を開始しました"
+      },
       "industry": {
         "choices": {
           "software": "ソフトウェア",
@@ -14923,7 +14935,17 @@
         "skip": {
           "label": "あとで行う"
         },
-        "title": "最初のソースを接続"
+        "title": "最初のソースを接続",
+        "upload": {
+          "connectorName": "アップロードしたファイル",
+          "files": {
+            "label": "ファイル"
+          },
+          "start": {
+            "label": "インデックス作成を開始"
+          },
+          "title": "ファイルをアップロード"
+        }
       },
       "teamSize": {
         "choices": {
