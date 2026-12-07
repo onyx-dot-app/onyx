@@ -1,7 +1,13 @@
 import React, { ReactElement } from "react";
-import { act, render, RenderOptions } from "@testing-library/react";
+import {
+  act,
+  render,
+  renderHook,
+  RenderHookOptions,
+  RenderOptions,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { SWRConfig } from "swr";
+import { SWRConfig, type SWRConfiguration } from "swr";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { NextIntlClientProvider } from "next-intl";
 import englishMessages from "@/i18n/messages/en.json";
@@ -20,7 +26,7 @@ export {
 
 interface AllProvidersProps {
   children: React.ReactNode;
-  swrConfig?: Record<string, any>;
+  swrConfig?: SWRConfiguration;
 }
 
 /**
@@ -37,6 +43,8 @@ function AllTheProviders({ children, swrConfig = {} }: AllProvidersProps) {
         provider: () => new Map(),
         // Disable error retries in tests for faster failures
         shouldRetryOnError: false,
+        // Merge any custom SWR config passed from tests
+        ...swrConfig,
         // Serve app settings without a request. `useSettings` does not
         // revalidate cached data, so it never fetches them.
         fallback: {
@@ -44,25 +52,26 @@ function AllTheProviders({ children, swrConfig = {} }: AllProvidersProps) {
             ...DEFAULT_SETTINGS,
             ee_features_enabled: false,
           },
+          ...swrConfig.fallback,
         },
-        // Merge any custom SWR config passed from tests
-        ...swrConfig,
       }}
     >
-      {/* Tests always render the English catalog, matching the app default. */}
+      {/* Tests render the English catalog, matching the app default. */}
       <NextIntlClientProvider
-        timeZone="UTC"
         locale="en"
         messages={englishMessages}
+        timeZone="UTC"
       >
-        <TooltipPrimitive.Provider>{children}</TooltipPrimitive.Provider>
+        <TooltipPrimitive.Provider delayDuration={0}>
+          {children}
+        </TooltipPrimitive.Provider>
       </NextIntlClientProvider>
     </SWRConfig>
   );
 }
 
 interface CustomRenderOptions extends Omit<RenderOptions, "wrapper"> {
-  swrConfig?: Record<string, any>;
+  swrConfig?: SWRConfiguration;
 }
 
 /**
@@ -98,12 +107,33 @@ const customRender = (
   return render(ui, { wrapper: Wrapper, ...options });
 };
 
+interface CustomRenderHookOptions<Props> extends RenderHookOptions<Props> {
+  swrConfig?: SWRConfiguration;
+}
+
+/**
+ * renderHook with the same providers as render, so each hook gets its own
+ * SWR cache. A test's own wrapper renders inside the providers.
+ */
+function customRenderHook<Result, Props>(
+  hook: (initialProps: Props) => Result,
+  { swrConfig, wrapper: Inner, ...options }: CustomRenderHookOptions<Props> = {}
+) {
+  const Wrapper = ({ children }: { children: React.ReactNode }) => (
+    <AllTheProviders swrConfig={swrConfig}>
+      {Inner ? <Inner>{children}</Inner> : children}
+    </AllTheProviders>
+  );
+
+  return renderHook(hook, { wrapper: Wrapper, ...options });
+}
+
 // Re-export everything from @testing-library/react
 export * from "@testing-library/react";
 export { userEvent };
 
-// Override render with our custom render
-export { customRender as render };
+// Override render and renderHook with the provider-wrapped versions
+export { customRender as render, customRenderHook as renderHook };
 
 /** Loads the code highlighter for `language` inside act, so the update that
  *  colors a rendered block lands before the test ends. */
