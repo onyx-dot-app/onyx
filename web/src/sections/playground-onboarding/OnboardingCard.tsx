@@ -17,6 +17,8 @@ interface OnboardingCardProps {
   step: OnboardingStep;
   /** Shows a Back button that calls it. */
   onBack?: () => void;
+  /** Holds Back while an answer saves. */
+  backDisabled?: boolean;
   children: React.ReactNode;
 }
 
@@ -24,6 +26,7 @@ interface OnboardingCardProps {
 export default function OnboardingCard({
   step,
   onBack,
+  backDisabled = false,
   children,
 }: OnboardingCardProps) {
   const t = useTranslations("onboarding.playground");
@@ -36,7 +39,7 @@ export default function OnboardingCard({
           <Logo size={LOGO_SIZE_PX} />
           {number !== undefined && (
             <Section alignItems="end" gap={1.5} width={12} height="fit">
-              <Text font="secondary-body" color="text-03">
+              <Text as="p" font="secondary-body" color="text-03">
                 {t("progress.text", {
                   step: number,
                   total: ONBOARDING_STEPS.length,
@@ -49,7 +52,12 @@ export default function OnboardingCard({
         {onBack && (
           // Lines the button's text up with the heading below it.
           <Section alignItems="start" height="fit" className="-ms-2 -mb-2">
-            <Button prominence="tertiary" icon={SvgArrowLeft} onClick={onBack}>
+            <Button
+              prominence="tertiary"
+              icon={SvgArrowLeft}
+              disabled={backDisabled}
+              onClick={onBack}
+            >
               {t("back.label")}
             </Button>
           </Section>

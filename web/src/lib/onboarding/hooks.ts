@@ -79,7 +79,8 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
 } {
   const [state, dispatch] = useReducer(onboardingReducer, initialState);
   const { user, isAdmin } = useUser();
-  const isPlayground = useSettings().is_playground === true;
+  const { is_playground, isLoading: isLoadingSettings } = useSettings();
+  const isPlayground = is_playground === true;
 
   // Get provider data from ProviderContext instead of duplicating the call
   const {
@@ -100,11 +101,13 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   // The sequence follows the role alone, so a failed provider request never
   // leaves a member in the admin sequence.
   useEffect(() => {
+    // The playground picks the sequence, so wait for the settings.
+    if (isLoadingSettings) return;
     dispatch({
       type: OnboardingActionType.SET_STEPS,
       steps: onboardingSteps(isAdmin, isPlayground),
     });
-  }, [isAdmin, isPlayground]);
+  }, [isAdmin, isPlayground, isLoadingSettings]);
 
   // Initialize onboarding to the earliest incomplete step — runs once per user
   // after both user data and provider data have loaded.  After initialization,
@@ -113,6 +116,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   useEffect(() => {
     if (
       isLoadingProviders ||
+      isLoadingSettings ||
       // A failed provider request leaves no list; resuming then would treat
       // a connected provider as missing.
       llmProviders === undefined ||
@@ -170,6 +174,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
     user,
     isAdmin,
     isPlayground,
+    isLoadingSettings,
   ]);
 
   const nextStep = useCallback(() => {
@@ -283,7 +288,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
       setError,
       reset,
     },
-    isLoading: isLoadingProviders,
+    isLoading: isLoadingProviders || isLoadingSettings,
     hasProviders: hasLlmProviders,
   };
 }

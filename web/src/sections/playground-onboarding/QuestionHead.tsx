@@ -2,12 +2,13 @@
 
 import { Text } from "@opal/components";
 import { Section } from "@opal/layouts";
+import type { RichStr } from "@opal/types";
 import { BlockingScreenTitle } from "@/layouts/BlockingScreen";
 
 interface QuestionHeadProps {
-  title: string;
+  title: string | RichStr;
   /** Why we ask, or what happens next. */
-  description: string;
+  description: string | RichStr;
 }
 
 /** A step's question, which also names the onboarding screen. */

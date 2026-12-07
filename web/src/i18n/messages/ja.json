@@ -14637,7 +14637,7 @@
           "two_to_ten": "2〜10人",
           "eleven_to_fifty": "11〜50人",
           "fifty_one_to_two_hundred": "51〜200人",
-          "more_than_two_hundred": "200人以上"
+          "more_than_two_hundred": "200人超"
         },
         "description": "あなたと一緒に Onyx を使う人数です。",
         "title": "チームの規模は？"

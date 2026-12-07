@@ -14637,7 +14637,7 @@
           "two_to_ten": "2 到 10 人",
           "eleven_to_fifty": "11 到 50 人",
           "fifty_one_to_two_hundred": "51 到 200 人",
-          "more_than_two_hundred": "200 人以上"
+          "more_than_two_hundred": "超过 200 人"
         },
         "description": "会和你一起使用 Onyx 的人数。",
         "title": "你的团队有多大？"
