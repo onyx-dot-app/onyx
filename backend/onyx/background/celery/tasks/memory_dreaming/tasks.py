@@ -84,10 +84,19 @@ def run_user_dream(tenant_id: str, user_id: UUID) -> None:
     )
 
 
+def _claim_todays_run() -> bool:
+    """True for the one run a day that dreams, while memory is on. Both
+    schedulers claim the same key, so a Lite deployment that also runs Celery
+    dreams once."""
+    return load_memory_enabled() and get_cache_backend().set_if_absent(
+        _LAST_RUN_KEY, 1, ex=DREAM_RUN_INTERVAL_SECONDS
+    )
+
+
 def run_memory_dreaming_inline(tenant_id: str) -> None:
     """The night's dreams one after another, for a deployment with no Celery
     workers (Onyx Lite)."""
-    if not load_memory_enabled():
+    if not _claim_todays_run():
         return
     for user_id in _users_to_dream():
         try:
@@ -103,10 +112,7 @@ def run_memory_dreaming_inline(tenant_id: str) -> None:
 )
 def check_for_memory_dreaming(self: Task, *, tenant_id: str) -> None:
     """Queue a dream for each user who chatted in the last day, once a day."""
-    if not load_memory_enabled():
-        return
-    cache = get_cache_backend()
-    if not cache.set_if_absent(_LAST_RUN_KEY, 1, ex=DREAM_RUN_INTERVAL_SECONDS):
+    if not _claim_todays_run():
         return
     try:
         user_ids = _users_to_dream()
@@ -121,7 +127,7 @@ def check_for_memory_dreaming(self: Task, *, tenant_id: str) -> None:
     except Exception:
         # The next check retries the day. A user queued before the error can
         # dream twice; the second dream reads the first's result.
-        cache.delete(_LAST_RUN_KEY)
+        get_cache_backend().delete(_LAST_RUN_KEY)
         raise
     logger.info("Dreaming: queued %s user(s)", len(user_ids))
 

@@ -365,7 +365,8 @@ paths read it; find them with `git grep -n load_settings backend`.
   would dream only every few days and miss the chats between. Onyx Lite has
   no Celery, so `background/periodic_poller.py` starts
   `run_memory_dreaming_inline` once a day on its own thread, off the
-  recovery loop. One model call reads the day's
+  recovery loop. It claims the same key, so Lite with the optional Celery
+  profile still dreams once a day. One model call reads the day's
   chats next to the memory files
   (`secondary_llm_flows/memory_dreaming.py:dream_user_memory`) and returns
   `add`, `update`, `merge` and `remove` operations on whole bullet lines,

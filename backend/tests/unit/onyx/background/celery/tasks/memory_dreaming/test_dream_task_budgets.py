@@ -116,7 +116,7 @@ def test_the_lite_poller_runs_dreaming() -> None:
     assert "memory-dreaming" in [task.name for task in _build_periodic_tasks()]
 
 
-def test_the_checker_queues_dreams_once_a_day(
+def test_both_schedulers_dream_once_a_day(
     dream: MagicMock,  # noqa: ARG001
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -138,6 +138,9 @@ def test_the_checker_queues_dreams_once_a_day(
     monkeypatch.setattr(f"{MODULE}.users_with_recent_chats", find_users)
     for _ in range(3):
         tasks.check_for_memory_dreaming.run(tenant_id="public")  # ty: ignore[invalid-argument-type]
+    assert find_users.call_count == 1
+    # A Lite deployment that also runs Celery: the inline run sees the claim.
+    tasks.run_memory_dreaming_inline("public")
     assert find_users.call_count == 1
 
 
