@@ -21,6 +21,7 @@ import {
   useModalOwner,
 } from "@opal/components/modal/context";
 import { useOpalStrings } from "@opal/strings";
+import { AncestorDimsBoundary } from "@opal/core/disabled/context";
 
 // ---------------------------------------------------------------------------
 // Root + Overlay
@@ -359,29 +360,31 @@ function ModalContent({
     >
       <ModalStackContext.Provider value={stack}>
         <ModalPortalContext.Provider value={contentNode}>
-          <DialogPrimitive.Portal>
-            {/* A nested modal shares the backdrop of the modal below. */}
-            {!skipOverlay && !parent && <ModalOverlay />}
-            <DialogPrimitive.Content
-              ref={handleRef}
-              style={positionerStyle}
-              className="opal-modal-positioner opal-modal-stack"
-              {...positionerData}
-              {...dialogEventHandlers}
-            >
-              <div
-                className="opal-modal-card"
-                data-height={height}
-                data-background={background}
+          <AncestorDimsBoundary>
+            <DialogPrimitive.Portal>
+              {/* A nested modal shares the backdrop of the modal below. */}
+              {!skipOverlay && !parent && <ModalOverlay />}
+              <DialogPrimitive.Content
+                ref={handleRef}
+                style={positionerStyle}
+                className="opal-modal-positioner opal-modal-stack"
+                {...positionerData}
+                {...dialogEventHandlers}
               >
-                {children}
-              </div>
-              {bottomSlot && (
-                <div className="opal-modal-bottom-slot">{bottomSlot}</div>
-              )}
-              <ModalExitSignal />
-            </DialogPrimitive.Content>
-          </DialogPrimitive.Portal>
+                <div
+                  className="opal-modal-card"
+                  data-height={height}
+                  data-background={background}
+                >
+                  {children}
+                </div>
+                {bottomSlot && (
+                  <div className="opal-modal-bottom-slot">{bottomSlot}</div>
+                )}
+                <ModalExitSignal />
+              </DialogPrimitive.Content>
+            </DialogPrimitive.Portal>
+          </AncestorDimsBoundary>
         </ModalPortalContext.Provider>
       </ModalStackContext.Provider>
     </ModalContext.Provider>

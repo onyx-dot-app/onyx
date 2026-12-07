@@ -3,6 +3,10 @@ import React from "react";
 import { Tooltip, type TooltipAlign, type TooltipSide } from "@opal/components";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import type { RichStr, WithoutStyles } from "@opal/types";
+import {
+  AncestorDimsContext,
+  useAncestorDims,
+} from "@opal/core/disabled/context";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -80,6 +84,7 @@ function Disabled({
   children,
   ...rest
 }: DisabledProps) {
+  const ancestorDims = useAncestorDims();
   const showTooltip = disabled && tooltip;
   const enableClick = allowClick || showTooltip;
   // The CSS only blocks the pointer. A disabled fieldset also takes the form
@@ -110,7 +115,10 @@ function Disabled({
         {disabled && tooltip ? toPlainString(tooltip) : ""}
       </span>
       <fieldset disabled={blockKeyboard} className="contents">
-        {children}
+        {/* Always rendered, so toggling `disabled` does not remount. */}
+        <AncestorDimsContext.Provider value={ancestorDims || Boolean(disabled)}>
+          {children}
+        </AncestorDimsContext.Provider>
       </fieldset>
     </div>
   );
@@ -132,4 +140,4 @@ function Disabled({
   );
 }
 
-export { Disabled, type DisabledProps };
+export { Disabled, useAncestorDims, type DisabledProps };
