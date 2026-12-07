@@ -33,7 +33,8 @@ CONTROL_PLANE_SCOPE_TENANT_DECOMMISSION = "tenant:decommission"
 def verify_control_plane_request(request: Request, required_scope: str) -> None:
     """Check the control plane's API key and a JWT that grants `required_scope`."""
     api_key = request.headers.get("X-API-KEY")
-    if api_key != EXPECTED_API_KEY:
+    # An unset key must not let an empty header match.
+    if not EXPECTED_API_KEY or api_key != EXPECTED_API_KEY:
         logger.warning("Invalid API key")
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "Invalid API key")
 

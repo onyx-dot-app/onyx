@@ -15,10 +15,13 @@ from onyx.configs.constants import MessageType
 from onyx.db.engine.shard_registry import get_engine_for_shard, get_shard_specs
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.engine.tenant_utils import validate_tenant_id
-from onyx.db.models import BuildSession, ChatMessage, ConnectorCredentialPair, Document
+from onyx.db.models import BuildSession, ChatMessage, ConnectorCredentialPair
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
+
+# A wedged lock holder fails the drop instead of blocking the worker.
+_DROP_SCHEMA_LOCK_TIMEOUT = "10s"
 
 
 class TenantActivity(BaseModel):
@@ -38,11 +41,6 @@ class TenantActivity(BaseModel):
             ),
             default=None,
         )
-
-
-class TenantConnectorCounts(BaseModel):
-    cc_pairs: int
-    documents: int
 
 
 def get_tenant_activity(tenant_id: str) -> TenantActivity | None:
@@ -85,20 +83,20 @@ def get_tenant_activity(tenant_id: str) -> TenantActivity | None:
     )
 
 
-def get_tenant_connector_counts(tenant_id: str) -> TenantConnectorCounts:
+def count_tenant_cc_pairs(tenant_id: str) -> int:
     with get_session_with_tenant(tenant_id=tenant_id) as db_session:
-        cc_pairs = db_session.scalar(
+        count = db_session.scalar(
             select(func.count()).select_from(ConnectorCredentialPair)
         )
-        documents = db_session.scalar(select(func.count()).select_from(Document))
-    return TenantConnectorCounts(cc_pairs=cc_pairs or 0, documents=documents or 0)
+    return count or 0
 
 
 def drop_tenant_schema_on_all_shards(tenant_id: str) -> list[str]:
     """Drop the tenant's schema on every shard and return the shards that had it.
 
     Every shard is checked, not only the one the catalog names: a tenant that is
-    moving between shards has a schema on two of them.
+    moving between shards has a schema on two of them. A drop that waits longer
+    than `_DROP_SCHEMA_LOCK_TIMEOUT` for a lock raises, and the caller retries.
     """
     # The schema name is put into the DDL text, so validate it first.
     if not validate_tenant_id(tenant_id):
@@ -114,6 +112,9 @@ def drop_tenant_schema_on_all_shards(tenant_id: str) -> list[str]:
                 ).first()
                 if schema_exists is None:
                     continue
+                connection.execute(
+                    text(f"SET LOCAL lock_timeout = '{_DROP_SCHEMA_LOCK_TIMEOUT}'")
+                )
                 connection.execute(text(f'DROP SCHEMA IF EXISTS "{tenant_id}" CASCADE'))
         dropped_from.append(shard_name)
         logger.info("Dropped schema %s on shard %s", tenant_id, shard_name)

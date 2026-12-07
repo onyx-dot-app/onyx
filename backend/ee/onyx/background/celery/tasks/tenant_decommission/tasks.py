@@ -8,7 +8,7 @@ import time
 
 from celery import shared_task
 
-from ee.onyx.db.tenant_decommission import get_tenant_connector_counts
+from ee.onyx.db.tenant_decommission import drop_tenant_schema_on_all_shards
 from ee.onyx.server.metrics.tenant_decommission_metrics import (
     inc_decommission_completed,
     inc_decommission_failed,
@@ -17,12 +17,11 @@ from ee.onyx.server.metrics.tenant_decommission_metrics import (
 from ee.onyx.server.tenants.decommission import (
     DecommissionRefusalReason,
     check_decommission_eligibility,
-    delete_tenant_data_plane_records,
+    delete_tenant_catalog_records,
     delete_tenant_from_control_plane,
-    mark_all_cc_pairs_for_deletion,
+    is_tenant_gated_on_primary,
     send_decommission_tenant_task,
 )
-from ee.onyx.server.tenants.product_gating import is_tenant_gated
 from onyx.background.celery.apps.app_base import task_logger
 from onyx.configs.constants import OnyxCeleryQueues, OnyxCeleryTask
 from onyx.db.engine.tenant_utils import validate_tenant_id
@@ -32,9 +31,9 @@ from shared_configs.configs import MULTI_TENANT
 # gives at most 30 runs a minute. About 34 schema drops a minute was safe for the
 # database writer.
 DECOMMISSION_TENANT_RATE_LIMIT = "10/m"
-# How long to wait between checks while connector deletion removes documents.
-DECOMMISSION_POLL_INTERVAL_S = 10 * 60
-# Stop waiting for connector deletion, or for the control plane, after this long.
+# Wait between attempts after a failed step.
+DECOMMISSION_RETRY_INTERVAL_S = 10 * 60
+# Stop retrying a tenant after this long.
 DECOMMISSION_MAX_AGE_S = 3 * 24 * 60 * 60
 
 
@@ -50,96 +49,81 @@ def decommission_tenant(
     tenant_id: str,
     first_attempt_at: float | None = None,
 ) -> None:
-    """Delete the tenant's schema, user mappings and control plane rows. Each
-    step is safe to repeat, so a second run for the same tenant does no harm.
-    Search index chunks are kept."""
+    """Delete the tenant's schema, catalog records and control plane rows.
+
+    Each step is safe to repeat. A failed step schedules another run, which
+    continues from the first step that is not done. Search index chunks are kept.
+    """
     if not MULTI_TENANT:
         task_logger.warning("decommission_tenant: not multi-tenant, skipping")
         return
 
     started_at = first_attempt_at if first_attempt_at is not None else time.time()
-
+    step = "data_plane"
     try:
         reason = check_decommission_eligibility(tenant_id)
         schema_already_dropped = (
             reason == DecommissionRefusalReason.UNKNOWN_TENANT
             and validate_tenant_id(tenant_id)
-            and is_tenant_gated(tenant_id)
+            and is_tenant_gated_on_primary(tenant_id)
         )
         if reason is not None and not schema_already_dropped:
-            task_logger.info(
-                "decommission_tenant: refused tenant=%s reason=%s",
-                tenant_id,
-                reason.value,
-            )
-            inc_decommission_refused(stage="task", reason=reason.value)
+            _refuse(tenant_id, reason)
             return
 
         if not schema_already_dropped:
-            counts = get_tenant_connector_counts(tenant_id)
-            if counts.cc_pairs > 0:
-                _wait_for_connector_deletion(
-                    tenant_id, started_at, counts.cc_pairs, counts.documents
-                )
+            if not _still_gated(tenant_id):
                 return
-
-            dropped_from = delete_tenant_data_plane_records(tenant_id)
+            dropped_from = drop_tenant_schema_on_all_shards(tenant_id)
             task_logger.info(
                 "decommission_tenant: dropped tenant=%s shards=%s",
                 tenant_id,
                 dropped_from,
             )
-        else:
-            # An earlier run dropped the schema. Finish the steps after the drop.
-            delete_tenant_data_plane_records(tenant_id)
-    except Exception:
-        task_logger.exception("decommission_tenant: failed tenant=%s", tenant_id)
-        inc_decommission_failed(reason="data_plane_error")
-        return
 
-    try:
+        if not _still_gated(tenant_id):
+            return
+        delete_tenant_catalog_records(tenant_id)
+
+        if not _still_gated(tenant_id):
+            return
+        step = "control_plane"
         delete_tenant_from_control_plane(tenant_id)
     except Exception:
         task_logger.exception(
-            "decommission_tenant: control plane deletion failed tenant=%s", tenant_id
+            "decommission_tenant: %s step failed tenant=%s", step, tenant_id
         )
-        inc_decommission_failed(reason="control_plane_error")
-        # The schema is gone, so the next run goes straight to this call.
-        if time.time() - started_at < DECOMMISSION_MAX_AGE_S:
-            send_decommission_tenant_task(
-                tenant_id, started_at, DECOMMISSION_POLL_INTERVAL_S
-            )
+        inc_decommission_failed(reason=f"{step}_error")
+        _retry(tenant_id, started_at)
         return
 
     task_logger.info("decommission_tenant: completed tenant=%s", tenant_id)
     inc_decommission_completed()
 
 
-def _wait_for_connector_deletion(
-    tenant_id: str,
-    started_at: float,
-    cc_pair_count: int,
-    document_count: int,
-) -> None:
-    """Mark the tenant's connectors for deletion and run this task again later.
-    Connector deletion removes a cc_pair after it removes its documents."""
-    if time.time() - started_at > DECOMMISSION_MAX_AGE_S:
-        task_logger.error(
-            "decommission_tenant: connector deletion did not finish in time "
-            "tenant=%s cc_pairs=%d documents=%d",
-            tenant_id,
-            cc_pair_count,
-            document_count,
-        )
-        inc_decommission_failed(reason="connector_deletion_timeout")
-        return
-
-    mark_all_cc_pairs_for_deletion(tenant_id)
-    send_decommission_tenant_task(tenant_id, started_at, DECOMMISSION_POLL_INTERVAL_S)
+def _refuse(tenant_id: str, reason: DecommissionRefusalReason) -> None:
     task_logger.info(
-        "decommission_tenant: waiting for connector deletion tenant=%s "
-        "cc_pairs=%d documents=%d",
-        tenant_id,
-        cc_pair_count,
-        document_count,
+        "decommission_tenant: refused tenant=%s reason=%s", tenant_id, reason.value
     )
+    inc_decommission_refused(stage="task", reason=reason.value)
+
+
+def _still_gated(tenant_id: str) -> bool:
+    """Check gating again just before a destructive step, to narrow the race
+    with a tenant that is reactivated while the task runs."""
+    if is_tenant_gated_on_primary(tenant_id):
+        return True
+    task_logger.warning(
+        "decommission_tenant: tenant=%s was ungated during decommission", tenant_id
+    )
+    _refuse(tenant_id, DecommissionRefusalReason.NOT_GATED)
+    return False
+
+
+def _retry(tenant_id: str, started_at: float) -> None:
+    if time.time() - started_at >= DECOMMISSION_MAX_AGE_S:
+        task_logger.error(
+            "decommission_tenant: giving up after retries tenant=%s", tenant_id
+        )
+        return
+    send_decommission_tenant_task(tenant_id, started_at, DECOMMISSION_RETRY_INTERVAL_S)

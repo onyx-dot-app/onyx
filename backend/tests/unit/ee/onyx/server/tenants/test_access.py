@@ -70,6 +70,35 @@ def test_decommission_rejects_missing_api_key(client: TestClient) -> None:
     assert response.status_code == 401
 
 
+@pytest.mark.parametrize("route_scope", ["tenant:create", "tenant:decommission"])
+def test_unset_api_key_rejects_empty_header(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, route_scope: str
+) -> None:
+    monkeypatch.setattr(access, "EXPECTED_API_KEY", "")
+    path, body = (
+        ("/tenants/product-gating/full-sync", {"gated_tenant_ids": []})
+        if route_scope == "tenant:create"
+        else ("/tenants/decommission", _BODY)
+    )
+    response = client.post(
+        path,
+        json=body,
+        headers={"X-API-KEY": "", "Authorization": _bearer(route_scope)},
+    )
+    assert response.status_code == 401
+
+
+def test_create_scope_routes_accept_create_scope(client: TestClient) -> None:
+    with patch.object(control_plane_api, "overwrite_full_gated_set"):
+        response = client.post(
+            "/tenants/product-gating/full-sync",
+            json={"gated_tenant_ids": []},
+            headers={"X-API-KEY": _API_KEY, "Authorization": _bearer("tenant:create")},
+        )
+    assert response.status_code == 200
+    assert response.json()["updated"] is True
+
+
 def test_decommission_rejects_create_scope(client: TestClient) -> None:
     response = client.post(
         "/tenants/decommission",
