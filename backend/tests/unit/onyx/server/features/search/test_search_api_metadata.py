@@ -85,6 +85,7 @@ def test_search_gives_no_document_id_to_federated_results() -> None:
     )
 
     with (
+        patch(f"{_API}.get_session_with_current_tenant"),
         patch(f"{_API}.get_default_llm"),
         patch(f"{_API}.check_llm_cost_limit_for_provider"),
         patch(f"{_API}.check_model_spend_limits"),
@@ -97,7 +98,6 @@ def test_search_gives_no_document_id_to_federated_results() -> None:
         response = search(
             request=SearchRequest(query="launch plan"),
             user=MagicMock(spec=User),
-            db_session=MagicMock(),
         )
 
     indexed, federated = response.results
