@@ -39,9 +39,7 @@ _LAST_RUN_KEY = "memory_dreaming:last_run"
 
 
 def _users_to_dream() -> list[UUID]:
-    """Users who chatted in the last day, while memory is on."""
-    if not load_memory_enabled():
-        return []
+    """Users who chatted in the last day."""
     since = datetime.now(timezone.utc) - DREAM_WINDOW
     with get_session_with_current_tenant() as db_session:
         return users_with_recent_chats(since, db_session)
@@ -89,6 +87,8 @@ def run_user_dream(tenant_id: str, user_id: UUID) -> None:
 def run_memory_dreaming_inline(tenant_id: str) -> None:
     """The night's dreams one after another, for a deployment with no Celery
     workers (Onyx Lite)."""
+    if not load_memory_enabled():
+        return
     for user_id in _users_to_dream():
         try:
             run_user_dream(tenant_id, user_id)

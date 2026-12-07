@@ -20,7 +20,5 @@ class DreamResult(BaseModel):
     applied: list[DreamOperation] = []
     # Each operation that was not applied, with why.
     skipped: list[str] = []
-    # Exact duplicate entries removed, by path.
-    duplicates_removed: dict[str, int] = {}
     input_tokens: int = 0
     output_tokens: int = 0

@@ -100,8 +100,7 @@ def test_a_dream_removes_exact_duplicate_entries(
         db_session,
     )
     create_chat(db_session, user.id, "Thanks!")
-    result = dream_user_memory(user.id, _llm([]))
-    assert result.duplicates_removed == {"MEMORY.md": 2}
+    dream_user_memory(user.id, _llm([]))
     assert memory_content(user.id, "MEMORY.md", db_session) == "- Likes tea\n- Uses bun"
 
 

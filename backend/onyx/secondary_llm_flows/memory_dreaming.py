@@ -184,9 +184,9 @@ def _commands(
     ]
 
 
-def _without_duplicate_entries(text: str) -> tuple[str, int]:
-    """`text` with each repeat of an exact bullet line removed, and how many.
-    The memory tool cannot remove one copy of a line that appears twice."""
+def _without_duplicate_entries(text: str) -> str:
+    """`text` with each repeat of an exact bullet line removed. The memory
+    tool cannot remove one copy of a line that appears twice."""
     seen: set[str] = set()
     kept: list[str] = []
     for line in text.splitlines():
@@ -195,7 +195,7 @@ def _without_duplicate_entries(text: str) -> tuple[str, int]:
             continue
         seen.add(entry)
         kept.append(line)
-    return "\n".join(kept), len(text.splitlines()) - len(kept)
+    return "\n".join(kept)
 
 
 def _apply(
@@ -281,9 +281,7 @@ def dream_user_memory(
         for path, text in list(edit.files.items()):
             if edit.revisions.get(path) != read.get(path) or text is None:
                 continue
-            edit.files[path], removed = _without_duplicate_entries(text)
-            if removed:
-                result.duplicates_removed[path] = removed
+            edit.files[path] = _without_duplicate_entries(text)
         for operation in plan.operations[:MAX_DREAM_OPERATIONS]:
             reason = _apply(operation, edit, read)
             if reason is None:
