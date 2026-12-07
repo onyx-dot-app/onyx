@@ -89,9 +89,11 @@ export class ConnectorEditPage {
   }
 
   async expectApplied(ccPairId: number): Promise<void> {
-    await expect(this.page.getByText("The changes are applied.")).toBeVisible({
-      timeout: 30000,
-    });
+    await expect(
+      this.page
+        .getByTestId("toast-container")
+        .getByText("The changes are applied.", { exact: true })
+    ).toBeVisible({ timeout: 30000 });
     await expect(this.page).toHaveURL(
       new RegExp(`/admin/connector/${ccPairId}$`)
     );
