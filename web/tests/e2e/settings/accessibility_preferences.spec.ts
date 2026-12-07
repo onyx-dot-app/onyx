@@ -11,6 +11,11 @@ const PAST_AUTO_DISMISS_MS = 10_000;
 // Each test uses a fresh random user: these preferences apply to every page
 // the user opens, so changing them on a shared user would leak into other specs.
 test.describe("Accessibility preferences", () => {
+  // Lets a long-chat fetch still in flight finish before the page closes.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "wait" });
+  });
+
   test("Reduced motion applies at once and renders from the server", async ({
     page,
   }) => {
