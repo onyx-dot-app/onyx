@@ -20,10 +20,12 @@ import type {
   PlaygroundOnboarding,
 } from "@/lib/playground-onboarding/types";
 import { useUser } from "@/providers/UserProvider";
+import IndexingStep from "@/sections/playground-onboarding/IndexingStep";
 import IndustryStep from "@/sections/playground-onboarding/IndustryStep";
 import OnboardingCard from "@/sections/playground-onboarding/OnboardingCard";
 import QuestionStep from "@/sections/playground-onboarding/QuestionStep";
 import SourceStep from "@/sections/playground-onboarding/SourceStep";
+import UploadStep from "@/sections/playground-onboarding/UploadStep";
 
 /** The playground's onboarding over the app, for the workspace creator until
  * they finish it. */
@@ -63,6 +65,9 @@ function Onboarding({ record, mutate }: OnboardingProps) {
   // back a second click in the same tick.
   const savingRef = useRef(false);
   const [lookupFailed, setLookupFailed] = useState(false);
+  // The file upload is a screen of the source step, so Back returns to the
+  // sources.
+  const [uploading, setUploading] = useState(false);
   const lookupStarted = useRef(false);
 
   // Started at once, so the answer is ready by the industry question. The
@@ -137,16 +142,30 @@ function Onboarding({ record, mutate }: OnboardingProps) {
       );
       break;
     case "source":
-      content = (
+      content = uploading ? (
+        <UploadStep
+          description={t(`source.description.${record.use_case ?? "other"}`)}
+          disabled={saving}
+          onUploaded={moveToIndexing}
+        />
+      ) : (
         <SourceStep
           record={record}
           disabled={saving}
           onSkip={() => void save({ source_skipped: true, step: "done" })}
+          onUpload={() => setUploading(true)}
           onConnectorAdded={moveToIndexing}
         />
       );
       break;
     case "indexing":
+      content = (
+        <IndexingStep
+          disabled={saving}
+          onGoToChat={() => void save({ step: "done" })}
+        />
+      );
+      break;
     case "done":
       return null;
     default: {
@@ -155,17 +174,17 @@ function Onboarding({ record, mutate }: OnboardingProps) {
     }
   }
 
-  const back = previousStep(record.step);
+  const previous = previousStep(record.step);
+  const back =
+    record.step === "source" && uploading
+      ? () => setUploading(false)
+      : previous && (() => void save({ step: previous }));
   return (
     <BlockingScreen>
       {/* 43rem leaves the card's content 37rem wide: past CardGrid's 36rem
           step, so the longer lists show two columns. */}
       <Section height="fit" padding={4} className="max-w-[43rem]">
-        <OnboardingCard
-          step={record.step}
-          onBack={back && (() => void save({ step: back }))}
-          backDisabled={saving}
-        >
+        <OnboardingCard step={record.step} onBack={back} backDisabled={saving}>
           {content}
         </OnboardingCard>
       </Section>

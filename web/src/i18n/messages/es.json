@@ -14615,6 +14615,18 @@
       "back": {
         "label": "Atrás"
       },
+      "indexing": {
+        "addAnother": {
+          "label": "Añadir otra fuente"
+        },
+        "description": "Ya puedes chatear. Las respuestas mejoran a medida que llegan más documentos.",
+        "done": "Tu primera fuente está indexada.",
+        "goToChat": {
+          "label": "Ir al chat"
+        },
+        "inProgress": "Indexando tu primera fuente…",
+        "title": "Indexación iniciada"
+      },
       "industry": {
         "choices": {
           "software": "Software",
@@ -14675,7 +14687,17 @@
         "skip": {
           "label": "Lo haré más tarde"
         },
-        "title": "Conecta tu primera fuente"
+        "title": "Conecta tu primera fuente",
+        "upload": {
+          "connectorName": "Archivos subidos",
+          "files": {
+            "label": "Archivos"
+          },
+          "start": {
+            "label": "Empezar a indexar"
+          },
+          "title": "Subir archivos"
+        }
       },
       "teamSize": {
         "choices": {

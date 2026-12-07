@@ -103,7 +103,7 @@ export function credentialPairMetadata(
     // The backend takes one or the other: plain `groups` are Editors.
     ...(manageAccess !== undefined
       ? { groups: [], manage_access: manageAccess }
-      : { groups: groups || null }),
+      : { groups: groups ?? [] }),
     auto_sync_options: autoSyncOptions || null,
     processing_mode: processingMode || "REGULAR",
     // Left out, a private connector gives data access to its groups.

@@ -25,3 +25,6 @@ export function stepNumber(step: OnboardingStep): number | undefined {
   const index = ONBOARDING_STEPS.indexOf(step);
   return index === -1 ? undefined : index + 1;
 }
+
+/** Where onboarding shows; the admin pages bring the creator back here. */
+export const ONBOARDING_PATH = "/app";
