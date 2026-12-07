@@ -15,13 +15,10 @@ export const MESSAGE_FOOTER_REVEAL =
 interface MessageTimeProps {
   timeSent: string;
   /** Matches the row it sits in. `sm` uses the larger body font. */
-  size?: "xs" | "sm";
+  size: "xs" | "sm";
 }
 
-export default function MessageTime({
-  timeSent,
-  size = "xs",
-}: MessageTimeProps) {
+export default function MessageTime({ timeSent, size }: MessageTimeProps) {
   const t = useTranslations("chat.messages.messageTime");
   const format = useFormatter();
   const date = new Date(timeSent);

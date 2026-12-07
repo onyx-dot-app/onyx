@@ -9,7 +9,7 @@ interface MessageSwitcherProps {
   handleNext: () => void;
   disableForStreaming?: boolean;
   /** Matches the row it sits in. `sm` also uses the larger body font. */
-  size?: "xs" | "sm";
+  size: "xs" | "sm";
 }
 
 export default function MessageSwitcher({
@@ -18,7 +18,7 @@ export default function MessageSwitcher({
   handlePrevious,
   handleNext,
   disableForStreaming,
-  size = "xs",
+  size,
 }: MessageSwitcherProps) {
   const t = useTranslations("chat.messages");
   const disabledTooltip = t("messageSwitcher.disabledWhileStreaming.tooltip");
