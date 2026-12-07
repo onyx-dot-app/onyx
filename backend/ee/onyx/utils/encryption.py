@@ -349,10 +349,12 @@ def decrypt_with_keyring(keyring: Keyring, data: bytes) -> DecryptedValue:
     return _decrypt_legacy(keyring, data)
 
 
+# IMPORTANT DO NOT DELETE, THIS IS USED BY fetch_versioned_implementation
 def _encrypt_string(input_str: str) -> bytes:
     return encrypt_with_keyring(get_keyring(), input_str)
 
 
+# IMPORTANT DO NOT DELETE, THIS IS USED BY fetch_versioned_implementation
 def _decrypt_bytes(input_bytes: bytes) -> str:
     return decrypt_with_keyring(get_keyring(), input_bytes).plaintext
 
@@ -367,6 +369,7 @@ def describe_keyring(keyring: Keyring) -> str:
     return f"readable key ids {sorted(keyring.keys)}, writes {write_mode}"
 
 
+# IMPORTANT DO NOT DELETE, THIS IS USED BY fetch_versioned_implementation
 def _validate_encryption_configuration() -> None:
     """Fail a process at startup when its encryption settings are unusable."""
     keyring = get_keyring()

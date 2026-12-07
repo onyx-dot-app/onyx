@@ -21,18 +21,21 @@ _ENCRYPTION_CONFIGURED = bool(
 )
 
 
+# IMPORTANT DO NOT DELETE, THIS IS USED BY fetch_versioned_implementation
 def _encrypt_string(input_str: str) -> bytes:
     if _ENCRYPTION_CONFIGURED:
         logger.warning("MIT version of Onyx does not support encryption of secrets.")
     return input_str.encode()
 
 
+# IMPORTANT DO NOT DELETE, THIS IS USED BY fetch_versioned_implementation
 def _decrypt_bytes(input_bytes: bytes) -> str:
     if _ENCRYPTION_CONFIGURED:
         logger.warning("MIT version of Onyx does not support decryption of secrets.")
     return input_bytes.decode()
 
 
+# IMPORTANT DO NOT DELETE, THIS IS USED BY fetch_versioned_implementation
 def _validate_encryption_configuration() -> None:
     if _ENCRYPTION_CONFIGURED:
         logger.warning(
