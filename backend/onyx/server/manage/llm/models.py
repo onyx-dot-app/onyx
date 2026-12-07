@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from onyx.db.enums import LLMModelFlowType
+from onyx.db.enums import LLMModelFlowType, LLMProviderPurpose, ModelRole
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.api_surfaces import resolve_api_surface
@@ -21,6 +21,7 @@ from onyx.llm.model_capabilities import (
 from onyx.llm.model_capabilities import (
     model_identity_names as resolve_model_identity_names,
 )
+from onyx.llm.model_catalog import voice_catalog_model
 from onyx.llm.models import (
     ReasoningEffort,
     parse_user_selectable_reasoning_effort,
@@ -57,6 +58,57 @@ def ensure_default_within_max(
         )
 
 
+# Shown for a stored api_secret, which is never returned in clear.
+STORED_API_SECRET_PLACEHOLDER = "********"
+_VOICE_CONFIG_CREDENTIAL_KEYS = frozenset({"api_key", "api_secret"})
+
+
+def _contains_credential_key(value: dict[str, Any] | list[Any]) -> bool:
+    items = value.items() if isinstance(value, dict) else enumerate(value)
+    for key, nested in items:
+        if isinstance(key, str) and key.lower() in _VOICE_CONFIG_CREDENTIAL_KEYS:
+            return True
+        if isinstance(nested, (dict, list)) and _contains_credential_key(nested):
+            return True
+    return False
+
+
+def reject_voice_config_credentials(
+    voice_config: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    """Credentials live only in the encrypted api_key / api_secret columns."""
+    if voice_config is not None and _contains_credential_key(voice_config):
+        raise OnyxError(
+            OnyxErrorCode.VALIDATION_ERROR,
+            "voice_config cannot contain API credentials.",
+        )
+    return voice_config
+
+
+def _strip_credentials(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: _strip_credentials(nested)
+            for key, nested in value.items()
+            if not (
+                isinstance(key, str) and key.lower() in _VOICE_CONFIG_CREDENTIAL_KEYS
+            )
+        }
+    if isinstance(value, list):
+        return [_strip_credentials(item) for item in value]
+    return value
+
+
+def voice_config_to_view(
+    voice_config: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    """The stored voice settings, with any credential key an old row holds
+    removed."""
+    if voice_config is None:
+        return None
+    return _strip_credentials(voice_config)
+
+
 class CustomProviderOption(BaseModel):
     """A provider slug + human-friendly label for the custom-provider picker."""
 
@@ -70,10 +122,13 @@ class TestLLMRequest(BaseModel):
     provider: str
     model: str
     api_key: str | None = None
-    zoom_voice_provider_id: int | None = None
+    api_secret: str | None = None
     api_base: str | None = None
     api_version: str | None = None
     custom_config: dict[str, str] | None = None
+    voice_config: dict[str, Any] | None = None
+    # The section the provider serves. Unset, a saved provider's own is used.
+    purpose: LLMProviderPurpose | None = None
 
     # model level
     deployment_name: str | None = None
@@ -81,6 +136,14 @@ class TestLLMRequest(BaseModel):
     # if try and use the existing API/custom config key
     api_key_changed: bool
     custom_config_changed: bool
+    api_secret_changed: bool = False
+
+    @field_validator("voice_config")
+    @classmethod
+    def _reject_voice_config_credentials(
+        cls, value: dict[str, Any] | None
+    ) -> dict[str, Any] | None:
+        return reject_voice_config_credentials(value)
 
     @field_validator("provider", mode="before")
     @classmethod
@@ -157,10 +220,14 @@ class LLMProvider(BaseModel):
     name: str | None = None
     provider: str
     api_key: str | None = None
-    zoom_voice_provider_id: int | None = None
+    # Second credential for providers that sign with a key pair (Zoom). Write
+    # only: views return STORED_API_SECRET_PLACEHOLDER when one is stored.
+    api_secret: str | None = None
     api_base: str | None = None
     api_version: str | None = None
     custom_config: dict[str, str] | None = None
+    # Voice settings (language, stt_languages, speech_region, default_voice).
+    voice_config: dict[str, Any] | None = None
     is_public: bool = True
     is_auto_mode: bool = False
     groups: list[int] = Field(default_factory=list)
@@ -174,8 +241,9 @@ class DecisionProviderConnection(BaseModel):
     name: str | None = None
     provider: str
     api_key: str | None = None
-    zoom_voice_provider_id: int | None = None
     api_key_changed: bool = False
+    api_secret: str | None = None
+    api_secret_changed: bool = False
     api_base: str | None = None
     api_version: str | None = None
     custom_config: dict[str, str] | None = None
@@ -184,6 +252,11 @@ class DecisionProviderConnection(BaseModel):
 
 class DecisionProviderUpsertRequest(DecisionProviderConnection):
     selected_model_names: list[str]
+    # Admin names of selected models, by model name. None clears a name. A
+    # selected model left out keeps its stored name.
+    custom_display_names: dict[str, str | None] = {}
+    # Defaults this save moves or clears, as in LLMProviderUpsertRequest.
+    default_changes: dict[ModelRole, "DefaultModelRequest | None"] = {}
 
 
 class TestDecisionProviderRequest(DecisionProviderConnection):
@@ -195,6 +268,7 @@ class LLMProviderUpsertRequest(LLMProvider):
     # for default providers, the built-in model names are used
     id: int | None = None
     api_key_changed: bool = False
+    api_secret_changed: bool = False
     custom_config_changed: bool = False
     # The write replaces model_configurations, and the read hides obsolete and
     # dated-duplicate models, so a read-modify-write drops the hidden rows. With
@@ -202,6 +276,21 @@ class LLMProviderUpsertRequest(LLMProvider):
     # only adds or updates.
     keep_existing_models: bool = False
     model_configurations: list["ModelConfigurationUpsertRequest"] = []
+    # Deployment defaults this save moves (a model) or clears (None), by role.
+    # A save that hides or removes a role's model names each such role here;
+    # the changes apply in the same transaction, and a role listed here never
+    # blocks the save.
+    default_changes: dict[ModelRole, "DefaultModelRequest | None"] = {}
+    # Image models this save connects, disconnects or renames, in the same
+    # transaction. Image models not listed stay as they are.
+    image_models: list["ImageModelRequest"] = []
+    # A model of this provider to make the chat default, if it can serve chat:
+    # a first provider's model, whose capabilities the client cannot know.
+    chat_default_candidate: str | None = None
+    # The section a new provider serves (chat or voice; decision providers save
+    # through PUT /decision-provider). None takes the type's first one. An
+    # update keeps the stored purpose and refuses another.
+    purpose: LLMProviderPurpose | None = None
 
     @model_validator(mode="after")
     def validate_typesafe_configuration(self) -> LLMProviderUpsertRequest:
@@ -215,6 +304,13 @@ class LLMProviderUpsertRequest(LLMProvider):
             self.is_auto_mode = False
         return self
 
+    @field_validator("voice_config")
+    @classmethod
+    def _reject_voice_config_credentials(
+        cls, value: dict[str, Any] | None
+    ) -> dict[str, Any] | None:
+        return reject_voice_config_credentials(value)
+
     @field_validator("provider", mode="before")
     @classmethod
     def normalize_provider(cls, value: str) -> str:
@@ -226,6 +322,9 @@ class LLMProviderView(LLMProvider):
     """Stripped down representation of LLMProvider for display / limited access info only"""
 
     id: int
+    # The AI Providers section this row serves; its models carry only that
+    # section's capabilities.
+    purpose: LLMProviderPurpose = LLMProviderPurpose.CHAT
     model_configurations: list["ModelConfigurationView"]
     # Set when the response holds only a page of the models (the admin
     # listing with page_models). None means every model is included.
@@ -238,6 +337,8 @@ class LLMProviderView(LLMProvider):
         include_api_key: bool = True,
         model_configurations: list["ModelConfigurationModel"] | None = None,
         next_model_configuration_offset: int | None = None,
+        include_image_generation_models: bool = False,
+        include_voice_models: bool = False,
     ) -> "LLMProviderView":
         # ``model_configurations`` is one page of the provider's rows when the
         # caller paged them, otherwise the loaded relationship is used.
@@ -280,12 +381,17 @@ class LLMProviderView(LLMProvider):
             name=llm_provider_model.name,
             provider=provider,
             api_key=api_key,
-            zoom_voice_provider_id=llm_provider_model.zoom_voice_provider_id,
+            api_secret=(
+                STORED_API_SECRET_PLACEHOLDER if llm_provider_model.api_secret else None
+            ),
             api_base=llm_provider_model.api_base,
             api_version=llm_provider_model.api_version,
             custom_config=llm_provider_model.custom_config,
+            voice_config=voice_config_to_view(llm_provider_model.voice_config),
             is_public=llm_provider_model.is_public,
             is_auto_mode=llm_provider_model.is_auto_mode,
+            # An unsaved row has no purpose yet; the column default is chat.
+            purpose=llm_provider_model.purpose or LLMProviderPurpose.CHAT,
             groups=groups,
             personas=personas,
             deployment_name=llm_provider_model.deployment_name,
@@ -299,6 +405,8 @@ class LLMProviderView(LLMProvider):
                 use_stored_display_name=llm_provider_model.custom_config is not None,
                 custom_config=llm_provider_model.custom_config,
                 deployment_name=llm_provider_model.deployment_name,
+                include_image_generation=include_image_generation_models,
+                include_voice=include_voice_models,
             ),
             next_model_configuration_offset=next_model_configuration_offset,
         )
@@ -309,6 +417,10 @@ class ModelConfigurationUpsertRequest(BaseModel):
     is_visible: bool
     supports_decisions: bool | None = None
     supports_chat: bool | None = None
+    # Speech to text / text to speech. None keeps the stored capability, or
+    # takes the voice catalog's for a new model.
+    supports_stt: bool | None = None
+    supports_tts: bool | None = None
     max_input_tokens: int | None = None
     supports_image_input: bool | None = None
     supports_reasoning: bool | None = None
@@ -377,6 +489,10 @@ class ModelConfigurationView(BaseModel):
     is_visible: bool
     supports_decisions: bool = False
     supports_chat: bool = True
+    # Linked for image generation (the image_generation flow).
+    supports_image_generation: bool = False
+    supports_stt: bool = False
+    supports_tts: bool = False
     max_input_tokens: int | None = None
     # The persisted override/source value, before static-provider capability
     # enrichment. Internal consumers use this to distinguish an intentional
@@ -425,6 +541,29 @@ class ModelConfigurationView(BaseModel):
             resolve_api_surface(provider_name, custom_config),
         )
 
+        flows = model_configuration_model.llm_model_flow_types
+        voice_model = voice_catalog_model(provider_name, model_configuration_model.name)
+        if (LLMModelFlowType.STT in flows or LLMModelFlowType.TTS in flows) and not (
+            set(flows) - {LLMModelFlowType.STT, LLMModelFlowType.TTS}
+        ):
+            # A voice model: no chat metadata, its name from the voice catalog.
+            return cls(
+                id=model_configuration_model.id,
+                name=model_configuration_model.name,
+                supports_chat=False,
+                supports_stt=LLMModelFlowType.STT in flows,
+                supports_tts=LLMModelFlowType.TTS in flows,
+                is_visible=model_configuration_model.is_visible,
+                max_input_tokens=None,
+                supports_image_input=False,
+                display_name=(
+                    voice_model.display_name
+                    if voice_model
+                    else model_configuration_model.display_name
+                ),
+                custom_display_name=model_configuration_model.custom_display_name,
+            )
+
         # For dynamic providers (OpenRouter, Bedrock, Ollama) and custom-config
         # providers, use the display_name stored in DB. Skip LiteLLM parsing.
         if (
@@ -441,6 +580,12 @@ class ModelConfigurationView(BaseModel):
                 supports_decisions=LLMModelFlowType.DECISION
                 in model_configuration_model.llm_model_flow_types,
                 supports_chat=LLMModelFlowType.CHAT
+                in model_configuration_model.llm_model_flow_types,
+                supports_image_generation=LLMModelFlowType.IMAGE_GENERATION
+                in model_configuration_model.llm_model_flow_types,
+                supports_stt=LLMModelFlowType.STT
+                in model_configuration_model.llm_model_flow_types,
+                supports_tts=LLMModelFlowType.TTS
                 in model_configuration_model.llm_model_flow_types,
                 is_visible=model_configuration_model.is_visible,
                 max_input_tokens=model_configuration_model.max_input_tokens,
@@ -512,6 +657,12 @@ class ModelConfigurationView(BaseModel):
             supports_decisions=LLMModelFlowType.DECISION
             in model_configuration_model.llm_model_flow_types,
             supports_chat=LLMModelFlowType.CHAT
+            in model_configuration_model.llm_model_flow_types,
+            supports_image_generation=LLMModelFlowType.IMAGE_GENERATION
+            in model_configuration_model.llm_model_flow_types,
+            supports_stt=LLMModelFlowType.STT
+            in model_configuration_model.llm_model_flow_types,
+            supports_tts=LLMModelFlowType.TTS
             in model_configuration_model.llm_model_flow_types,
             is_visible=model_configuration_model.is_visible,
             max_input_tokens=(
@@ -746,12 +897,39 @@ class DefaultModel(BaseModel):
         )
 
 
+class DefaultModelRequest(BaseModel):
+    """A role's new model in a provider save. With no provider_id, the model
+    is on the provider being saved, which a new provider has no id for yet."""
+
+    provider_id: int | None = None
+    model_name: str
+
+
+class ImageModelRequest(BaseModel):
+    """One of a provider's image models, as a provider save leaves it."""
+
+    name: str
+    connected: bool
+    # The admin's name. Saved only for a connected model; an absent field
+    # keeps the stored name, and null clears it.
+    custom_display_name: str | None = None
+
+
+class DefaultModelChanges(BaseModel):
+    """Roles to move (a model) or clear (None) in one transaction: e.g.
+    before a provider that holds them is deleted."""
+
+    default_changes: dict[ModelRole, DefaultModel | None]
+
+
 class LLMProviderResponse(BaseModel, Generic[T]):
     providers: list[T]
     default_text: DefaultModel | None = None
     default_vision: DefaultModel | None = None
     default_chat_naming: DefaultModel | None = None
     default_search_selection: DefaultModel | None = None
+    default_stt: DefaultModel | None = None
+    default_tts: DefaultModel | None = None
 
     @classmethod
     def from_models(
@@ -761,6 +939,8 @@ class LLMProviderResponse(BaseModel, Generic[T]):
         default_vision: DefaultModel | None = None,
         default_chat_naming: DefaultModel | None = None,
         default_search_selection: DefaultModel | None = None,
+        default_stt: DefaultModel | None = None,
+        default_tts: DefaultModel | None = None,
     ) -> LLMProviderResponse[T]:
         return cls(
             providers=providers,
@@ -768,7 +948,16 @@ class LLMProviderResponse(BaseModel, Generic[T]):
             default_vision=default_vision,
             default_chat_naming=default_chat_naming,
             default_search_selection=default_search_selection,
+            default_stt=default_stt,
+            default_tts=default_tts,
         )
+
+
+class VoiceOption(BaseModel):
+    """A voice a text-to-speech provider offers."""
+
+    id: str
+    name: str
 
 
 class ModelConfigurationPage(BaseModel):
@@ -792,12 +981,6 @@ class ModelConfigurationPage(BaseModel):
             ),
             next_offset=next_offset,
         )
-
-
-class DecisionModelResponse(BaseModel):
-    model: DefaultModel | None
-    providers: list[LLMProviderView]
-    supported_providers: list[str]
 
 
 class SyncModelEntry(BaseModel):

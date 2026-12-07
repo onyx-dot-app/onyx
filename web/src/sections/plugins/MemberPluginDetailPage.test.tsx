@@ -403,7 +403,7 @@ test("a synced plugin says it changes in GitHub and hides restore and publish", 
       "This plugin syncs from GitHub, so you change it in GitHub."
     )
   ).toBeInTheDocument();
-  expect(await screen.findByText("Version 1")).toBeInTheDocument();
+  expect(await screen.findByText("v1")).toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Restore version 1" })
   ).not.toBeInTheDocument();

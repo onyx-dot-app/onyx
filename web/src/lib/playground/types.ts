@@ -16,6 +16,8 @@ export enum PlaygroundRestrictedFeature {
   LLM_GATEWAY = "llm_gateway",
   SERVICE_ACCOUNT_KEYS = "service_account_keys",
   EMBEDDING = "embedding",
+  /** The web connector's recursive crawl mode; single page and sitemap stay. */
+  RECURSIVE_CRAWL = "recursive_crawl",
 }
 
 /** Why a feature is restricted: picks the one line the notice shows. */
@@ -54,4 +56,6 @@ export const PLAYGROUND_FEATURE_REASON: Record<
   [PlaygroundRestrictedFeature.SERVICE_ACCOUNT_KEYS]:
     PlaygroundRestrictionReason.SWITCHED_OFF,
   [PlaygroundRestrictedFeature.EMBEDDING]: PlaygroundRestrictionReason.OWN_KEYS,
+  [PlaygroundRestrictedFeature.RECURSIVE_CRAWL]:
+    PlaygroundRestrictionReason.SWITCHED_OFF,
 };

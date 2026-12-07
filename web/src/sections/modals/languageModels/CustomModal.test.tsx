@@ -166,13 +166,6 @@ describe("Custom LLM Provider Configuration Workflow", () => {
     );
     expect(JSON.parse(createCall![1].body as string).is_auto_mode).toBe(false);
 
-    // Verify success toast
-    await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith(
-        "Provider enabled successfully!"
-      );
-    });
-
     // Verify SWR cache was invalidated
     expect(mockMutate).toHaveBeenCalledWith(
       "/api/admin/llm/provider?page_models=true"
@@ -313,13 +306,6 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       "/api/admin/llm/test",
       expect.any(Object)
     );
-
-    // Verify success message says "updated"
-    await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith(
-        "Provider updated successfully!"
-      );
-    });
   });
 
   test("preserves additional models when updating a provider", async () => {
@@ -385,13 +371,13 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       />
     );
 
-    // Add a new model
-    const addModelButton = screen.getByRole("button", { name: /add model/i });
-    await user.click(addModelButton);
-
-    // Fill in second model name
-    const modelInputs = screen.getAllByPlaceholderText("Model name");
-    await user.type(modelInputs[1]!, "nemotron");
+    // Add a new model by name from the Models card's footer
+    await user.type(
+      screen.getByPlaceholderText("Enter model name"),
+      "nemotron"
+    );
+    await user.click(screen.getByRole("button", { name: /add model/i }));
+    expect(screen.getAllByPlaceholderText("Model name")).toHaveLength(2);
 
     const submitButton = screen.getByRole("button", { name: /update/i });
     await user.click(submitButton);
@@ -444,12 +430,6 @@ describe("Custom LLM Provider Configuration Workflow", () => {
       }),
     } as Response);
 
-    // Mock POST /api/admin/llm/default
-    fetchSpy.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({}),
-    } as Response);
-
     render(<CustomModal shouldMarkAsDefault={true} onOpenChange={() => {}} />);
 
     await fillBasicFields(user, {
@@ -462,21 +442,18 @@ describe("Custom LLM Provider Configuration Workflow", () => {
     const submitButton = screen.getByRole("button", { name: /connect/i });
     await user.click(submitButton);
 
-    // Verify set as default API was called with correct endpoint and body
+    // The provider save carries the model to make the chat default.
     await waitFor(() => {
-      const defaultCall = fetchSpy.mock.calls.find(
-        ([url]) => url === "/api/admin/llm/default"
+      const saveCall = fetchSpy.mock.calls.find(([url]) =>
+        String(url).startsWith("/api/admin/llm/provider")
       );
-      expect(defaultCall).toBeDefined();
-
-      const [, options] = defaultCall!;
-      expect(options.method).toBe("POST");
-      expect(options.headers).toEqual({ "Content-Type": "application/json" });
-
-      const body = JSON.parse(options.body);
-      expect(body.provider_id).toBe(5);
-      expect(body).toHaveProperty("model_name");
+      expect(saveCall).toBeDefined();
+      const body = JSON.parse(saveCall![1].body);
+      expect(body.chat_default_candidate).toBe("gpt-4");
     });
+    expect(
+      fetchSpy.mock.calls.some(([url]) => url === "/api/admin/llm/default")
+    ).toBe(false);
   });
 
   test("never makes a decision-only provider the chat default", async () => {

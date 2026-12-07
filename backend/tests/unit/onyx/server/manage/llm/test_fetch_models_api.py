@@ -14,7 +14,7 @@ from unittest.mock import MagicMock, patch
 import httpx
 import pytest
 
-from onyx.db.enums import LLMModelFlowType
+from onyx.db.enums import LLMModelFlowType, LLMProviderPurpose
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.llm.models import (
     BedrockModelsRequest,
@@ -156,6 +156,8 @@ class TestGetOllamaAvailableModels:
         mock_session = MagicMock()
         mock_provider = MagicMock()
         mock_provider.id = 1
+        # Discovery syncs models onto chat rows only.
+        mock_provider.purpose = LLMProviderPurpose.CHAT
         mock_provider.model_configurations = []
 
         with (
@@ -453,6 +455,7 @@ class TestGetOpenRouterAvailableModels:
         mock_provider = MagicMock()
         mock_provider.id = 1
         mock_provider.provider = "openrouter"
+        mock_provider.purpose = LLMProviderPurpose.CHAT
         mock_provider.model_configurations = []
 
         with (
@@ -509,6 +512,7 @@ class TestGetOpenRouterAvailableModels:
         mock_provider = MagicMock()
         mock_provider.id = 1
         mock_provider.provider = "openrouter"
+        mock_provider.purpose = LLMProviderPurpose.CHAT
         mock_provider.model_configurations = [existing_model]
 
         with (
@@ -931,6 +935,8 @@ class TestGetLMStudioAvailableModels:
         mock_session = MagicMock()
         mock_provider = MagicMock()
         mock_provider.id = 1
+        # Discovery syncs models onto chat rows only.
+        mock_provider.purpose = LLMProviderPurpose.CHAT
         mock_provider.model_configurations = []
 
         response = {

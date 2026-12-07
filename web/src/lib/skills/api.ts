@@ -6,6 +6,7 @@
  * them to `toast.error` directly.
  */
 
+import { downloadFile } from "@/lib/download";
 import { errorHandlingFetchWith, FetchError } from "@/lib/fetcher";
 import type {
   PluginUploadPreview,
@@ -307,6 +308,17 @@ export async function restorePluginVersion(
       base_version_id: baseVersionId,
     }
   );
+}
+
+/** Downloads the ZIP of one version as `<name>-v<number>.zip`. */
+export function downloadPluginVersion(
+  pluginId: string,
+  name: string,
+  version: { id: string; version_number: number }
+): void {
+  downloadFile(`${name}-v${version.version_number}.zip`, {
+    url: `${SWR_KEYS.pluginVersion(pluginId, version.id)}/bundle`,
+  });
 }
 
 /** Publish the current version: a first publish, or a publish update. Under

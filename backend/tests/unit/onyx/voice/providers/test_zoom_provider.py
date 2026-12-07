@@ -9,7 +9,7 @@ import aiohttp
 import jwt
 import pytest
 
-from onyx.db.models import VoiceProvider
+from onyx.db.models import LLMProvider
 from onyx.server.manage.voice.websocket_api import (
     StreamingTranscriptionFailed,
     handle_streaming_transcription,
@@ -875,17 +875,16 @@ def test_factory_extracts_key_and_secret_and_uses_fixed_api_base() -> None:
 
     provider_model = SimpleNamespace(
         name="Zoom",
-        provider_type="zoom",
+        provider="zoom_ai",
         api_base="https://should-not-be-used.example",
-        custom_config={"language": "es-ES"},
-        stt_model=ZOOM_STT_MODEL,
-        tts_model=None,
-        default_voice=None,
+        voice_config={"language": "es-ES"},
     )
     provider_model.api_key = FakeSensitive("key")
     provider_model.api_secret = FakeSensitive("secret")
 
-    provider = get_voice_provider(cast(VoiceProvider, provider_model))
+    provider = get_voice_provider(
+        cast(LLMProvider, provider_model), stt_model=ZOOM_STT_MODEL
+    )
 
     assert isinstance(provider, ZoomVoiceProvider)
     assert provider.api_key == "key"

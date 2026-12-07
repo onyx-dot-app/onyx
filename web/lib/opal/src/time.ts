@@ -12,12 +12,42 @@ function relativeTimeFormatter(locale: string): Intl.RelativeTimeFormat {
   return formatter;
 }
 
+// Narrow unit formatters ("5h") for compact `timeAgo`, reused per locale.
+const compactUnitFormatters = new Map<string, Intl.NumberFormat>();
+
+function compactUnitFormatter(
+  locale: string,
+  unit: "minute" | "hour" | "day"
+): Intl.NumberFormat {
+  const key = `${locale}:${unit}`;
+  let formatter = compactUnitFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, {
+      style: "unit",
+      unit,
+      unitDisplay: "narrow",
+    });
+    compactUnitFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
 /**
  * Formats how long ago a date was, e.g. "12 days ago", or null without a date.
+ *
+ * With `compact`, it is a narrow unit: "42m", "5h", "12d". Days are the largest
+ * unit, since a narrow month reads like minutes. Under a minute it is null, so
+ * the caller shows its own word for "now".
+ *
+ * Pass `now` when a component re-renders on a timer, so a memoized render still
+ * reads the new time. With `useNowMinute`'s clock minute, the label can read up
+ * to a minute behind.
  */
 export function timeAgo(
   dateString: string | undefined | null,
-  locale: string
+  locale: string,
+  compact = false,
+  now: number = Date.now()
 ): string | null {
   if (!dateString) {
     return null;
@@ -28,9 +58,20 @@ export function timeAgo(
     return null;
   }
 
-  const formatter = relativeTimeFormatter(locale);
   // Clamped so clock skew on a stored timestamp never reads as "in 5 seconds".
-  const secondsDiff = Math.max(0, Math.floor((Date.now() - time) / 1000));
+  const secondsDiff = Math.max(0, Math.floor((now - time) / 1000));
+
+  if (compact) {
+    const minutes = Math.floor(secondsDiff / 60);
+    if (minutes < 1) return null;
+    if (minutes < 60)
+      return compactUnitFormatter(locale, "minute").format(minutes);
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return compactUnitFormatter(locale, "hour").format(hours);
+    return compactUnitFormatter(locale, "day").format(Math.floor(hours / 24));
+  }
+
+  const formatter = relativeTimeFormatter(locale);
 
   if (secondsDiff < 60) {
     return formatter.format(-secondsDiff, "second");

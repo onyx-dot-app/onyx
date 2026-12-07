@@ -42,6 +42,7 @@ it again.
 from alembic import op
 import sqlalchemy as sa
 
+from onyx.db.engine.migration_catalog import column_names
 from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 from onyx.db.enums import CCPairRunKind, IndexAttemptErrorResolvedReason
 
@@ -91,9 +92,7 @@ def _close_errors_under_resolved_runs() -> None:
 
 def upgrade() -> None:
     def add_resolution() -> None:
-        existing: set[str] = {
-            column["name"] for column in sa.inspect(op.get_bind()).get_columns(_TABLE)
-        }
+        existing = column_names(op.get_bind(), _TABLE)
         for column in (
             sa.Column(
                 "resolved_reason",

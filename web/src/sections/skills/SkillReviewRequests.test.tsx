@@ -68,18 +68,38 @@ describe("SkillReviewRequests", () => {
           }),
         ];
       }
-      if (url === "/api/plugins/skill-1/versions/version-1") {
-        return {
+      const files: Record<string, unknown> = {
+        "/api/plugins/skill-1/versions/version-1": {
           description: "Writes reports.",
           instructions_markdown: "Report writer instructions.",
-        };
-      }
-      if (url === "/api/plugins/skill-2/versions/version-9") {
-        return {
+          files: [{ path: "templates/report.md", size: 2048 }],
+          plugin: null,
+        },
+        "/api/plugins/skill-2/versions/version-9": {
           description: "Writes the weekly report.",
           instructions_markdown: "Weekly report instructions.",
-        };
-      }
+          files: [{ path: "chart.py", size: 300 }],
+          plugin: null,
+        },
+        "/api/plugins/skill-2/versions/version-9/changes": [
+          { path: "SKILL.md", status: "modified", size: 40 },
+          { path: "chart.py", status: "added", size: 300 },
+          { path: "old.csv", status: "removed", size: 10 },
+        ],
+        "/api/plugins/skill-1/versions/version-1/file?path=SKILL.md": {
+          text: "---\nname: report-writer\nlicense: MIT\n---\nReport writer instructions.",
+          published_text: null,
+        },
+        "/api/plugins/skill-2/versions/version-9/file?path=SKILL.md": {
+          text: "# Weekly report\nNew step.\n",
+          published_text: "# Weekly report\nOld step.\n",
+        },
+        "/api/plugins/skill-2/versions/version-9/file?path=chart.py": {
+          text: "import csv\nplot()\n",
+          published_text: null,
+        },
+      };
+      if (url in files) return files[url];
       throw new Error(`unexpected ${url}`);
     });
     mockReviewSkillVersion.mockReset().mockResolvedValue({});
@@ -100,11 +120,10 @@ describe("SkillReviewRequests", () => {
     expect(mockFetch).toHaveBeenCalledWith("/api/plugins/review-requests");
   });
 
-  it("opens a review with the version content before any decision", async () => {
+  it("lists an update's files beside the selected file's diff", async () => {
     const user = setupUser();
     render(<SkillReviewRequests onReviewed={jest.fn()} />);
     await openRequests();
-
     await user.click(
       await screen.findByRole("button", { name: "Review weekly-report" })
     );
@@ -112,14 +131,123 @@ describe("SkillReviewRequests", () => {
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveAccessibleName(/^weekly-report/);
     expect(dialog).toHaveAccessibleDescription("v3 · Update from v2");
+    // SKILL.md, which the preview does not list, opens first on its diff.
     expect(
-      await within(dialog).findByText("Weekly report instructions.")
+      within(dialog).getByRole("button", { name: /SKILL\.md/ })
     ).toBeVisible();
-    expect(within(dialog).getByText("Writes the weekly report.")).toBeVisible();
-    expect(mockFetch).toHaveBeenCalledWith(
-      "/api/plugins/skill-2/versions/version-9"
-    );
+    expect(await within(dialog).findByText("New step.")).toBeVisible();
+    expect(within(dialog).getByText("Old step.")).toBeVisible();
+
+    await user.click(within(dialog).getByRole("button", { name: /chart\.py/ }));
+    expect(await within(dialog).findByText("plot()")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: /old\.csv/ }));
+    expect(
+      within(dialog).getByText("This version removes this file.")
+    ).toBeVisible();
+    expect(
+      within(dialog).getByRole("button", { name: "Download ZIP" })
+    ).toBeVisible();
     expect(mockReviewSkillVersion).not.toHaveBeenCalled();
+  });
+
+  it("shows a first publish's SKILL.md as stored, with its files", async () => {
+    const user = setupUser();
+    render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
+    await user.click(
+      await screen.findByRole("button", { name: "Review report-writer" })
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("license: MIT")).toBeVisible();
+    expect(
+      within(dialog).getByRole("button", { name: /templates\/report\.md/ })
+    ).toBeVisible();
+    expect(mockFetch).not.toHaveBeenCalledWith(
+      "/api/plugins/skill-1/versions/version-1/changes"
+    );
+  });
+
+  it("lists exactly a plugin's own files", async () => {
+    const user = setupUser();
+    const files = {
+      "/api/plugins/review-requests": [
+        request({ skill_id: "plugin-1", version_id: "version-5" }),
+      ],
+      "/api/plugins/plugin-1/versions/version-5": {
+        description: "A plugin.",
+        instructions_markdown: "",
+        files: [
+          { path: "README.md", size: 10 },
+          { path: "SKILL.md", size: 20 },
+          { path: "skills/notes/SKILL.md", size: 30 },
+        ],
+        plugin: { skills: [], integrations: [], manifest: null },
+      },
+      "/api/plugins/plugin-1/versions/version-5/file?path=SKILL.md": {
+        text: "The plugin's root skill.",
+        published_text: null,
+      },
+    };
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url in files) return files[url as keyof typeof files];
+      throw new Error(`unexpected ${url}`);
+    });
+    render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
+    await user.click(
+      await screen.findByRole("button", { name: "Review report-writer" })
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    // A root SKILL.md the plugin has opens first and is listed once.
+    expect(
+      await within(dialog).findByText("The plugin's root skill.")
+    ).toBeVisible();
+    expect(
+      within(dialog).getAllByRole("button", { name: /^SKILL\.md/ })
+    ).toHaveLength(1);
+    expect(
+      within(dialog).getByRole("button", { name: /skills\/notes\/SKILL\.md/ })
+    ).toBeVisible();
+  });
+
+  it("shows at most 2,000 lines of a long file", async () => {
+    const user = setupUser();
+    const long = Array.from({ length: 2500 }, (_, i) => `row ${i + 1}`).join(
+      "\n"
+    );
+    const files: Record<string, unknown> = {
+      "/api/plugins/review-requests": [request()],
+      "/api/plugins/skill-1/versions/version-1": {
+        description: "Writes reports.",
+        instructions_markdown: "",
+        files: [],
+        plugin: null,
+      },
+      "/api/plugins/skill-1/versions/version-1/file?path=SKILL.md": {
+        text: long,
+        published_text: null,
+      },
+    };
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url in files) return files[url];
+      throw new Error(`unexpected ${url}`);
+    });
+    render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
+    await user.click(
+      await screen.findByRole("button", { name: "Review report-writer" })
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("row 2000")).toBeVisible();
+    expect(within(dialog).queryByText("row 2001")).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "Showing the first 2,000 lines. Download the ZIP to see the whole file."
+      )
+    ).toBeVisible();
   });
 
   it("approves a request from the review and refreshes the skills", async () => {
@@ -132,7 +260,7 @@ describe("SkillReviewRequests", () => {
       await screen.findByRole("button", { name: "Review weekly-report" })
     );
     const dialog = await screen.findByRole("dialog");
-    await within(dialog).findByText("Weekly report instructions.");
+    await within(dialog).findByText("New step.");
     await user.click(within(dialog).getByRole("button", { name: "Approve" }));
 
     await waitFor(() =>
