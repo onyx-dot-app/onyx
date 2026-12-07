@@ -90,16 +90,16 @@ export default function MemoriesModal({
 
   return (
     <Modal open onOpenChange={(open) => !open && close?.()}>
-      <Modal.Content width="lg" height="lg">
+      <Modal.Content width="lg" height="full">
         <Modal.Header
           icon={SvgBrain}
           title={t("title")}
           description={t("modal.description", { appName })}
           onClose={close}
         />
-        <Modal.Body padding={2}>
+        <Modal.Body padding={2} height="full">
           <SplitCard
-            minHeight={28}
+            fill
             aside={
               <Section gap={0.25} alignItems="stretch" height="auto">
                 {files.some((file) => file.path === MEMORY_INDEX) && (
