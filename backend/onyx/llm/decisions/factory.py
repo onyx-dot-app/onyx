@@ -3,20 +3,21 @@ from functools import partial
 from sqlalchemy.orm import Session
 
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.voice import fetch_voice_provider_by_id
+from onyx.db.voice import fetch_zoom_credential_provider
 from onyx.llm.decisions.client import DEFAULT_DECISION_TIMEOUT_S, DecisionClient
 from onyx.llm.decisions.models import DecisionProvider
-from onyx.voice.interface import normalize_provider_type
 from onyx.voice.providers.zoom import build_zoom_scribe_jwt
 
 
 def validate_zoom_voice_provider(
     db_session: Session, provider_id: int, *, for_update: bool = False
 ) -> None:
-    provider = fetch_voice_provider_by_id(
+    """Check that `provider_id` is a Zoom provider that holds the Zoom key and
+    secret (the Zoom connection)."""
+    provider = fetch_zoom_credential_provider(
         db_session, provider_id, for_update=for_update
     )
-    if provider is None or normalize_provider_type(provider.provider_type) != "zoom":
+    if provider is None:
         raise ValueError("Select an existing Zoom Scribe connection")
     if not provider.api_key or not provider.api_secret:
         raise ValueError("The Zoom Scribe connection requires an API key and secret")
@@ -24,8 +25,7 @@ def validate_zoom_voice_provider(
 
 def _zoom_decision_token(provider_id: int) -> str:
     with get_session_with_current_tenant() as db_session:
-        validate_zoom_voice_provider(db_session, provider_id)
-        provider = fetch_voice_provider_by_id(db_session, provider_id)
+        provider = fetch_zoom_credential_provider(db_session, provider_id)
         if provider is None or provider.api_key is None or provider.api_secret is None:
             raise ValueError("The Zoom Scribe credentials are no longer available")
         return build_zoom_scribe_jwt(

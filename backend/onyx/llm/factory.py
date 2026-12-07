@@ -24,7 +24,7 @@ from onyx.db.models import ModelConfiguration, Persona, SearchSettings, User
 from onyx.db.search_settings import get_current_search_settings
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.llm.constants import LlmProviderNames
+from onyx.llm.constants import VOICE_ONLY_PROVIDER_NAMES, LlmProviderNames
 from onyx.llm.interfaces import LLM, LlmRequestPolicy
 from onyx.llm.models import ReasoningEffort, UserChatDefaults
 from onyx.llm.multi_llm import LitellmLLM
@@ -564,6 +564,8 @@ def get_llm(
 ) -> LitellmLLM:
     if provider == LlmProviderNames.TYPESAFE:
         raise ValueError("TypeSafe AI does not support chat generation")
+    if provider in VOICE_ONLY_PROVIDER_NAMES:
+        raise ValueError(f"{provider} does not support chat generation")
     if temperature is None:
         temperature = GEN_AI_TEMPERATURE
 

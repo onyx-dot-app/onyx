@@ -54,9 +54,15 @@ def _install_zoom_provider(
     monkeypatch.setattr(
         user_api,
         "fetch_default_stt_provider",
-        lambda _db_session: SimpleNamespace(provider_type="Zoom", api_key="api-key"),
+        lambda _db_session: SimpleNamespace(
+            provider_type="Zoom",
+            model_name="scribe-live",
+            provider=SimpleNamespace(api_key="api-key"),
+        ),
     )
-    monkeypatch.setattr(user_api, "get_voice_provider", lambda _provider_db: provider)
+    monkeypatch.setattr(
+        user_api, "get_voice_provider", lambda *_args, **_kwargs: provider
+    )
 
 
 async def _transcribe(filename: str) -> dict[str, str]:
@@ -142,9 +148,15 @@ async def test_rest_transcribe_skips_admission_for_unconstrained_providers(
     monkeypatch.setattr(
         user_api,
         "fetch_default_stt_provider",
-        lambda _db_session: SimpleNamespace(provider_type="openai", api_key="api-key"),
+        lambda _db_session: SimpleNamespace(
+            provider_type="openai",
+            model_name="scribe-live",
+            provider=SimpleNamespace(api_key="api-key"),
+        ),
     )
-    monkeypatch.setattr(user_api, "get_voice_provider", lambda _provider_db: provider)
+    monkeypatch.setattr(
+        user_api, "get_voice_provider", lambda *_args, **_kwargs: provider
+    )
     acquire = AsyncMock()
     monkeypatch.setattr(user_api, "acquire_voice_session", acquire)
 

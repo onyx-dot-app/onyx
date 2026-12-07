@@ -272,7 +272,13 @@ class LLMProviderView(LLMProvider):
         provider = llm_provider_model.provider
 
         api_key: str | None = None
-        if include_api_key and llm_provider_model.api_key:
+        # A Zoom provider's key belongs to its Zoom connection, which only the
+        # voice API shows and writes.
+        if (
+            include_api_key
+            and llm_provider_model.api_key
+            and provider != LlmProviderNames.ZOOM_AI
+        ):
             # NOTE: this decrypts the stored LLM provider key (chat hot path).
             # No user is in scope here, so attribution relies on
             # request_id / client_ip context. Audit is best-effort and never
@@ -292,7 +298,14 @@ class LLMProviderView(LLMProvider):
             name=llm_provider_model.name,
             provider=provider,
             api_key=api_key,
-            zoom_voice_provider_id=llm_provider_model.zoom_voice_provider_id,
+            # A Zoom provider holds its own Zoom connection, which the voice
+            # API lists under the same id.
+            zoom_voice_provider_id=(
+                llm_provider_model.id
+                if provider == LlmProviderNames.ZOOM_AI
+                and llm_provider_model.api_key is not None
+                else None
+            ),
             api_base=llm_provider_model.api_base,
             api_version=llm_provider_model.api_version,
             custom_config=llm_provider_model.custom_config,
