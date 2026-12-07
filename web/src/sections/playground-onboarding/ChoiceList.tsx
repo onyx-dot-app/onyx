@@ -3,12 +3,12 @@
 import { IconContainer, SelectCard } from "@opal/components";
 import { SvgArrowRight } from "@opal/icons";
 import { CardGrid, ContentAction, Section } from "@opal/layouts";
-import type { IconFunctionComponent } from "@opal/types";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
 
 export interface Choice<T extends string> {
   value: T;
-  title: string;
-  description?: string;
+  title: string | RichStr;
+  description?: string | RichStr;
   icon?: IconFunctionComponent;
 }
 
@@ -37,6 +37,8 @@ export default function ChoiceList<T extends string>({
       padding={layout === "grid" ? 3 : 2}
       rounding={4}
       disabled={disabled}
+      role="button"
+      aria-pressed={choice.value === selected}
       onClick={() => onPick(choice.value)}
     >
       <ContentAction

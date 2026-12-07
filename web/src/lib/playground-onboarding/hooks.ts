@@ -17,8 +17,7 @@ export function usePlaygroundOnboarding() {
     errorHandlingFetcher,
     {
       // Saves write their response into the cache, so a later visit to /app
-      // needs no refetch.
-      revalidateOnFocus: false,
+      // needs no refetch. Focus refetches, so another tab's answers show up.
       revalidateIfStale: false,
       revalidateOnReconnect: false,
       onErrorRetry: skipRetryOnAuthError,

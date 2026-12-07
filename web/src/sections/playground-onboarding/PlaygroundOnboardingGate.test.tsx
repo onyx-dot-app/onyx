@@ -1,7 +1,13 @@
 /**
  * @jest-environment jsdom
  */
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  act,
+  render,
+  screen,
+  setupUser,
+  waitFor,
+} from "@tests/setup/test-utils";
 import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
 import type { PlaygroundOnboarding } from "@/lib/playground-onboarding/types";
 import PlaygroundOnboardingGate from "@/sections/playground-onboarding/PlaygroundOnboardingGate";
@@ -66,7 +72,11 @@ describe("playground onboarding gate", () => {
     const fetchMock = mockFetch({ [`GET ${ONBOARDING_URL}`]: stored });
     render(<PlaygroundOnboardingGate />);
 
+    // Let the record arrive and render before checking that nothing shows.
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await act(async () => {
+      await fetchMock.mock.results[0]?.value;
+    });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

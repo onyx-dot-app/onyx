@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Section, toast } from "@opal/layouts";
 import { useTranslations } from "next-intl";
 import type { KeyedMutator } from "swr";
@@ -34,14 +34,20 @@ interface OnboardingProps {
 function Onboarding({ record, mutate }: OnboardingProps) {
   const t = useTranslations("onboarding.playground");
   const [saving, setSaving] = useState(false);
+  // One save at a time: two would race to set the step. The ref also holds
+  // back a second click in the same tick.
+  const savingRef = useRef(false);
 
   async function save(update: OnboardingUpdate): Promise<void> {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       await mutate(updateOnboarding(update), { revalidate: false });
     } catch {
       toast.error(t("saveFailed.error"));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
@@ -85,6 +91,7 @@ function Onboarding({ record, mutate }: OnboardingProps) {
         <OnboardingCard
           step={record.step}
           onBack={back && (() => void save({ step: back }))}
+          backDisabled={saving}
         >
           {content}
         </OnboardingCard>
