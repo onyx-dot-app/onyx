@@ -11408,6 +11408,61 @@
         "label": "大文字を含む。"
       }
     },
+    "playground": {
+      "about": {
+        "facts": {
+          "answers": {
+            "text": "会社のデータから出典付きで回答"
+          },
+          "models": {
+            "text": "モデル込み、設定は不要"
+          },
+          "people": {
+            "text": "社内の最大5人まで"
+          },
+          "trial": {
+            "text": "14日間のトライアル、カード不要"
+          }
+        },
+        "heading": {
+          "title": "Playgroundでできること"
+        },
+        "limits": {
+          "text": "Playgroundには制限があり、トライアル終了後は7日間読み取り専用になります。長期的なワークスペースにはできませんが、必要であれば数日延長できます。"
+        }
+      },
+      "factsLine": {
+        "text": "14日間のトライアル · カード不要 · 最大5人"
+      },
+      "heading": {
+        "title": "Onyx Playground"
+      },
+      "longTerm": {
+        "company": {
+          "description": "BusinessまたはEnterprise、お問い合わせください",
+          "title": "会社でOnyxを使う"
+        },
+        "compare": {
+          "text": "[エディションを比較]({url})"
+        },
+        "heading": {
+          "title": "Onyxを長期的に使いたい場合"
+        },
+        "note": {
+          "text": "Playgroundはトライアル後に終了し、長期的なワークスペースにはできません。"
+        },
+        "selfHost": {
+          "description": "Community Edition、無料のオープンソース",
+          "title": "セルフホストする"
+        }
+      },
+      "subtitle": {
+        "text": "職場のメールアドレスでサインインして、14日間のトライアルを始めましょう。"
+      },
+      "terms": {
+        "text": "Googleまたはメールで続行すると、[Playground利用規約]({url})に同意したことになります。ワークスペースとそのデータは登録から21日後に削除されます。"
+      }
+    },
     "resetPassword": {
       "backToLoginLink": {
         "label": "[ログインに戻る](/auth/login)"

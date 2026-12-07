@@ -20,6 +20,7 @@ function metadata(overrides: Partial<AuthTypeMetadata>): AuthTypeMetadata {
     oauthEnabled: false,
     passwordAuthEnabled: true,
     magicLinkEnabled: false,
+    isPlayground: false,
     ssoProviders: [],
     ...overrides,
   };
