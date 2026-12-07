@@ -87,7 +87,7 @@ REINDEX_THREAD_FIELDS = f"id, messages(id, labelIds, {PAYLOAD_FIELDS})"
 # threads.list leaves out Spam and Trash unless includeSpamTrash is set, and
 # the crawl does not set it.
 _CRAWL_EXCLUDED_LABELS = frozenset({"SPAM", "TRASH"})
-# Every header that picks the group and the document id. A header missing
+# The headers that pick the groups and the document id. A header missing
 # here drops the document from the listing, and pruning deletes it.
 _GROUP_MAIL_THREAD_FIELDS = "id, messages(id, payload(headers))"
 _GROUP_MAIL_HEADERS = ["X-BeenThere", "Message-ID"]
@@ -329,8 +329,9 @@ def thread_to_documents(
     user_email: str,
     inbox_lookup: CollaborativeInboxLookup,
 ) -> list[Document]:
-    """One document per Collaborative Inbox message, which the group reads, and
-    one for the other messages of the thread, which the mailbox owner reads."""
+    """One document per group for each Collaborative Inbox message, which the
+    group reads, and one for the other messages of the thread, which the
+    mailbox owner reads."""
     group_documents: list[Document] = []
     personal_messages: list[dict[str, Any]] = []
     for message in full_thread.get("messages", []):
@@ -1034,8 +1035,8 @@ class GmailConnector(
                     list_key="threads",
                     userId=user_email,
                     fields=THREAD_LIST_FIELDS,
-                    # Gmail's `list:` takes the group address and matches the
-                    # dotted List-ID.
+                    # Gmail's `list:` takes the group address. It also finds a
+                    # copy that a nested group delivered for the group.
                     q=" OR ".join(f"list:{email}" for email in group_email_batch),
                     includeSpamTrash=True,
                     maxResults=_MAX_THREADS_PER_PAGE,

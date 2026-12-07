@@ -182,6 +182,29 @@ def _nested_delivery_message() -> dict[str, Any]:
     return message
 
 
+def test_delivering_groups_name_a_group_once() -> None:
+    message = _message("m1")
+    message["payload"]["headers"].append({"name": "X-BeenThere", "value": _GROUP})
+
+    assert get_delivering_groups(message, frozenset({_GROUP})) == [_GROUP]
+
+
+def test_lookup_keeps_only_the_delivering_groups_of_the_mailbox(
+    group_api: MagicMock,
+) -> None:
+    """A mailbox can belong to only one of the groups that a copy names."""
+    group_api.get_group_members.side_effect = lambda _, group_email, **__: GroupMembers(
+        user_emails=frozenset({_MEMBER} if group_email == _GROUP else set()),
+        has_all_account_users=False,
+    )
+
+    groups = _lookup([_GROUP, _OTHER_GROUP]).get_groups(
+        _nested_delivery_message(), _MEMBER
+    )
+
+    assert groups == [_GROUP]
+
+
 def test_delivering_groups_include_the_parent_of_a_nested_group() -> None:
     message = _nested_delivery_message()
 
@@ -1080,6 +1103,22 @@ def test_discovery_stores_its_answer_when_the_lock_lease_is_lost(
 
     assert discovered.group_emails == [_GROUP, _OTHER_GROUP]
     assert len(kv_store.values) == 1
+    # The lease is gone, so the run does not try to renew it again.
+    assert discovery_lock.extend.call_count == 1
+
+
+def test_discovery_renews_the_lock_for_each_group(discovery_lock: MagicMock) -> None:
+    with (
+        patch.object(collaborative_inbox, "get_kv_store", return_value=_FakeKvStore()),
+        patch.object(collaborative_inbox, "is_collaborative_inbox", return_value=False),
+    ):
+        discover_collaborative_inbox_groups(
+            MagicMock(),
+            _directory_with_groups([_GROUP, _OTHER_GROUP, _MEMBER]),
+            "admin@example.com",
+        )
+
+    assert discovery_lock.extend.call_count == 3
 
 
 def test_discovery_stores_nothing_past_its_group_limit() -> None:

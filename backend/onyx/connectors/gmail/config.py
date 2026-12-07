@@ -56,7 +56,7 @@ _NO_GROUP_MAIL_STEPS = ConnectorChangeOverride(
 def gmail_planning_rule(
     old: GmailConnectorConfig, new: GmailConnectorConfig
 ) -> ConnectorChangeOverride | None:
-    # By design, more group mail applies to mail indexed from then on. Older
+    # More group mail applies to mail indexed from then on. Older
     # mail stays in its owner-only thread documents: a re-index reads every
     # mailbox, so the admin starts it. Less group mail keeps the full re-index.
     old_groups = _group_set_to_index(old)

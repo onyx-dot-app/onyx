@@ -53,13 +53,14 @@ _MAX_UNDELIVERED_GROUPS_LOGGED = 20
 # measures about 125 bytes, so this holds the list near 12 MB.
 _MAX_DISCOVERED_GROUPS = 100_000
 _DISCOVERED_GROUPS_KV_KEY_PREFIX = "gmail_collaborative_inbox_groups:"
-# Discovery reads the settings of every group of the account, and Google allows
-# 100,000 settings reads a day by default.
+# One discovery a day: it reads the settings of every group of the account, and
+# Google allows 100,000 settings reads a day by default.
 _DISCOVERED_GROUPS_MAX_AGE = timedelta(days=1)
 _DISCOVERY_LOCK_PREFIX = "gmail_collaborative_inbox_discovery:"
 # Renewed for each group that discovery reads, so a dead run frees the lock.
 # Long enough for the reads of one group when Google slows them down.
 _DISCOVERY_LOCK_LEASE_SECONDS = 15 * 60
+# How often a waiting run checks its deadline.
 _DISCOVERY_LOCK_WAIT_SECONDS = 5
 _GROUP_MEMBER_FIELDS = "nextPageToken, members(email, role, type)"
 _USER_MEMBER_TYPE = "USER"
@@ -159,7 +160,8 @@ def discover_collaborative_inbox_groups(
     # One run reads the settings of every group. A run that finds it busy uses
     # the last answer, or waits for the first one.
     lock = get_cache_backend().lock(
-        _DISCOVERY_LOCK_PREFIX + kv_key, timeout=_DISCOVERY_LOCK_LEASE_SECONDS
+        _DISCOVERY_LOCK_PREFIX + primary_admin_email.lower(),
+        timeout=_DISCOVERY_LOCK_LEASE_SECONDS,
     )
     while not lock.acquire(
         blocking=True, blocking_timeout=_DISCOVERY_LOCK_WAIT_SECONDS
@@ -204,6 +206,7 @@ def _read_collaborative_inbox_groups(
     mailbox_domain = _get_mailbox_domain(primary_admin_email)
     group_emails: list[str] = []
     group_emails_without_delivery: list[str] = []
+    has_lock = True
     for group in execute_paginated_retrieval(
         retrieval_function=admin_service.groups().list,  # ty: ignore[unresolved-attribute]
         list_key="groups",
@@ -212,7 +215,14 @@ def _read_collaborative_inbox_groups(
     ):
         if check_deadline is not None:
             check_deadline()
-        _renew_discovery_lock(lock)
+        if has_lock:
+            try:
+                lock.extend(_DISCOVERY_LOCK_LEASE_SECONDS)
+            except CacheLockLostError:
+                # A second run can discover too. This run still finishes and
+                # stores its answer, or the reads it made are wasted.
+                has_lock = False
+                logger.warning("Lost the group discovery lock, finishing without it")
         group_email = group["email"].lower()
         if not is_collaborative_inbox(settings_service, group_email):
             continue
@@ -238,17 +248,6 @@ def _read_collaborative_inbox_groups(
     )
 
 
-def _renew_discovery_lock(lock: CacheLock) -> None:
-    """A lost lease lets a second run discover too. This run still finishes
-    and stores its answer, or the reads it made are wasted."""
-    if not lock.owned():
-        return
-    try:
-        lock.extend(_DISCOVERY_LOCK_LEASE_SECONDS)
-    except CacheLockLostError:
-        logger.warning("Lost the group discovery lock, finishing without it")
-
-
 def _get_mailbox_domain(primary_admin_email: str) -> str:
     """The domain whose mailboxes the connector reads."""
     return primary_admin_email.split("@")[-1].lower()
@@ -268,10 +267,9 @@ def _warn_of_groups_without_delivery(group_emails: list[str]) -> None:
 def has_member_with_each_email_delivery(
     admin_service: AdminService, group_email: str, mailbox_domain: str
 ) -> bool:
-    """Whether a direct member in `mailbox_domain` gets each message by email,
-    so a mailbox the connector reads holds a copy. A nested group counts by its
-    own setting. True when the reads cannot decide or fail: the answer only
-    feeds a warning."""
+    """Whether a member in `mailbox_domain` gets each message by email. A
+    nested group counts by its own setting. True on an HttpError or past the
+    read cap: the answer only feeds a warning."""
     try:
         return _has_member_with_each_email_delivery(
             admin_service, group_email, mailbox_domain
@@ -380,10 +378,9 @@ def get_rfc_message_id(message: dict[str, Any]) -> str | None:
 def get_delivering_groups(
     message: dict[str, Any], group_emails: frozenset[str]
 ) -> list[str]:
-    """Which of the lowercase `group_emails` delivered this copy. Google Groups
-    adds one X-BeenThere header for each group the copy passed through, so a
-    copy that a nested group delivered names that group and its parent. List-ID
-    names only the last of them."""
+    """Which of the lowercase `group_emails` this copy passed through. Google
+    adds one X-BeenThere per group, so a copy from a nested group also names
+    its parent."""
     delivering_groups: list[str] = []
     for value in _header_values(message, "x-beenthere"):
         # Google can add a parameter after the address: `group@x.com; h="..."`.
@@ -395,8 +392,7 @@ def get_delivering_groups(
 
 class CollaborativeInboxLookup:
     """Tells which of the connector's Collaborative Inbox groups delivered a
-    mailbox's copy of a message. It reads each group's settings and members
-    once and keeps them for the run."""
+    mailbox's copy of a message. It keeps each group's members for the run."""
 
     def __init__(
         self,

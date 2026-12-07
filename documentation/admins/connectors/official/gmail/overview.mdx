@@ -60,7 +60,8 @@ With the setting turned off, Onyx indexes each copy with that member's mailbox, 
 
 Onyx indexes the group's conversations: the messages that the group delivers to its members by email.
 
-- Each message becomes one document, for all the members that hold a copy. A conversation is not one document.
+- Each message becomes one document for the group, for all the members that hold a copy.
+  A conversation is not one document. A message that two groups delivered is one document for each group.
 - Onyx indexes the plain-text part of the message and keeps the subject, sender, recipients, and date.
 - The document links to a Gmail search that opens the reader's own copy of the message.
   A reader who holds no copy gets an empty search. That reader can open the conversation in Google Groups.
@@ -74,7 +75,7 @@ Onyx does not index these as group mail:
 - A message from before the current members joined the group.
 - A message that only its sender holds. Google does not deliver a member's own message back to that member,
   so a message from the only member that gets each email is not indexed as group mail.
-- A copy that Gmail put in Spam or Trash.
+- A copy in Spam or Trash, unless another message keeps its thread in the mailbox.
 - A reply that a person sent to one person and not to the group.
   It stays in the thread document of the member's mailbox, and only that member can find it.
 - The assignee, the resolved status, and the labels that Google Groups shows for a conversation.
