@@ -1230,6 +1230,7 @@ def _initial_auto_update_models(
     provider_name: str,
 ) -> list[ModelConfigurationUpsertRequest]:
     from onyx.llm.well_known_providers.llm_provider_options import (
+        chat_model_names,
         fetch_latest_models_for_provider,
         fetch_models_for_provider,
         get_recommendations,
@@ -1242,11 +1243,9 @@ def _initial_auto_update_models(
     catalog = fetch_latest_models_for_provider(provider_name)
     if catalog is None:
         catalog = fetch_models_for_provider(provider_name)
-    # A chat provider holds no voice models.
     return [
         ModelConfigurationUpsertRequest(name=name, is_visible=name in recommended)
-        for name in catalog + [name for name in recommended if name not in catalog]
-        if voice_catalog_model(provider_name, name) is None
+        for name in chat_model_names(provider_name, catalog, recommended)
     ]
 
 

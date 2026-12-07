@@ -11,7 +11,8 @@ from onyx.llm.well_known_providers.constants import (
     VERTEXAI_PROVIDER_NAME,
 )
 from onyx.llm.well_known_providers.llm_provider_options import (
-    model_configurations_for_provider,
+    chat_model_configurations_for_provider,
+    fetch_available_well_known_llms,
 )
 from onyx.llm.well_known_providers.models import SimpleKnownModel
 
@@ -83,7 +84,7 @@ def test_model_configurations_vertex_are_sorted_by_name(
         VERTEXAI_PROVIDER_NAME, ["gamma-model", "alpha-model"]
     )
 
-    model_configurations = model_configurations_for_provider(
+    model_configurations = chat_model_configurations_for_provider(
         VERTEXAI_PROVIDER_NAME, recommendations
     )
 
@@ -137,7 +138,7 @@ def test_model_configurations_carry_display_name_and_dedupe_default(
         },
     )
 
-    model_configurations = model_configurations_for_provider(
+    model_configurations = chat_model_configurations_for_provider(
         "anthropic", recommendations
     )
 
@@ -173,17 +174,41 @@ def test_model_configurations_non_vertex_preserve_provider_order(
         OPENAI_PROVIDER_NAME, ["model-c", "model-a"]
     )
 
-    model_configurations = model_configurations_for_provider(
+    model_configurations = chat_model_configurations_for_provider(
         OPENAI_PROVIDER_NAME, recommendations
     )
 
-    # The provider's voice catalog models follow its language models.
-    assert [
-        model.name
-        for model in model_configurations
-        if not (model.supports_stt or model.supports_tts)
-    ] == [
+    assert [model.name for model in model_configurations] == [
         "model-b",
         "model-a",
         "model-c",
     ]
+
+
+def test_well_known_descriptor_lists_chat_models_then_voice_models(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "onyx.llm.well_known_providers.llm_provider_options.get_recommendations",
+        lambda: _build_recommendations(OPENAI_PROVIDER_NAME, ["model-a"]),
+    )
+    monkeypatch.setattr(
+        "onyx.llm.well_known_providers.llm_provider_options.fetch_models_for_provider",
+        lambda _provider_name: ["model-a", "whisper-1"],
+    )
+
+    openai = next(
+        descriptor
+        for descriptor in fetch_available_well_known_llms()
+        if descriptor.name == OPENAI_PROVIDER_NAME
+    )
+
+    chat = [model.name for model in openai.known_models if model.supports_chat]
+    voice = {
+        model.name: (model.supports_stt, model.supports_tts)
+        for model in openai.known_models
+        if not model.supports_chat
+    }
+    assert chat == ["model-a"]
+    assert voice["whisper-1"] == (True, False)
+    assert voice["tts-1"] == (False, True)

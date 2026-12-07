@@ -211,9 +211,27 @@ def get_vertexai_model_names(chat_models: list[str] | None = None) -> list[str]:
     )
 
 
-def model_configurations_for_provider(
+def chat_model_names(
+    provider_name: str, catalog: list[str], recommended: list[str]
+) -> list[str]:
+    """The models a chat provider of this type holds: the catalog's, then the
+    recommended ones it lacks. Voice models belong to a voice provider."""
+    model_names = [
+        model_name
+        for model_name in dict.fromkeys(catalog + recommended)
+        if voice_catalog_model(provider_name, model_name) is None
+    ]
+    # Vertex model list can be large and mixed-vendor; alphabetical ordering
+    # makes model discovery easier in admin selection UIs.
+    if provider_name == VERTEXAI_PROVIDER_NAME:
+        return sorted(model_names, key=str.lower)
+    return model_names
+
+
+def chat_model_configurations_for_provider(
     provider_name: str, llm_recommendations: LLMRecommendations
 ) -> list[ModelConfigurationView]:
+    """The models a new chat provider of this type starts with."""
     recommended_visible_models = llm_recommendations.get_visible_models(provider_name)
     recommended_visible_models_names = [m.name for m in recommended_visible_models]
     display_name_by_name = {
@@ -221,22 +239,6 @@ def model_configurations_for_provider(
     }
     default_model = llm_recommendations.get_default_model(provider_name)
     default_model_name = default_model.name if default_model else None
-
-    # Preserve provider-defined ordering while de-duplicating.
-    model_names: list[str] = []
-    seen_model_names: set[str] = set()
-    for model_name in (
-        fetch_models_for_provider(provider_name) + recommended_visible_models_names
-    ):
-        if model_name in seen_model_names:
-            continue
-        seen_model_names.add(model_name)
-        model_names.append(model_name)
-
-    # Vertex model list can be large and mixed-vendor; alphabetical ordering
-    # makes model discovery easier in admin selection UIs.
-    if provider_name == VERTEXAI_PROVIDER_NAME:
-        model_names = sorted(model_names, key=str.lower)
 
     def known_model(model_name: str) -> ModelConfigurationView:
         supports_chat = model_supports_chat(provider_name, model_name)
@@ -265,41 +267,44 @@ def model_configurations_for_provider(
 
     return [
         known_model(model_name)
-        for model_name in model_names
-        if voice_catalog_model(provider_name, model_name) is None
-    ] + [
-        ModelConfigurationView(
-            name=voice_model.name,
-            is_visible=voice_model.recommended,
-            max_input_tokens=None,
-            supports_image_input=False,
-            supports_chat=False,
-            supports_stt=voice_model.direction == "stt",
-            supports_tts=voice_model.direction == "tts",
-            display_name=voice_model.display_name,
+        for model_name in chat_model_names(
+            provider_name,
+            fetch_models_for_provider(provider_name),
+            recommended_visible_models_names,
         )
-        for voice_model in voice_models_for_provider(provider_name)
     ]
 
 
 def fetch_available_well_known_llms() -> list[WellKnownLLMProviderDescriptor]:
+    """Every well-known provider type with its chat models, then its voice
+    models, for the admin provider forms."""
     llm_recommendations = get_recommendations()
 
-    well_known_llms = []
-    for provider_name in WELL_KNOWN_PROVIDER_NAMES:
-        model_configurations = model_configurations_for_provider(
-            provider_name, llm_recommendations
-        )
-        well_known_llms.append(
-            WellKnownLLMProviderDescriptor(
-                name=provider_name,
-                known_models=model_configurations,
-                recommended_default_model=llm_recommendations.get_default_model(
-                    provider_name
-                ),
+    return [
+        WellKnownLLMProviderDescriptor(
+            name=provider_name,
+            known_models=chat_model_configurations_for_provider(
+                provider_name, llm_recommendations
             )
+            + [
+                ModelConfigurationView(
+                    name=voice_model.name,
+                    is_visible=voice_model.recommended,
+                    max_input_tokens=None,
+                    supports_image_input=False,
+                    supports_chat=False,
+                    supports_stt=voice_model.direction == "stt",
+                    supports_tts=voice_model.direction == "tts",
+                    display_name=voice_model.display_name,
+                )
+                for voice_model in voice_models_for_provider(provider_name)
+            ],
+            recommended_default_model=llm_recommendations.get_default_model(
+                provider_name
+            ),
         )
-    return well_known_llms
+        for provider_name in WELL_KNOWN_PROVIDER_NAMES
+    ]
 
 
 def fetch_models_for_provider(provider_name: str) -> list[str]:

@@ -144,7 +144,9 @@ Retrieval uses.
 **One save.** `PUT /admin/llm/provider` also carries `default_changes` (roles
 to move or clear; a model with no `provider_id` is on the provider being saved)
 and `image_models` (connect, disconnect or rename, by name). `upsert_llm_provider`
-applies them in the provider's transaction, so a save never half-applies. When
+applies them in the provider's transaction, so a save never half-applies. A
+save that fails rolls back to its savepoint, so it leaves no provider row
+without its models, even when the caller commits other work later. When
 the save leaves no image default and connects an image model, the first one
 connected takes the role, unless `default_changes` clears it.
 `chat_default_candidate` names a model to make the chat default only if it can
@@ -247,7 +249,12 @@ each decision request with a fresh token from its own key and secret
 `TTS` flow on a voice row. An admin selects it with `is_visible` in the voice
 modal, and the STT and TTS defaults are `model_role` rows that
 `/admin/llm/defaults` sets. `llm/model_catalog.py:VOICE_MODEL_CATALOG` lists
-each type's voice models for the well-known descriptors. `azure_speech` and
+each type's voice models for the well-known descriptors.
+`llm/well_known_providers/llm_provider_options.py:chat_model_names` lists the
+models a new chat row of a type starts with, without voice models. Tenant
+provisioning (`chat_model_configurations_for_provider`) and the first
+auto-mode save (`server/manage/llm/api.py:_initial_auto_update_models`) use it;
+the well-known descriptors add the voice models after it. `azure_speech` and
 `elevenlabs` serve only voice. The admin listing shows voice rows, and
 `db/llm.py:voice_provider_clause` keeps them out of every other listing.
 `server/manage/llm/utils.py:filter_model_configurations` keeps voice models out

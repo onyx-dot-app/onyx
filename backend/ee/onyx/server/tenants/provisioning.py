@@ -80,8 +80,8 @@ from onyx.llm.well_known_providers.constants import (
     VERTEXAI_PROVIDER_NAME,
 )
 from onyx.llm.well_known_providers.llm_provider_options import (
+    chat_model_configurations_for_provider,
     get_recommendations,
-    model_configurations_for_provider,
 )
 from onyx.server.manage.embedding.models import CloudEmbeddingProviderCreationRequest
 from onyx.server.manage.llm.models import (
@@ -450,7 +450,7 @@ def _build_model_configuration_upsert_requests(
     provider_name: str,
     recommendations: LLMRecommendations,
 ) -> list[ModelConfigurationUpsertRequest]:
-    model_configurations = model_configurations_for_provider(
+    model_configurations = chat_model_configurations_for_provider(
         provider_name, recommendations
     )
     return [

@@ -967,283 +967,304 @@ def upsert_llm_provider(
                 f"LLM provider with id {llm_provider_upsert_request.id} not found"
             )
 
-    purpose = resolve_upsert_purpose(llm_provider_upsert_request, existing_llm_provider)
-    if existing_llm_provider is None:
-        existing_llm_provider = LLMProviderModel(
-            name=llm_provider_upsert_request.name, purpose=purpose
+    # A failed save writes nothing: no provider row without its models.
+    with db_session.begin_nested():
+        purpose = resolve_upsert_purpose(
+            llm_provider_upsert_request, existing_llm_provider
         )
-        db_session.add(existing_llm_provider)
+        if existing_llm_provider is None:
+            existing_llm_provider = LLMProviderModel(
+                name=llm_provider_upsert_request.name, purpose=purpose
+            )
+            db_session.add(existing_llm_provider)
 
-    # Filter out empty strings and None values from custom_config to allow
-    # providers like Bedrock to fall back to IAM roles when credentials are not provided.
-    # NOTE: An empty dict ({}) is preserved as-is — it signals that the provider was
-    # created via the custom modal and must be reopened with CustomModal, not a
-    # provider-specific modal. Only None means "no custom config at all".
-    custom_config = llm_provider_upsert_request.custom_config
-    if custom_config:
-        custom_config = {
-            k: v for k, v in custom_config.items() if v is not None and v.strip() != ""
+        # Filter out empty strings and None values from custom_config to allow
+        # providers like Bedrock to fall back to IAM roles when credentials are not provided.
+        # NOTE: An empty dict ({}) is preserved as-is — it signals that the provider was
+        # created via the custom modal and must be reopened with CustomModal, not a
+        # provider-specific modal. Only None means "no custom config at all".
+        custom_config = llm_provider_upsert_request.custom_config
+        if custom_config:
+            custom_config = {
+                k: v
+                for k, v in custom_config.items()
+                if v is not None and v.strip() != ""
+            }
+
+        api_base = llm_provider_upsert_request.api_base or None
+        # Only update name when it was explicitly present in the request payload.
+        # Absent = "don't change"; explicit null = "clear"; string = "set".
+        # Pydantic v2 only includes a field in model_fields_set when it appeared
+        # in the input data, so absent and null are distinguishable.
+        if "name" in llm_provider_upsert_request.model_fields_set:
+            existing_llm_provider.name = llm_provider_upsert_request.name
+        existing_llm_provider.provider = llm_provider_upsert_request.provider
+        # EncryptedString accepts str for writes, returns SensitiveValue for reads.
+        # The API layer resolves api_key and api_secret to the values to store.
+        existing_llm_provider.api_key = (  # ty: ignore[invalid-assignment]
+            llm_provider_upsert_request.api_key
+        )
+        # Absent keeps the stored secret, for callers that never send one.
+        if "api_secret" in llm_provider_upsert_request.model_fields_set:
+            existing_llm_provider.api_secret = (  # ty: ignore[invalid-assignment]
+                llm_provider_upsert_request.api_secret
+            )
+        existing_llm_provider.api_base = api_base
+        existing_llm_provider.api_version = llm_provider_upsert_request.api_version
+        existing_llm_provider.custom_config = custom_config
+        # Absent keeps the stored voice settings; null clears them.
+        if "voice_config" in llm_provider_upsert_request.model_fields_set:
+            existing_llm_provider.voice_config = (
+                llm_provider_upsert_request.voice_config
+            )
+
+        existing_llm_provider.is_public = llm_provider_upsert_request.is_public
+        # Only chat rows follow the chat catalog.
+        existing_llm_provider.is_auto_mode = (
+            llm_provider_upsert_request.is_auto_mode
+            and purpose == LLMProviderPurpose.CHAT
+        )
+        existing_llm_provider.deployment_name = (
+            llm_provider_upsert_request.deployment_name
+        )
+
+        if not existing_llm_provider.id:
+            # If its not already in the db, we need to generate an ID by flushing
+            db_session.flush()
+
+        # Build a lookup of existing model configurations by name (single iteration)
+        existing_by_name = {
+            mc.name: mc for mc in existing_llm_provider.model_configurations
         }
 
-    api_base = llm_provider_upsert_request.api_base or None
-    # Only update name when it was explicitly present in the request payload.
-    # Absent = "don't change"; explicit null = "clear"; string = "set".
-    # Pydantic v2 only includes a field in model_fields_set when it appeared
-    # in the input data, so absent and null are distinguishable.
-    if "name" in llm_provider_upsert_request.model_fields_set:
-        existing_llm_provider.name = llm_provider_upsert_request.name
-    existing_llm_provider.provider = llm_provider_upsert_request.provider
-    # EncryptedString accepts str for writes, returns SensitiveValue for reads.
-    # The API layer resolves api_key and api_secret to the values to store.
-    existing_llm_provider.api_key = (  # ty: ignore[invalid-assignment]
-        llm_provider_upsert_request.api_key
-    )
-    # Absent keeps the stored secret, for callers that never send one.
-    if "api_secret" in llm_provider_upsert_request.model_fields_set:
-        existing_llm_provider.api_secret = (  # ty: ignore[invalid-assignment]
-            llm_provider_upsert_request.api_secret
-        )
-    existing_llm_provider.api_base = api_base
-    existing_llm_provider.api_version = llm_provider_upsert_request.api_version
-    existing_llm_provider.custom_config = custom_config
-    # Absent keeps the stored voice settings; null clears them.
-    if "voice_config" in llm_provider_upsert_request.model_fields_set:
-        existing_llm_provider.voice_config = llm_provider_upsert_request.voice_config
+        models_to_exist = {
+            mc.name for mc in llm_provider_upsert_request.model_configurations
+        }
 
-    existing_llm_provider.is_public = llm_provider_upsert_request.is_public
-    # Only chat rows follow the chat catalog.
-    existing_llm_provider.is_auto_mode = (
-        llm_provider_upsert_request.is_auto_mode and purpose == LLMProviderPurpose.CHAT
-    )
-    existing_llm_provider.deployment_name = llm_provider_upsert_request.deployment_name
-
-    if not existing_llm_provider.id:
-        # If its not already in the db, we need to generate an ID by flushing
-        db_session.flush()
-
-    # Build a lookup of existing model configurations by name (single iteration)
-    existing_by_name = {
-        mc.name: mc for mc in existing_llm_provider.model_configurations
-    }
-
-    models_to_exist = {
-        mc.name for mc in llm_provider_upsert_request.model_configurations
-    }
-
-    merged_capabilities, requested_visibility = _provider_model_capabilities(
-        llm_provider_upsert_request, existing_by_name, purpose
-    )
-
-    # Delete removed models, unless the caller asked to keep what it did not send.
-    # Image generation models are managed from the image generation page.
-    image_gen_model_ids = (
-        set(
-            db_session.scalars(
-                select(ImageGenerationConfig.model_configuration_id)
-                .join(ModelConfiguration)
-                .where(ModelConfiguration.llm_provider_id == existing_llm_provider.id)
-            )
-        )
-        if existing_llm_provider.id is not None
-        else set()
-    )
-    removed_ids = (
-        []
-        if llm_provider_upsert_request.keep_existing_models
-        else [
-            mc.id
-            for name, mc in existing_by_name.items()
-            if name not in models_to_exist and mc.id not in image_gen_model_ids
-        ]
-    )
-
-    # Only the visible-to-hidden transition is refused, not the steady state. A
-    # default can already sit on a hidden model — sync_auto_mode_models hides
-    # models dropped from the recommendations and re-points only the chat
-    # default — and both the admin form and the auto-mode transition re-send
-    # every model's stored visibility. Refusing the steady state would fail
-    # unrelated edits such as an API key rotation.
-    # An omitted image generation model keeps its row but leaves chat.
-    image_only_models = (
-        []
-        if llm_provider_upsert_request.keep_existing_models
-        else [
-            mc
-            for name, mc in existing_by_name.items()
-            if name not in models_to_exist and mc.id in image_gen_model_ids
-        ]
-    )
-
-    # A role the save moves or clears never holds its old model in place.
-    default_changes = llm_provider_upsert_request.default_changes
-    roles_by_model_id = {
-        model_id: roles - default_changes.keys()
-        for model_id, roles in fetch_roles_by_model_id(db_session).items()
-    }
-
-    _validate_provider_model_defaults(
-        existing_by_name=existing_by_name,
-        roles_by_model_id=roles_by_model_id,
-        removed_ids=removed_ids,
-        contextual_rag_model_ids=fetch_contextual_rag_model_ids(db_session),
-        requested_visibility=requested_visibility,
-        # An omitted image model keeps its row and only its image capability.
-        merged_capabilities=merged_capabilities
-        | {
-            mc.name: set(mc.llm_model_flow_types) & {LLMModelFlowType.IMAGE_GENERATION}
-            for mc in image_only_models
-        },
-    )
-
-    if removed_ids:
-        db_session.query(ModelConfiguration).filter(
-            ModelConfiguration.id.in_(removed_ids)
-        ).delete(synchronize_session="fetch")
-        db_session.flush()
-
-    for mc in image_only_models:
-        update_model_configuration__no_commit(
-            db_session=db_session,
-            model_configuration_id=mc.id,
-            supported_flows=[],
-            is_visible=False,
-            max_input_tokens=mc.max_input_tokens,
-            display_name=mc.display_name,
-            custom_display_name=mc.custom_display_name,
-            reasoning_effort_max=mc.reasoning_effort_max,
-            reasoning_effort_default=mc.reasoning_effort_default,
-            temperature_default=mc.temperature_default,
+        merged_capabilities, requested_visibility = _provider_model_capabilities(
+            llm_provider_upsert_request, existing_by_name, purpose
         )
 
-    new_models: list[NewModelConfiguration] = []
-    for model_config in llm_provider_upsert_request.model_configurations:
-        supported_flows = list(merged_capabilities[model_config.name])
+        # Delete removed models, unless the caller asked to keep what it did not send.
+        # Image generation models are managed from the image generation page.
+        image_gen_model_ids = (
+            set(
+                db_session.scalars(
+                    select(ImageGenerationConfig.model_configuration_id)
+                    .join(ModelConfiguration)
+                    .where(
+                        ModelConfiguration.llm_provider_id == existing_llm_provider.id
+                    )
+                )
+            )
+            if existing_llm_provider.id is not None
+            else set()
+        )
+        removed_ids = (
+            []
+            if llm_provider_upsert_request.keep_existing_models
+            else [
+                mc.id
+                for name, mc in existing_by_name.items()
+                if name not in models_to_exist and mc.id not in image_gen_model_ids
+            ]
+        )
 
-        existing = existing_by_name.get(model_config.name)
-        if existing:
-            # An omitted field keeps the stored value. Validate the merged
-            # policy, not just what was sent.
-            merged_reasoning_max = (
-                model_config.reasoning_effort_max
-                if model_config.reasoning_effort_max_provided
-                else existing.reasoning_effort_max
-            )
-            merged_reasoning_default = (
-                model_config.reasoning_effort_default
-                if model_config.reasoning_effort_default_provided
-                else existing.reasoning_effort_default
-            )
-            merged_temperature = (
-                model_config.temperature_default
-                if model_config.temperature_default_provided
-                else existing.temperature_default
-            )
-            ensure_default_within_max(merged_reasoning_default, merged_reasoning_max)
-            # Router status is additive like the capability flags.
-            existing.is_router = existing.is_router or model_config.is_router
+        # Only the visible-to-hidden transition is refused, not the steady state. A
+        # default can already sit on a hidden model — sync_auto_mode_models hides
+        # models dropped from the recommendations and re-points only the chat
+        # default — and both the admin form and the auto-mode transition re-send
+        # every model's stored visibility. Refusing the steady state would fail
+        # unrelated edits such as an API key rotation.
+        # An omitted image generation model keeps its row but leaves chat.
+        image_only_models = (
+            []
+            if llm_provider_upsert_request.keep_existing_models
+            else [
+                mc
+                for name, mc in existing_by_name.items()
+                if name not in models_to_exist and mc.id in image_gen_model_ids
+            ]
+        )
+
+        # A role the save moves or clears never holds its old model in place.
+        default_changes = llm_provider_upsert_request.default_changes
+        roles_by_model_id = {
+            model_id: roles - default_changes.keys()
+            for model_id, roles in fetch_roles_by_model_id(db_session).items()
+        }
+
+        _validate_provider_model_defaults(
+            existing_by_name=existing_by_name,
+            roles_by_model_id=roles_by_model_id,
+            removed_ids=removed_ids,
+            contextual_rag_model_ids=fetch_contextual_rag_model_ids(db_session),
+            requested_visibility=requested_visibility,
+            # An omitted image model keeps its row and only its image capability.
+            merged_capabilities=merged_capabilities
+            | {
+                mc.name: set(mc.llm_model_flow_types)
+                & {LLMModelFlowType.IMAGE_GENERATION}
+                for mc in image_only_models
+            },
+        )
+
+        if removed_ids:
+            db_session.query(ModelConfiguration).filter(
+                ModelConfiguration.id.in_(removed_ids)
+            ).delete(synchronize_session="fetch")
+            db_session.flush()
+
+        for mc in image_only_models:
             update_model_configuration__no_commit(
                 db_session=db_session,
-                model_configuration_id=existing.id,
-                supported_flows=supported_flows,
-                is_visible=model_config.is_visible,
-                max_input_tokens=_stored_max_input_tokens(
-                    provider=llm_provider_upsert_request.provider,
-                    model_name=model_config.name,
-                    max_input_tokens=model_config.max_input_tokens,
-                    existing_max_input_tokens=existing.max_input_tokens,
-                ),
-                display_name=model_config.display_name,
-                custom_display_name=model_config.custom_display_name,
-                reasoning_effort_max=merged_reasoning_max,
-                reasoning_effort_default=merged_reasoning_default,
-                temperature_default=merged_temperature,
+                model_configuration_id=mc.id,
+                supported_flows=[],
+                is_visible=False,
+                max_input_tokens=mc.max_input_tokens,
+                display_name=mc.display_name,
+                custom_display_name=mc.custom_display_name,
+                reasoning_effort_max=mc.reasoning_effort_max,
+                reasoning_effort_default=mc.reasoning_effort_default,
+                temperature_default=mc.temperature_default,
             )
-        else:
-            new_models.append(
-                NewModelConfiguration(
-                    name=model_config.name,
+
+        new_models: list[NewModelConfiguration] = []
+        for model_config in llm_provider_upsert_request.model_configurations:
+            supported_flows = list(merged_capabilities[model_config.name])
+
+            existing = existing_by_name.get(model_config.name)
+            if existing:
+                # An omitted field keeps the stored value. Validate the merged
+                # policy, not just what was sent.
+                merged_reasoning_max = (
+                    model_config.reasoning_effort_max
+                    if model_config.reasoning_effort_max_provided
+                    else existing.reasoning_effort_max
+                )
+                merged_reasoning_default = (
+                    model_config.reasoning_effort_default
+                    if model_config.reasoning_effort_default_provided
+                    else existing.reasoning_effort_default
+                )
+                merged_temperature = (
+                    model_config.temperature_default
+                    if model_config.temperature_default_provided
+                    else existing.temperature_default
+                )
+                ensure_default_within_max(
+                    merged_reasoning_default, merged_reasoning_max
+                )
+                # Router status is additive like the capability flags.
+                existing.is_router = existing.is_router or model_config.is_router
+                update_model_configuration__no_commit(
+                    db_session=db_session,
+                    model_configuration_id=existing.id,
                     supported_flows=supported_flows,
                     is_visible=model_config.is_visible,
                     max_input_tokens=_stored_max_input_tokens(
                         provider=llm_provider_upsert_request.provider,
                         model_name=model_config.name,
                         max_input_tokens=model_config.max_input_tokens,
-                        # New row, so there is no stored override to preserve.
-                        existing_max_input_tokens=None,
+                        existing_max_input_tokens=existing.max_input_tokens,
                     ),
                     display_name=model_config.display_name,
                     custom_display_name=model_config.custom_display_name,
-                    reasoning_effort_max=model_config.reasoning_effort_max,
-                    reasoning_effort_default=model_config.reasoning_effort_default,
-                    temperature_default=model_config.temperature_default,
-                    is_router=model_config.is_router,
+                    reasoning_effort_max=merged_reasoning_max,
+                    reasoning_effort_default=merged_reasoning_default,
+                    temperature_default=merged_temperature,
                 )
-            )
-    insert_new_model_configurations__no_commit(
-        db_session, existing_llm_provider.id, new_models
-    )
-
-    db_session.flush()
-    connected_image_model_ids = apply_image_model_changes__no_commit(
-        db_session, existing_llm_provider.id, llm_provider_upsert_request.image_models
-    )
-    if default_changes:
-        db_session.flush()
-        apply_default_changes__no_commit(
-            db_session,
-            {
-                role: (
-                    DefaultModel(
-                        provider_id=change.provider_id or existing_llm_provider.id,
-                        model_name=change.model_name,
+            else:
+                new_models.append(
+                    NewModelConfiguration(
+                        name=model_config.name,
+                        supported_flows=supported_flows,
+                        is_visible=model_config.is_visible,
+                        max_input_tokens=_stored_max_input_tokens(
+                            provider=llm_provider_upsert_request.provider,
+                            model_name=model_config.name,
+                            max_input_tokens=model_config.max_input_tokens,
+                            # New row, so there is no stored override to preserve.
+                            existing_max_input_tokens=None,
+                        ),
+                        display_name=model_config.display_name,
+                        custom_display_name=model_config.custom_display_name,
+                        reasoning_effort_max=model_config.reasoning_effort_max,
+                        reasoning_effort_default=model_config.reasoning_effort_default,
+                        temperature_default=model_config.temperature_default,
+                        is_router=model_config.is_router,
                     )
-                    if change is not None
-                    else None
                 )
-                for role, change in default_changes.items()
-            },
+        insert_new_model_configurations__no_commit(
+            db_session, existing_llm_provider.id, new_models
         )
-    candidate = llm_provider_upsert_request.chat_default_candidate
-    if candidate is not None and ModelRole.CHAT not in default_changes:
+
         db_session.flush()
-        candidate_model = fetch_model_configuration_by_provider_id_and_name(
-            db_session, existing_llm_provider.id, candidate
-        )
-        if candidate_model is not None and model_can_hold_role(
-            set(candidate_model.llm_model_flow_types), ModelRole.CHAT
-        ):
-            set_role_model__no_commit(
-                db_session, ModelRole.CHAT, existing_llm_provider.id, candidate
-            )
-    # Only a new provider fills an unset voice default. Later saves keep an
-    # admin's "No Default" choice.
-    if purpose == LLMProviderPurpose.VOICE and llm_provider_upsert_request.id is None:
-        _assign_unset_voice_roles__no_commit(
+        connected_image_model_ids = apply_image_model_changes__no_commit(
             db_session,
             existing_llm_provider.id,
-            llm_provider_upsert_request.provider,
-            set(default_changes),
+            llm_provider_upsert_request.image_models,
         )
-    # Connecting an image model turns image generation on when nothing else
-    # holds it, unless this save clears it on purpose.
-    if (
-        connected_image_model_ids
-        and ModelRole.IMAGE_GENERATION not in default_changes
-        and fetch_default_image_model_configuration_id(db_session) is None
-    ):
-        set_default_image_model__no_commit(db_session, connected_image_model_ids[0])
+        if default_changes:
+            db_session.flush()
+            apply_default_changes__no_commit(
+                db_session,
+                {
+                    role: (
+                        DefaultModel(
+                            provider_id=change.provider_id or existing_llm_provider.id,
+                            model_name=change.model_name,
+                        )
+                        if change is not None
+                        else None
+                    )
+                    for role, change in default_changes.items()
+                },
+            )
+        candidate = llm_provider_upsert_request.chat_default_candidate
+        if candidate is not None and ModelRole.CHAT not in default_changes:
+            db_session.flush()
+            candidate_model = fetch_model_configuration_by_provider_id_and_name(
+                db_session, existing_llm_provider.id, candidate
+            )
+            if candidate_model is not None and model_can_hold_role(
+                set(candidate_model.llm_model_flow_types), ModelRole.CHAT
+            ):
+                set_role_model__no_commit(
+                    db_session, ModelRole.CHAT, existing_llm_provider.id, candidate
+                )
+        # Only a new provider fills an unset voice default. Later saves keep an
+        # admin's "No Default" choice.
+        if (
+            purpose == LLMProviderPurpose.VOICE
+            and llm_provider_upsert_request.id is None
+        ):
+            _assign_unset_voice_roles__no_commit(
+                db_session,
+                existing_llm_provider.id,
+                llm_provider_upsert_request.provider,
+                set(default_changes),
+            )
+        # Connecting an image model turns image generation on when nothing else
+        # holds it, unless this save clears it on purpose.
+        if (
+            connected_image_model_ids
+            and ModelRole.IMAGE_GENERATION not in default_changes
+            and fetch_default_image_model_configuration_id(db_session) is None
+        ):
+            set_default_image_model__no_commit(db_session, connected_image_model_ids[0])
 
-    # Make sure the relationship table stays up to date
-    update_group_llm_provider_relationships__no_commit(
-        llm_provider_id=existing_llm_provider.id,
-        group_ids=llm_provider_upsert_request.groups,
-        db_session=db_session,
-    )
-    update_llm_provider_persona_relationships__no_commit(
-        db_session=db_session,
-        llm_provider_id=existing_llm_provider.id,
-        persona_ids=llm_provider_upsert_request.personas,
-    )
+        # Make sure the relationship table stays up to date
+        update_group_llm_provider_relationships__no_commit(
+            llm_provider_id=existing_llm_provider.id,
+            group_ids=llm_provider_upsert_request.groups,
+            db_session=db_session,
+        )
+        update_llm_provider_persona_relationships__no_commit(
+            db_session=db_session,
+            llm_provider_id=existing_llm_provider.id,
+            persona_ids=llm_provider_upsert_request.personas,
+        )
 
     try:
         db_session.commit()

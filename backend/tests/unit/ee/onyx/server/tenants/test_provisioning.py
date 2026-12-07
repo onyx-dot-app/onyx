@@ -137,7 +137,7 @@ def test_playground_shows_only_the_models_its_price_rule_offers() -> None:
         models.append(model)
     with (
         patch(
-            f"{_PROVISIONING_MODULE}.model_configurations_for_provider",
+            f"{_PROVISIONING_MODULE}.chat_model_configurations_for_provider",
             return_value=models,
         ),
         patch(
