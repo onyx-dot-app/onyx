@@ -961,9 +961,16 @@ class _FakeKvStore:
         self.values[key] = val
 
 
+_INBOX_SETTINGS = {
+    "enableCollaborativeInbox": "true",
+    "whoCanViewGroup": "ALL_MEMBERS_CAN_VIEW",
+}
+
+
 def _discovered(group_emails: list[str]) -> DiscoveredGroups:
     return DiscoveredGroups(
-        group_emails=group_emails, discovered_at=datetime.now(timezone.utc)
+        view_setting_by_group=dict.fromkeys(group_emails, "ALL_MEMBERS_CAN_VIEW"),
+        discovered_at=datetime.now(timezone.utc),
     )
 
 
@@ -979,38 +986,40 @@ def test_discovery_keeps_the_collaborative_inbox_groups_for_a_day() -> None:
     kv_store = _FakeKvStore()
     admin_service = _directory_with_groups(["Support@Example.com", _OTHER_GROUP])
 
-    def discover() -> list[str]:
+    def discover() -> dict[str, str | None]:
         return discover_collaborative_inbox_groups(
             MagicMock(), admin_service, "Admin@example.com"
-        ).group_emails
+        ).view_setting_by_group
 
     with (
         patch.object(collaborative_inbox, "get_kv_store", return_value=kv_store),
         patch.object(
             collaborative_inbox,
-            "is_collaborative_inbox",
-            side_effect=lambda _, group_email: group_email == _GROUP,
-        ) as is_inbox,
+            "read_group_settings",
+            side_effect=lambda _, group_email, __: (
+                _INBOX_SETTINGS if group_email == _GROUP else None
+            ),
+        ) as read_settings,
         patch.object(
             collaborative_inbox,
             "has_member_with_each_email_delivery",
             return_value=True,
         ),
     ):
-        assert discover() == [_GROUP]
-        assert is_inbox.call_count == 2
+        assert list(discover()) == [_GROUP]
+        assert read_settings.call_count == 2
 
         # The stored answer serves the next run without a settings read.
-        assert discover() == [_GROUP]
-        assert is_inbox.call_count == 2
+        assert list(discover()) == [_GROUP]
+        assert read_settings.call_count == 2
 
         (kv_key,) = kv_store.values
         assert kv_key.endswith(":admin@example.com")
         stored = DiscoveredGroups.model_validate(kv_store.values[kv_key])
         stored.discovered_at -= timedelta(days=1, seconds=1)
         kv_store.values[kv_key] = stored.model_dump(mode="json")
-        assert discover() == [_GROUP]
-        assert is_inbox.call_count == 4
+        assert list(discover()) == [_GROUP]
+        assert read_settings.call_count == 4
 
 
 def test_discovery_uses_the_last_answer_while_another_run_discovers(
@@ -1030,7 +1039,7 @@ def test_discovery_uses_the_last_answer_while_another_run_discovers(
             MagicMock(), admin_service, "admin@example.com"
         )
 
-    assert discovered.group_emails == [_GROUP]
+    assert list(discovered.view_setting_by_group) == [_GROUP]
     admin_service.groups.return_value.list.assert_not_called()
 
 
@@ -1055,7 +1064,7 @@ def test_discovery_waits_for_the_first_answer_of_another_run(
             MagicMock(), admin_service, "admin@example.com"
         )
 
-    assert discovered.group_emails == [_GROUP]
+    assert list(discovered.view_setting_by_group) == [_GROUP]
     admin_service.groups.return_value.list.assert_not_called()
     discovery_lock.release.assert_called_once()
 
@@ -1088,7 +1097,9 @@ def test_discovery_stores_its_answer_when_the_lock_lease_is_lost(
 
     with (
         patch.object(collaborative_inbox, "get_kv_store", return_value=kv_store),
-        patch.object(collaborative_inbox, "is_collaborative_inbox", return_value=True),
+        patch.object(
+            collaborative_inbox, "read_group_settings", return_value=_INBOX_SETTINGS
+        ),
         patch.object(
             collaborative_inbox,
             "has_member_with_each_email_delivery",
@@ -1101,7 +1112,7 @@ def test_discovery_stores_its_answer_when_the_lock_lease_is_lost(
             "admin@example.com",
         )
 
-    assert discovered.group_emails == [_GROUP, _OTHER_GROUP]
+    assert list(discovered.view_setting_by_group) == [_GROUP, _OTHER_GROUP]
     assert len(kv_store.values) == 1
     # The lease is gone, so the run does not try to renew it again.
     assert discovery_lock.extend.call_count == 1
@@ -1110,7 +1121,11 @@ def test_discovery_stores_its_answer_when_the_lock_lease_is_lost(
 def test_discovery_renews_the_lock_for_each_group(discovery_lock: MagicMock) -> None:
     with (
         patch.object(collaborative_inbox, "get_kv_store", return_value=_FakeKvStore()),
-        patch.object(collaborative_inbox, "is_collaborative_inbox", return_value=False),
+        patch.object(
+            collaborative_inbox,
+            "read_group_settings",
+            return_value={"enableCollaborativeInbox": "false"},
+        ),
     ):
         discover_collaborative_inbox_groups(
             MagicMock(),
@@ -1126,7 +1141,9 @@ def test_discovery_stores_nothing_past_its_group_limit() -> None:
 
     with (
         patch.object(collaborative_inbox, "get_kv_store", return_value=kv_store),
-        patch.object(collaborative_inbox, "is_collaborative_inbox", return_value=True),
+        patch.object(
+            collaborative_inbox, "read_group_settings", return_value=_INBOX_SETTINGS
+        ),
         patch.object(
             collaborative_inbox,
             "has_member_with_each_email_delivery",
@@ -1147,7 +1164,9 @@ def test_discovery_stores_nothing_past_its_group_limit() -> None:
 def test_discovery_logs_the_groups_that_deliver_to_no_mailbox() -> None:
     with (
         patch.object(collaborative_inbox, "get_kv_store", return_value=_FakeKvStore()),
-        patch.object(collaborative_inbox, "is_collaborative_inbox", return_value=True),
+        patch.object(
+            collaborative_inbox, "read_group_settings", return_value=_INBOX_SETTINGS
+        ),
         patch.object(
             collaborative_inbox,
             "has_member_with_each_email_delivery",
@@ -1162,7 +1181,7 @@ def test_discovery_logs_the_groups_that_deliver_to_no_mailbox() -> None:
         )
 
     # A group that no mailbox gets mail from is still indexed as group mail.
-    assert discovered.group_emails == [_GROUP, _OTHER_GROUP]
+    assert list(discovered.view_setting_by_group) == [_GROUP, _OTHER_GROUP]
     (logged,) = warning.call_args_list
     assert logged.args[1:] == (1, _OTHER_GROUP)
 

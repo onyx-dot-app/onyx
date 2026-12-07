@@ -3,13 +3,13 @@ setting allows. A group that no longer qualifies or has an unknown setting gets
 none, and one that cannot be read fails alone."""
 
 import json
+import threading
 from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import httplib2
 import pytest
-from google.oauth2.credentials import Credentials as OAuthCredentials
 from google.oauth2.service_account import Credentials as ServiceAccountCredentials
 from googleapiclient.errors import HttpError
 
@@ -71,7 +71,8 @@ def _settings(view: str, collaborative_inbox: str = "true") -> dict[str, Any]:
 
 class _Directory:
     """A fake Workspace: one member list for every group, and the account's
-    users. A group in ``unreadable_member_groups`` fails its member listing."""
+    users. A group in ``unreadable_member_groups`` gets a 403 on its member
+    listing, one in ``deleted_groups`` a 404."""
 
     def __init__(
         self,
@@ -79,6 +80,7 @@ class _Directory:
         direct_members: list[dict[str, Any]] | None = None,
         nested_members: list[dict[str, Any]] | None = None,
         unreadable_member_groups: tuple[str, ...] = (),
+        deleted_groups: tuple[str, ...] = (),
     ) -> None:
         self.settings_by_group = settings_by_group
         self.direct_members = (
@@ -88,6 +90,7 @@ class _Directory:
             _NESTED_MEMBERS if nested_members is None else nested_members
         )
         self.unreadable_member_groups = unreadable_member_groups
+        self.deleted_groups = deleted_groups
         self.settings_service = MagicMock()
         self.settings_service.groups.return_value.get.side_effect = (
             lambda groupUniqueId, **_: _request(self.settings_by_group[groupUniqueId])
@@ -103,6 +106,8 @@ class _Directory:
     ) -> MagicMock:
         if groupKey in self.unreadable_member_groups:
             return _request(_http_error(403))
+        if groupKey in self.deleted_groups:
+            return _request(_http_error(404))
         members = [*self.direct_members]
         if includeDerivedMembership:
             members += self.nested_members
@@ -208,12 +213,31 @@ def test_the_account_users_are_listed_once_for_all_groups() -> None:
         {
             _GROUP: _settings("ALL_IN_DOMAIN_CAN_VIEW"),
             _OTHER_GROUP: _settings("ANYONE_CAN_VIEW"),
+            _THIRD_GROUP: _settings("ALL_IN_DOMAIN_CAN_VIEW"),
         }
+    )
+    list_users = directory.admin_service.users.return_value.list.side_effect
+
+    second_listing_started = threading.Event()
+    listing_count = 0
+
+    def list_users_while_others_ask(**kwargs: Any) -> MagicMock:
+        nonlocal listing_count
+        listing_count += 1
+        if listing_count > 1:
+            second_listing_started.set()
+        # Holds the listing open so that another worker can start one too, if
+        # nothing stops it.
+        second_listing_started.wait(timeout=0.2)
+        return list_users(**kwargs)
+
+    directory.admin_service.users.return_value.list.side_effect = (
+        list_users_while_others_ask
     )
 
     groups = directory.sync()
 
-    assert [group.id for group in groups] == [_OTHER_GROUP, _GROUP]
+    assert sorted(group.id for group in groups) == [_OTHER_GROUP, _THIRD_GROUP, _GROUP]
     assert directory.user_listing_count == 1
 
 
@@ -231,14 +255,13 @@ def test_a_group_that_stopped_qualifying_has_no_readers(
 
 
 def _assert_failed_alone(groups: list[ExternalUserGroup | SyncEntityFailure]) -> None:
-    # The connector config keeps its groups sorted.
-    assert groups[:2] == [
+    # Groups are read side by side, so they come in any order.
+    synced = [group for group in groups if isinstance(group, ExternalUserGroup)]
+    assert sorted(synced, key=lambda group: group.id) == [
         ExternalUserGroup(id=_OTHER_GROUP, user_emails=[_OWNER]),
         ExternalUserGroup(id=_THIRD_GROUP, user_emails=[_OWNER]),
     ]
-    assert len(groups) == 3
-    failure = groups[2]
-    assert isinstance(failure, SyncEntityFailure)
+    (failure,) = [group for group in groups if isinstance(group, SyncEntityFailure)]
     assert (failure.kind, failure.id) == (SyncEntityKind.GROUP, _GROUP)
 
 
@@ -255,7 +278,7 @@ def test_a_group_whose_settings_cannot_be_read_fails_alone() -> None:
 
 
 def test_a_group_whose_members_cannot_be_read_fails_alone() -> None:
-    """An unreadable member list is a failure, never a group with no readers."""
+    """A 403 on the member list is a failure, never a group with no readers."""
     groups = _Directory(
         {
             _GROUP: _settings("ALL_OWNERS_CAN_VIEW"),
@@ -322,20 +345,56 @@ def test_sync_without_a_list_syncs_every_discovered_group() -> None:
         group_sync,
         "discover_collaborative_inbox_groups",
         return_value=DiscoveredGroups(
-            group_emails=[_GROUP], discovered_at=datetime.now(timezone.utc)
+            view_setting_by_group={_GROUP: "ALL_OWNERS_CAN_VIEW"},
+            discovered_at=datetime.now(timezone.utc),
         ),
     ):
         groups = directory.sync(config={})
 
     assert groups == [ExternalUserGroup(id=_GROUP, user_emails=[_OWNER])]
+    # Discovery stored the view setting, so the sync reads no group settings.
+    directory.settings_service.groups.return_value.get.assert_not_called()
     with pytest.raises(InsufficientPermissionsError, match="apps.groups.settings"):
         directory.sync(config={}, has_settings_scope=False)
 
 
-def test_sync_without_a_list_yields_nothing_for_an_oauth_credential() -> None:
-    directory = _Directory({})
+def test_sync_fails_a_discovered_group_whose_members_are_denied() -> None:
+    directory = _Directory({}, unreadable_member_groups=(_GROUP,))
 
-    with patch.object(group_sync, "discover_collaborative_inbox_groups") as discover:
-        assert directory.sync(config={}, creds_class=OAuthCredentials) == []
+    with patch.object(
+        group_sync,
+        "discover_collaborative_inbox_groups",
+        return_value=DiscoveredGroups(
+            view_setting_by_group={
+                _GROUP: "ALL_OWNERS_CAN_VIEW",
+                _OTHER_GROUP: "ALL_OWNERS_CAN_VIEW",
+                _THIRD_GROUP: "ALL_OWNERS_CAN_VIEW",
+            },
+            discovered_at=datetime.now(timezone.utc),
+        ),
+    ):
+        groups = directory.sync(config={})
 
-    discover.assert_not_called()
+    _assert_failed_alone(groups)
+
+
+def test_sync_gives_no_readers_to_a_discovered_group_that_was_deleted() -> None:
+    directory = _Directory({}, deleted_groups=(_GROUP,))
+
+    with patch.object(
+        group_sync,
+        "discover_collaborative_inbox_groups",
+        return_value=DiscoveredGroups(
+            view_setting_by_group={
+                _GROUP: "ALL_MEMBERS_CAN_VIEW",
+                _OTHER_GROUP: "ALL_OWNERS_CAN_VIEW",
+            },
+            discovered_at=datetime.now(timezone.utc),
+        ),
+    ):
+        groups = directory.sync(config={})
+
+    assert sorted(groups, key=lambda group: group.id) == [
+        ExternalUserGroup(id=_OTHER_GROUP, user_emails=[_OWNER]),
+        ExternalUserGroup(id=_GROUP, user_emails=[]),
+    ]

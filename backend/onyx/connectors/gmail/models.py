@@ -18,6 +18,7 @@ class GroupMembers(BaseModel):
 
 
 class DiscoveredGroups(BaseModel):
-    # Lowercased addresses of the account's Collaborative Inbox groups.
-    group_emails: list[str]
+    # The "who can view conversations" value of each Collaborative Inbox group
+    # of the account, by lowercased address. None when Google sent no value.
+    view_setting_by_group: dict[str, str | None]
     discovered_at: datetime

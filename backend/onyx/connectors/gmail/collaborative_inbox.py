@@ -37,6 +37,8 @@ GROUPS_SETTINGS_SCOPE_MISSING_MESSAGE = (
 )
 
 COLLABORATIVE_INBOX_FIELD = "enableCollaborativeInbox"
+VIEW_SETTING_FIELD = "whoCanViewGroup"
+GROUP_SETTINGS_FIELDS = f"{COLLABORATIVE_INBOX_FIELD},{VIEW_SETTING_FIELD}"
 # The Admin SDK alias for the calling admin's Workspace account. Unlike a domain
 # filter it covers every domain in the account.
 OWN_ACCOUNT = "my_customer"
@@ -49,8 +51,8 @@ _EACH_EMAIL_DELIVERY = "ALL_MAIL"
 # counts as delivered.
 _MAX_MEMBERS_READ_FOR_DELIVERY = 50
 _MAX_UNDELIVERED_GROUPS_LOGGED = 20
-# Upper bound on the group addresses held and stored for one account. An address
-# measures about 125 bytes, so this holds the list near 12 MB.
+# Upper bound on the groups held and stored for one account, each an address
+# and a view setting.
 _MAX_DISCOVERED_GROUPS = 100_000
 _DISCOVERED_GROUPS_KV_KEY_PREFIX = "gmail_collaborative_inbox_groups:"
 # One discovery a day: it reads the settings of every group of the account, and
@@ -149,9 +151,9 @@ def discover_collaborative_inbox_groups(
     primary_admin_email: str,
     check_deadline: Callable[[], None] | None = None,
 ) -> DiscoveredGroups:
-    """Every Collaborative Inbox group of the Workspace account, cached in the
-    key-value store. `check_deadline` runs for each group and raises to stop a
-    long read."""
+    """Every Collaborative Inbox group of the Workspace account with its view
+    setting, stored for a day. `check_deadline` runs for each group and raises
+    to stop a long read."""
     kv_key = _DISCOVERED_GROUPS_KV_KEY_PREFIX + primary_admin_email.lower()
     stored = _load_discovered_groups(kv_key)
     if stored is not None and _is_fresh(stored):
@@ -204,7 +206,7 @@ def _read_collaborative_inbox_groups(
     check_deadline: Callable[[], None] | None,
 ) -> DiscoveredGroups:
     mailbox_domain = _get_mailbox_domain(primary_admin_email)
-    group_emails: list[str] = []
+    view_setting_by_group: dict[str, str | None] = {}
     group_emails_without_delivery: list[str] = []
     has_lock = True
     for group in execute_paginated_retrieval(
@@ -224,10 +226,13 @@ def _read_collaborative_inbox_groups(
                 has_lock = False
                 logger.warning("Lost the group discovery lock, finishing without it")
         group_email = group["email"].lower()
-        if not is_collaborative_inbox(settings_service, group_email):
+        settings = read_group_settings(
+            settings_service, group_email, GROUP_SETTINGS_FIELDS
+        )
+        if settings is None or not has_collaborative_inbox(settings):
             continue
-        group_emails.append(group_email)
-        if len(group_emails) > _MAX_DISCOVERED_GROUPS:
+        view_setting_by_group[group_email] = settings.get(VIEW_SETTING_FIELD)
+        if len(view_setting_by_group) > _MAX_DISCOVERED_GROUPS:
             raise RuntimeError(
                 f"The Workspace account of {primary_admin_email} has more than "
                 f"{_MAX_DISCOVERED_GROUPS} Collaborative Inbox groups"
@@ -239,12 +244,13 @@ def _read_collaborative_inbox_groups(
 
     logger.info(
         "Found %d Collaborative Inbox groups for %s",
-        len(group_emails),
+        len(view_setting_by_group),
         primary_admin_email,
     )
     _warn_of_groups_without_delivery(group_emails_without_delivery)
     return DiscoveredGroups(
-        group_emails=group_emails, discovered_at=datetime.now(timezone.utc)
+        view_setting_by_group=view_setting_by_group,
+        discovered_at=datetime.now(timezone.utc),
     )
 
 
@@ -432,7 +438,7 @@ class CollaborativeInboxLookup:
         return frozenset(
             discover_collaborative_inbox_groups(
                 self._settings_service, self._admin_service, self._primary_admin_email
-            ).group_emails
+            ).view_setting_by_group
         )
 
     def has_settings_access(self) -> bool:

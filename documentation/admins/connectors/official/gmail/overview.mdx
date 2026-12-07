@@ -102,12 +102,17 @@ Onyx writes the warning one time a day. For a list of groups, Onyx writes it at 
 ### Who can find group mail
 
 With **Sync with Gmail**, the people who can view the group's conversations in Google Groups can find its mail in Onyx.
-Onyx reads the group's **Who can view conversations** setting and updates the readers every 5 minutes.
+Onyx updates the readers of each group every 5 minutes,
+from the group's members and its **Who can view conversations** setting.
 
+- When Onyx indexes every group, it reads that setting one time a day.
+  A change to the setting can take a day to apply. A change of members applies in 5 minutes.
+- With a list of groups, Onyx reads the setting every 5 minutes.
 - If all group members can view conversations, the members of nested groups count too.
   A nested member from outside your Google Workspace does not count.
 - If anyone on the web can view conversations, only the users of your Google Workspace can find the mail in Onyx.
 - If you turn off Collaborative Inbox for a group, nobody can find its mail in Onyx.
+  When Onyx indexes every group, this can take a day.
 
 ### Change which groups Onyx indexes
 
@@ -129,6 +134,6 @@ Onyx reads the group's **Who can view conversations** setting and updates the re
   To correct an address, remove it from the list or turn on Collaborative Inbox for the group.
 - Google allows 100,000 Groups Settings API requests a day by default.
   See [the API limits](https://developers.google.com/workspace/admin/groups-settings/limits).
-  Onyx reads the settings of every group in your Google Workspace one time a day. With **Sync with Gmail**,
-  Onyx also reads the settings of each Collaborative Inbox group every 5 minutes.
-  Above about 300 Collaborative Inbox groups, request a higher quota in the Google Cloud console.
+  When Onyx indexes every group, it reads the settings of each group in your Google Workspace one time a day.
+  With a list and **Sync with Gmail**, Onyx reads the settings of each listed group every 5 minutes.
+  For a list of more than about 300 groups, request a higher quota in the Google Cloud console.
