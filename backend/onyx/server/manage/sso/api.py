@@ -43,6 +43,7 @@ from onyx.server.manage.sso.models import (
 from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_playground
 from onyx.server.security.store import (
     arm_default_password_lockdown,
+    disarm_default_password_lockdown,
     load_effective_uncached,
     security_settings_write_lock,
 )
@@ -186,26 +187,12 @@ def list_sso_providers(
     ]
 
 
-@admin_router.post("/provider")
-def create_sso_provider_endpoint(
-    request: SSOProviderCreateRequest,
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
-    db_session: Session = Depends(get_session),
-) -> SSOProviderResponse:
-    _reject_unsupported_provider_type(request.provider_type)
-    _reject_unfetchable_idp_url(request.config)
-    _validate_cloud_email_domains(request.allowed_email_domains)
-    # New providers are created enabled, so an existing enabled provider
-    # makes this a multi-SSO create.
-    _require_business_tier_for_additional_enabled_provider(db_session)
-    # Arm before the create commits, so a failed arm leaves no provider behind.
-    # A failed create leaves the flag armed, which only an SSO sign-in reads.
-    if not fetch_sso_providers(db_session, enabled_only=False):
-        arm_default_password_lockdown()
-
+def _create_sso_provider_or_raise(
+    db_session: Session, request: SSOProviderCreateRequest
+) -> SSOProvider:
     try:
         reject_masked_credentials(request.config)
-        provider = create_sso_provider(
+        return create_sso_provider(
             db_session=db_session,
             name=request.name,
             display_name=request.display_name,
@@ -221,6 +208,34 @@ def create_sso_provider_endpoint(
         ) from e
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+
+
+@admin_router.post("/provider")
+def create_sso_provider_endpoint(
+    request: SSOProviderCreateRequest,
+    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> SSOProviderResponse:
+    _reject_unsupported_provider_type(request.provider_type)
+    _reject_unfetchable_idp_url(request.config)
+    _validate_cloud_email_domains(request.allowed_email_domains)
+    # New providers are created enabled, so an existing enabled provider
+    # makes this a multi-SSO create.
+    _require_business_tier_for_additional_enabled_provider(db_session)
+    # Arm before the create commits, so a failed arm leaves no provider behind.
+    armed = not fetch_sso_providers(db_session, enabled_only=False)
+    if armed:
+        arm_default_password_lockdown()
+
+    try:
+        provider = _create_sso_provider_or_raise(db_session, request)
+    except Exception:
+        if armed:
+            db_session.rollback()
+            # A concurrent first create may have committed and needs the flag.
+            if not fetch_sso_providers(db_session, enabled_only=False):
+                disarm_default_password_lockdown()
+        raise
 
     _sync_login_domain_routing(db_session)
     invalidate_sso_provider_options_cache()

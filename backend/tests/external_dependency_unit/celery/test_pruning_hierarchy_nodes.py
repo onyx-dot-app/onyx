@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 from sqlalchemy.orm import Session
 
+import onyx.db.hierarchy as hierarchy_db
 from onyx.access.models import ExternalAccess
 from onyx.access.utils import build_ext_group_name_for_onyx
 from onyx.background.celery.celery_utils import extract_ids_from_runnable_connector
@@ -629,6 +630,57 @@ def test_update_document_parent_is_idempotent(db_session: Session) -> None:
         commit=True,
     )
     assert second_updated == 0
+
+
+def test_update_document_parent_reads_in_batches(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A prune passes every document of the connector, so the parent lookup
+    must run in batches, not as one IN over all of them."""
+    _cleanup_test_data(db_session)
+
+    ensure_source_node_exists(db_session, TEST_SOURCE, commit=True)
+    upserted = upsert_hierarchy_nodes_batch(
+        db_session=db_session,
+        nodes=_make_hierarchy_nodes(),
+        source=TEST_SOURCE,
+        commit=True,
+        is_connector_public=False,
+    )
+    node_id_by_raw = {n.raw_node_id: n.id for n in upserted}
+    _create_test_documents(db_session)
+
+    monkeypatch.setattr(hierarchy_db, "_PARENT_UPDATE_BATCH_SIZE", 2, raising=False)
+    lookup_sizes: list[int] = []
+    original_lookup = hierarchy_db.get_document_parent_hierarchy_node_ids
+
+    def _recording_lookup(
+        db_session: Session, document_ids: list[str]
+    ) -> dict[str, int | None]:
+        lookup_sizes.append(len(document_ids))
+        return original_lookup(db_session, document_ids)
+
+    monkeypatch.setattr(
+        hierarchy_db, "get_document_parent_hierarchy_node_ids", _recording_lookup
+    )
+
+    resolved: dict[str, int | None] = {
+        doc_id: node_id_by_raw[raw_parent]
+        for doc_id, raw_parent in DOC_PARENT_MAP.items()
+    }
+    updated = update_document_parent_hierarchy_nodes(
+        db_session=db_session,
+        doc_parent_map=resolved,
+        commit=True,
+    )
+
+    assert lookup_sizes == [2, 1]
+    assert updated == len(SLIM_DOC_IDS)
+    db_session.expire_all()
+    for doc_id, raw_parent in DOC_PARENT_MAP.items():
+        doc = db_session.get(DbDocument, doc_id)
+        assert doc is not None
+        assert doc.parent_hierarchy_node_id == node_id_by_raw[raw_parent]
 
 
 def test_link_hierarchy_nodes_to_documents_for_confluence(
