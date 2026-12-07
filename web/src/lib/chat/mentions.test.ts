@@ -1,10 +1,9 @@
 import {
-  DEEP_RESEARCH_SKILL_NAME,
   filterMentionEntries,
   placeMentions,
   requestMentions,
 } from "@/lib/chat/mentions";
-import { MAX_MENTIONS_PER_MESSAGE, type Mention } from "@/lib/chat/types";
+import type { Mention } from "@/lib/chat/types";
 import type { PickerSections } from "@/lib/skills/picker";
 
 const skill = (name: string): Mention => ({ type: "skill", name });
@@ -26,13 +25,18 @@ describe("filterMentionEntries", () => {
   const matches = (query: string) =>
     filterMentionEntries(entries, query).skills.map((skill) => skill.name);
 
-  it("matches the last `:` segment of a name, ignoring case", () => {
-    expect(matches("Rev")).toEqual(["review-kit:review"]);
+  it("matches the start of any `:` segment of a name, ignoring case", () => {
+    expect(matches("Rev")).toEqual([
+      "review-kit:review",
+      "acme:review-kit:plan",
+    ]);
     expect(matches("pl")).toEqual(["acme:review-kit:plan"]);
+    expect(matches("pptx")).toEqual(["onyx:pptx"]);
   });
 
-  it("matches the full name through a `:`", () => {
-    expect(matches("review-kit:")).toEqual(["review-kit:review"]);
+  it("matches the rest of the name through a `:`", () => {
+    expect(matches("review-kit:r")).toEqual(["review-kit:review"]);
+    expect(matches("review-kit:p")).toEqual(["acme:review-kit:plan"]);
     expect(matches("acme:review-kit:p")).toEqual(["acme:review-kit:plan"]);
     expect(matches("kit:")).toEqual([]);
   });
@@ -95,18 +99,5 @@ describe("requestMentions", () => {
     expect(
       requestMentions([at("b", 0), skill("a"), at("b", 9), at("a", 4)])
     ).toEqual([skill("b"), skill("a")]);
-  });
-
-  it("puts the deep research skill first, once, inside the limit", () => {
-    const names = Array.from(
-      { length: MAX_MENTIONS_PER_MESSAGE },
-      (_, index) => `skill-${index}`
-    );
-    expect(
-      requestMentions(
-        [...names.map(skill), skill(DEEP_RESEARCH_SKILL_NAME)],
-        true
-      )
-    ).toEqual([DEEP_RESEARCH_SKILL_NAME, ...names.slice(0, -1)].map(skill));
   });
 });

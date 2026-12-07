@@ -478,7 +478,7 @@
 - **The incognito start button** appears only on the new chat page when
   incognito is available and unlocked.
 - **A user in incognito** cannot turn incognito on or off once the session
-  exists, and answers show no rating buttons. Deep Research is unavailable. Leaving the chat, reloading or
+  exists, and answers show no rating buttons. The `@` picker lists no built-in skill. Leaving the chat, reloading or
   closing the tab ends it. If an explicit exit fails, an error shows and the user stays in
   the chat to retry.
 - **When a send fails**, the partial answer stays and an error banner follows
@@ -1234,20 +1234,7 @@ so another browser starts again. The input lock is a comparison against
 `web/src/lib/tools/chat.ts:effectiveChatPreference`, which keeps a built-in
 tool of the agent, else a saved integration action whose integration is on. Sending a message
 preserves the selected preference for later messages in that chat. Each request
-sends the current eligible selection, except that a request with the Deep
-Research button on sends no preference. That request carries the deep
-research skill pick in `mentions`, not `deep_research` ([[skills]]). The pick
-has no tile in the composer: the button holds it. It counts toward the mention
-limit, and `sections/input/AppInputBar.tsx:restoreDeepResearch` turns the
-button on from the recorded mention when a question sent with it is edited,
-when a queued message returns to the composer, when an edit comes back
-from its saved draft, which records the pick while the edit is open, and when
-a send that the server rejects comes back
-(`web/src/hooks/useChatController.ts:restoreSubmittedInput` keeps the pick with
-`lib/chat/mentions.ts:withDeepResearchPick`). Ending
-the edit turns the button off again if the edit turned it on. A regeneration
-with the button on sends the pick too, and the server adds it to that
-response. A preference does not restrict which available tools may run.
+sends the current eligible selection. A preference does not restrict which available tools may run.
 [[plugins]] owns Action availability.
 
 **The development `/api` proxy.**

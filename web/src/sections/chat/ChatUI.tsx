@@ -79,7 +79,6 @@ export interface ChatUIProps {
     args: ComposedMessage & {
       messageIdToResend?: number;
       currentMessageFiles: any[];
-      deepResearch: boolean;
       modelOverride?: LlmDescriptor;
       regenerationRequest?: {
         messageId: number;
@@ -88,7 +87,6 @@ export interface ChatUIProps {
       selectedModels?: SelectedModel[];
     }
   ) => Promise<void>;
-  deepResearchEnabled: boolean;
 
   onResubmit: () => void;
 
@@ -114,7 +112,6 @@ const ChatUI = React.memo(
     onMessageSelection,
     stopGenerating,
     onSubmit,
-    deepResearchEnabled,
     onResubmit,
     anchorNodeId,
     wideChat,
@@ -197,12 +194,10 @@ const ChatUI = React.memo(
 
     // Use refs to keep callbacks stable while always using latest values
     const onSubmitRef = useRef(onSubmit);
-    const deepResearchEnabledRef = useRef(deepResearchEnabled);
 
     useEffect(() => {
       onSubmitRef.current = onSubmit;
-      deepResearchEnabledRef.current = deepResearchEnabled;
-    }, [onSubmit, deepResearchEnabled]);
+    }, [onSubmit]);
 
     const createRegenerator = useCallback(
       (regenerationRequest: { messageId: number; parentMessage: Message }) => {
@@ -211,7 +206,6 @@ const ChatUI = React.memo(
             message: regenerationRequest.parentMessage.message,
             mentions: regenerationRequest.parentMessage.mentions ?? [],
             currentMessageFiles: [],
-            deepResearch: deepResearchEnabledRef.current,
             modelOverride,
             messageIdToResend: regenerationRequest.parentMessage.messageId,
             regenerationRequest,

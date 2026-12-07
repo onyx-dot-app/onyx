@@ -68,7 +68,6 @@ const props: ChatUIProps = {
   onMessageSelection: jest.fn(),
   stopGenerating: jest.fn(),
   onSubmit: jest.fn(async () => {}),
-  deepResearchEnabled: true,
   onResubmit: jest.fn(),
 };
 
