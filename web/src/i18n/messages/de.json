@@ -6182,6 +6182,9 @@
         },
         "selfHosted": {
           "title": "Selbst gehostet & Benutzerdefiniert"
+        },
+        "voice": {
+          "title": "Sprache"
         }
       },
       "hideProviderGrouping": {

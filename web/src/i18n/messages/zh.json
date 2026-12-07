@@ -6182,6 +6182,9 @@
         },
         "selfHosted": {
           "title": "自托管和自定义"
+        },
+        "voice": {
+          "title": "语音"
         }
       },
       "hideProviderGrouping": {

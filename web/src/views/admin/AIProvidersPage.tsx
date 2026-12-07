@@ -497,8 +497,8 @@ export default function AIProvidersPage() {
           appName: settings.appName,
         }),
         emphasis: true,
-        // The providers to connect directly, decision and voice ones too.
-        // OpenAI and Zoom each have one card for all of their models.
+        // The providers to connect directly, decision ones too. OpenAI and Zoom
+        // each have one card for all of their models.
         providers: [
           ...offerings("chat", [
             LLMProviderName.OPENAI,
@@ -508,11 +508,7 @@ export default function AIProvidersPage() {
             LLMProviderName.AZURE,
           ]),
           ...offerings("decision", [LLMProviderName.TYPESAFE]),
-          ...offerings("voice", [
-            LLMProviderName.ZOOM_AI,
-            LLMProviderName.AZURE_SPEECH,
-            LLMProviderName.ELEVENLABS,
-          ]),
+          ...offerings("voice", [LLMProviderName.ZOOM_AI]),
         ],
       },
       {
@@ -537,6 +533,15 @@ export default function AIProvidersPage() {
           LLMProviderName.OPENAI_COMPATIBLE,
         ]),
         includeCustom: true,
+      },
+      {
+        id: "voice",
+        title: t("groups.voice.title"),
+        // Voice-only providers. Zoom serves decisions too, so it stays above.
+        providers: offerings("voice", [
+          LLMProviderName.ELEVENLABS,
+          LLMProviderName.AZURE_SPEECH,
+        ]),
       },
     ],
     [t, settings.appName]

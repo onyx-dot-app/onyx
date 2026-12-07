@@ -6182,6 +6182,9 @@
         },
         "selfHosted": {
           "title": "مستضاف ذاتيًا ومخصص"
+        },
+        "voice": {
+          "title": "الصوت"
         }
       },
       "hideProviderGrouping": {
