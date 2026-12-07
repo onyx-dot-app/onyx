@@ -1,5 +1,17 @@
 """memory rows become files, with line sources and a past-chat search switch
 
+The unique (user_id, path) index on `memory` is a plain build in the
+migration transaction:
+1. Size: this migration first merges each user's rows into one MEMORY.md, so
+   the table holds at most one row per user while the index builds, a few
+   thousand rows on the largest deployment.
+2. Writers: only the memory tool, from a user's chat. A chat that saves a
+   memory during the build waits for it; the build takes well under a second
+   at that size, so users do not notice.
+3. Multi-tenant: it runs once per tenant schema, on that schema's small
+   table, so a plain build does not wait on other schemas' transactions.
+The `memory_line_source` index is on a table this migration creates.
+
 Revision ID: 6f3e2a9c1b7d
 Revises: a466739e2e2a
 Create Date: 2026-12-02 12:00:00.000000
@@ -51,7 +63,7 @@ def _memory_rows_to_files() -> None:
         WHERE m.user_id = k.user_id AND m.id <> k.keep_id
         """)
     op.alter_column("memory", "path", server_default=None)
-    op.create_index(  # migration-design: allow blocking-index - one row per user now
+    op.create_index(  # migration-design: allow blocking-index - at most one row per user after the merge above (a few thousand); written only by the memory tool from chats
         INDEX, "memory", ["user_id", "path"], unique=True
     )
 

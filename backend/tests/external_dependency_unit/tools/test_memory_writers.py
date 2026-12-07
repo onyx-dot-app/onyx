@@ -4,6 +4,7 @@ user, and the nightly dream)."""
 import contextvars
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import MagicMock
+from uuid import uuid4
 
 import pytest
 from sqlalchemy.orm import Session
@@ -263,3 +264,37 @@ def test_a_refusal_counts_as_read_only_from_the_models_next_step(
     # The next step saw the refusal's text.
     assert not run(3, command="append", content="- Has a dog")
     assert memory_content(user.id, "pets.md", db_session) == "- Has a cat\n- Has a dog"
+
+
+@pytest.mark.parametrize("changed_during_wait", [False, True])
+def test_an_approved_delete_runs_only_on_the_entries_the_user_saw(
+    user: User,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    changed_during_wait: bool,
+) -> None:
+    write_memory_file(user.id, "pets.md", "- Has a cat", None, db_session)
+    tool = MemoryTool(
+        tool_id=0, user_id=user.id, chat_session_id=uuid4(), removals="ask"
+    )
+    card = tool.approval_details({"command": "delete", "path": "pets.md"})
+    assert card is not None
+    assert isinstance(card.payload, dict)
+    assert card.payload["remove"] == ["- Has a cat"]
+    monkeypatch.setattr(
+        "onyx.tools.tool_implementations.memory.memory_tool.approved_card_in_chat",
+        lambda *_args: card.payload,
+    )
+    if changed_during_wait:
+        # Another chat adds a fact while the delete waits for approval.
+        _append(user, "- Has a dog", None, path="pets.md")
+    invocation = ToolInvocation(
+        call_id="call",
+        arguments={"command": "delete", "path": "pets.md"},
+        cancellation=MagicMock(),
+        update=MagicMock(),
+    )
+    result = tool._run(invocation, ToolContext())
+    assert result.is_error is changed_during_wait
+    remaining = memory_content(user.id, "pets.md", db_session)
+    assert remaining == ("- Has a cat\n- Has a dog" if changed_during_wait else None)

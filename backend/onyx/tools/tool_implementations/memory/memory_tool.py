@@ -8,6 +8,7 @@ from pydantic import JsonValue
 from typing_extensions import override
 
 from onyx.agents.tools import ToolExecutionMode, ToolInvocation
+from onyx.db.approval_request import approved_card_in_chat
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.memory import (
     MAX_MEMORY_FILES,
@@ -358,11 +359,45 @@ class MemoryTool(Tool):
             return None
         if args.command == "delete":
             payload: dict[str, JsonValue] = {"delete file": args.path}
+            # The entries the user approves deleting; the delete runs only
+            # while the file still holds exactly these.
+            if entries := self._entries_of(args.path):
+                payload["remove"] = entries
         else:
             payload = {"file": args.path, "remove": _entry_lines(args.old_str)}
             if replacement := _entry_lines(args.new_str):
                 payload["replace with"] = replacement
         return ToolApprovalDetails(display_name="Remove from memory", payload=payload)
+
+    def _entries_of(self, path: str | None) -> list[str]:
+        try:
+            normalized = normalize_memory_path(path)
+        except MemoryToolError:
+            return []
+        with get_session_with_current_tenant() as db_session:
+            existing = get_memory_file(self._user_id, normalized, db_session)
+        return _entry_lines(existing.memory_text if existing else None)
+
+    def _approved(self, args: MemoryArguments, call_id: str) -> bool:
+        """Whether the user approved this removal as it would now run. A
+        removed line must still match its text, so it cannot touch others;
+        a delete must find the entries the user approved deleting, so a fact
+        another chat added during the wait is not lost."""
+        if self._removals != "ask" or not removes_entries(args):
+            return False
+        if args.command != "delete":
+            return True
+        if self._chat_session_id is None:
+            return False
+        with get_session_with_current_tenant() as db_session:
+            card = approved_card_in_chat(
+                db_session,
+                self._chat_session_id,
+                call_id,
+                MEMORY_REMOVE_APPROVAL.action_id,
+            )
+        approved = card.get("remove") if isinstance(card, dict) else None
+        return approved == self._entries_of(args.path)
 
     @override
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
@@ -399,8 +434,7 @@ class MemoryTool(Tool):
                 self._chat_session_id,
                 memory_seen.by_path,
                 can_read=context.inject_memories_in_prompt,
-                # A removal runs only after the user approves it.
-                approved=self._removals == "ask" and removes_entries(args),
+                approved=self._approved(args, invocation.call_id),
                 pending=memory_seen.pending,
             )
         except MemoryToolError as error:
