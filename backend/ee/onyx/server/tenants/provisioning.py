@@ -468,6 +468,9 @@ def _build_model_configuration_upsert_requests(
             supports_image_input=model_configuration.supports_image_input,
         )
         for model_configuration in model_configurations
+        # The seeded provider is a chat provider, and a chat provider save
+        # refuses voice models; the provider's list ends with them.
+        if not (model_configuration.supports_stt or model_configuration.supports_tts)
     ]
 
 

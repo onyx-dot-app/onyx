@@ -134,6 +134,8 @@ def test_playground_shows_only_the_models_its_price_rule_offers() -> None:
         model = MagicMock(is_visible=True, max_input_tokens=None)
         model.name = name
         model.supports_image_input = False
+        model.supports_stt = False
+        model.supports_tts = False
         models.append(model)
     with (
         patch(
@@ -157,6 +159,37 @@ def test_playground_shows_only_the_models_its_price_rule_offers() -> None:
         "pricey": False,
     }
     assert {m.name: m.is_visible for m in cloud} == {"cheap": True, "pricey": True}
+
+
+def test_seeded_chat_provider_leaves_out_voice_models() -> None:
+    """A chat provider save refuses voice models, so seeding them would drop
+    the whole provider."""
+    from ee.onyx.server.tenants.provisioning import (
+        _build_model_configuration_upsert_requests,
+    )
+
+    models = []
+    for name, stt, tts in (
+        ("gpt-chat", False, False),
+        ("whisper-1", True, False),
+        ("tts-1", False, True),
+    ):
+        model = MagicMock(is_visible=True, max_input_tokens=None)
+        model.name = name
+        model.supports_image_input = False
+        model.supports_stt = stt
+        model.supports_tts = tts
+        models.append(model)
+    with (
+        patch(
+            f"{_PROVISIONING_MODULE}.model_configurations_for_provider",
+            return_value=models,
+        ),
+        patch(f"{_PROVISIONING_MODULE}.IS_PLAYGROUND", False),
+    ):
+        requests = _build_model_configuration_upsert_requests("openai", MagicMock())
+
+    assert [m.name for m in requests] == ["gpt-chat"]
 
 
 @pytest.mark.parametrize("playground", [True, False])
