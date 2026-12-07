@@ -310,6 +310,14 @@ class SkillVersionPreviewResponse(BaseModel):
     plugin: PluginDetail | None = None
 
 
+class SkillVersionFileResponse(BaseModel):
+    """`text` is None for a binary or very large file. `published_text` is
+    the published version's text at the same path, when it differs."""
+
+    text: str | None
+    published_text: str | None
+
+
 class PluginSkillInstructions(BaseModel):
     instructions_markdown: str
 

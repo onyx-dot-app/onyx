@@ -1,13 +1,10 @@
 package auditcmd
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
-	"path"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -26,9 +23,6 @@ type AuditGateOptions struct {
 type gateScan struct {
 	component string
 	sbom      string
-	// sbomDockerfile is the Dockerfile that writes the inventory. A release
-	// branch whose Dockerfile does not write it is scanned without it.
-	sbomDockerfile string
 	// updatePolicy applies the sandbox browser's update deadlines.
 	updatePolicy bool
 }
@@ -37,7 +31,7 @@ type gateScan struct {
 var gateScans = []gateScan{
 	{component: "web"},
 	{component: "model-server"},
-	{component: "backend", sbom: "/app/.cache/ms-playwright/browser.cdx.json", sbomDockerfile: "backend/Dockerfile"},
+	{component: "backend", sbom: "/app/.cache/ms-playwright/browser.cdx.json"},
 	{component: "sandbox", sbom: "/opt/chrome/browser.cdx.json", updatePolicy: true},
 }
 
@@ -117,17 +111,7 @@ func runAuditGate(opts *AuditGateOptions, stdout, stderr io.Writer) error {
 			Stderr:    stderr,
 		}
 		if scan.sbom != "" {
-			writesSBOM := true
-			if scan.sbomDockerfile != "" {
-				dockerfile, err := os.ReadFile(scan.sbomDockerfile)
-				if err != nil {
-					return failf("Failed to read %s: %v", scan.sbomDockerfile, err)
-				}
-				writesSBOM = bytes.Contains(dockerfile, []byte(path.Base(scan.sbom)))
-			}
-			if writesSBOM {
-				imageOpts.SBOMs = []string{scan.sbom}
-			}
+			imageOpts.SBOMs = []string{scan.sbom}
 		}
 		if scan.updatePolicy {
 			imageOpts.UpdatePolicyURL = audit.DefaultUpdatePolicyURL

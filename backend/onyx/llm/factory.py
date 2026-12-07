@@ -7,13 +7,13 @@ from sqlalchemy.orm import Session
 from onyx.auth.permissions import has_global_permission
 from onyx.configs.model_configs import GEN_AI_TEMPERATURE
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import LLMModelFlowType, Permission
+from onyx.db.enums import ModelRole, Permission
 from onyx.db.llm import (
     can_user_access_llm_provider,
-    fetch_default_model,
     fetch_existing_llm_provider,
     fetch_first_llm_provider,
     fetch_model_configuration_by_id,
+    fetch_role_model,
     fetch_user_group_ids,
 )
 from onyx.db.model_configuration import (
@@ -21,11 +21,10 @@ from onyx.db.model_configuration import (
 )
 from onyx.db.models import LLMProvider as LLMProviderModel
 from onyx.db.models import ModelConfiguration, Persona, SearchSettings, User
+from onyx.db.search_settings import get_current_search_settings
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.llm.constants import LlmProviderNames
-from onyx.llm.decisions.client import DEFAULT_DECISION_TIMEOUT_S, DecisionClient
-from onyx.llm.decisions.factory import build_decision_client
+from onyx.llm.constants import VOICE_ONLY_PROVIDER_NAMES, LlmProviderNames
 from onyx.llm.interfaces import LLM, LlmRequestPolicy
 from onyx.llm.models import ReasoningEffort, UserChatDefaults
 from onyx.llm.multi_llm import LitellmLLM
@@ -44,7 +43,7 @@ from onyx.natural_language_processing.utils import get_tokenizer
 from onyx.server.manage.llm.models import LLMProviderView, ModelConfigurationView
 from onyx.server.usage_limits import (
     check_llm_cost_limit_for_provider,
-    is_onyx_managed_api_key,
+    is_onyx_managed_provider,
 )
 from onyx.utils.headers import build_llm_extra_headers
 from onyx.utils.logger import setup_logger
@@ -289,7 +288,7 @@ def get_default_llm_with_vision(
     model nobody chose.
     """
     with get_session_with_current_tenant() as db_session:
-        default_model = fetch_default_model(db_session, LLMModelFlowType.VISION)
+        default_model = fetch_role_model(db_session, ModelRole.IMAGE_PROCESSING)
         if default_model is None:
             logger.warning(
                 "No default vision model is set — image summarization will be "
@@ -331,7 +330,9 @@ def _refuse_models_the_playground_does_not_offer(
     """On the playground, refuse a model on Onyx's keys that its price rule
     does not offer. Hidden models are not shown, but a request can still name
     one directly."""
-    if not IS_PLAYGROUND or not is_onyx_managed_api_key(llm_provider.api_key):
+    if not IS_PLAYGROUND or not is_onyx_managed_provider(
+        llm_provider.provider, llm_provider.api_key, llm_provider.custom_config
+    ):
         return
     if not is_offered_on_playground(
         llm_provider.provider, model_name, get_recommendations()
@@ -437,12 +438,14 @@ def get_contextual_rag_llm_for_search_settings(
     search_settings: SearchSettings,
 ) -> LLM | None:
     """Resolve the contextual-RAG LLM for the given search settings: the explicit
-    model configuration if set, else the tenant default; None when neither exists."""
+    model configuration if set, else the current index's, which it keeps while
+    the feature is off (ENABLE_CONTEXTUAL_RAG can still turn it on); None when
+    neither exists."""
     mc_id = search_settings.contextual_rag_model_configuration_id
     if mc_id is None:
         with get_session_with_current_tenant() as db_session:
-            mc = fetch_default_model(db_session, LLMModelFlowType.CONTEXTUAL_RAG)
-        mc_id = mc.id if mc else None
+            current = get_current_search_settings(db_session)
+            mc_id = current.contextual_rag_model_configuration_id
     return get_llm_for_contextual_rag(mc_id) if mc_id is not None else None
 
 
@@ -453,7 +456,7 @@ def get_default_llm(
     user_defaults: UserChatDefaults | None = None,
 ) -> LLM:
     with get_session_with_current_tenant() as db_session:
-        model = fetch_default_model(db_session, LLMModelFlowType.CHAT)
+        model = fetch_role_model(db_session, ModelRole.CHAT)
 
         if not model:
             raise ValueError("No default LLM model found")
@@ -484,17 +487,19 @@ def _provider_view_within_cost_limit(
         db_session=db_session,
         tenant_id=get_current_tenant_id(),
         llm_provider_api_key=provider_view.api_key,
+        provider=provider_view.provider,
+        custom_config=provider_view.custom_config,
     )
     return provider_view
 
 
 def get_default_utility_llm(
-    flow_type: LLMModelFlowType,
+    role: ModelRole,
     additional_headers: dict[str, str] | None = None,
     policy_fn: Callable[[str], LlmRequestPolicy] | None = None,
 ) -> LLM | None:
     with get_session_with_current_tenant() as db_session:
-        model = fetch_default_model(db_session, flow_type)
+        model = fetch_role_model(db_session, role)
         if model is None:
             return None
         provider = _provider_view_within_cost_limit(
@@ -508,40 +513,6 @@ def get_default_utility_llm(
         additional_headers=additional_headers,
         policy_fn=policy_fn,
     )
-
-
-def get_decision_client(
-    additional_headers: dict[str, str] | None = None,
-    timeout: float = DEFAULT_DECISION_TIMEOUT_S,
-) -> DecisionClient | None:
-    with get_session_with_current_tenant() as db_session:
-        model = fetch_default_model(db_session, LLMModelFlowType.DECISION)
-        if model is None:
-            return None
-        provider = model.llm_provider
-        api_key = (
-            provider.api_key.get_value(apply_mask=False) if provider.api_key else ""
-        )
-        check_llm_cost_limit_for_provider(
-            db_session=db_session,
-            tenant_id=get_current_tenant_id(),
-            llm_provider_api_key=api_key,
-        )
-        return build_decision_client(
-            provider=provider.provider,
-            model=model.name,
-            api_key=api_key,
-            api_base=provider.api_base,
-            zoom_voice_provider_id=provider.zoom_voice_provider_id,
-            extra_headers={
-                **build_llm_extra_headers(additional_headers),
-                **_build_provider_extra_headers(
-                    provider.provider, provider.custom_config
-                ),
-            },
-            model_configuration_id=model.id,
-            timeout=timeout,
-        )
 
 
 def get_llm_for_provider(provider: str, model_name: str) -> LLM | None:
@@ -563,7 +534,7 @@ def get_search_selection_llm(
 ) -> LLM:
     return (
         get_default_utility_llm(
-            LLMModelFlowType.SEARCH_SELECTION, additional_headers, policy_fn
+            ModelRole.SEARCH_SELECTION, additional_headers, policy_fn
         )
         or fallback
     )
@@ -593,6 +564,8 @@ def get_llm(
 ) -> LitellmLLM:
     if provider == LlmProviderNames.TYPESAFE:
         raise ValueError("TypeSafe AI does not support chat generation")
+    if provider in VOICE_ONLY_PROVIDER_NAMES:
+        raise ValueError(f"{provider} does not support chat generation")
     if temperature is None:
         temperature = GEN_AI_TEMPERATURE
 

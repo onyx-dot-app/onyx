@@ -305,7 +305,6 @@
         "src/sections/skills/SkillBundlePicker.tsx",
         "src/sections/skills/SkillFilesPicker.tsx",
         "src/views/AgentEditorPage/page.tsx",
-        "src/views/AppPage.tsx",
         "src/views/admin/connectors/AddConnectorPage/form/FieldRendering.tsx",
         "src/views/admin/connectors/ConnectorDetailPage/InlineFileManagement.tsx",
         "src/views/admin/connectors/OAuthFinalizePage/index.tsx"
@@ -524,7 +523,6 @@
         "src/views/admin/UsersPage/UserActionModals.tsx",
         "src/views/admin/UsersPage/UserFilters.tsx",
         "src/views/admin/UsersPage/UsersTable.tsx",
-        "src/views/admin/VoicePage/index.tsx",
         "src/views/admin/WebSearchPage/index.tsx",
         "src/views/admin/WorkspaceAnalyticsPage/UsageReports.tsx",
         "src/views/admin/connectors/AddConnectorPage/components/AddConnectorWrapper.tsx",

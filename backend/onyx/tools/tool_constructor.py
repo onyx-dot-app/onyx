@@ -11,7 +11,8 @@ from onyx.configs.model_configs import GEN_AI_TEMPERATURE
 from onyx.context.search.models import BaseFilters
 from onyx.db.engine.sql_engine import get_session_with_current_tenant_if_none
 from onyx.db.image_generation import get_default_image_generation_config
-from onyx.db.models import User
+from onyx.db.llm import can_user_generate_images
+from onyx.db.models import ImageGenerationConfig, User
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.tools import get_builtin_tool
 from onyx.document_index.factory import get_default_document_index
@@ -75,9 +76,10 @@ class CustomToolConfig(BaseModel):
     mcp_headers: dict[str, str] | None = None
 
 
-def _get_image_generation_config(llm: LLM, db_session: Session) -> LLMConfig:
-    """Load the default image generation provider and credentials."""
-    default_config = get_default_image_generation_config(db_session)
+def _get_image_generation_config(
+    llm: LLM, default_config: ImageGenerationConfig | None
+) -> LLMConfig:
+    """The default image generation provider and credentials."""
     if (
         not default_config
         or not default_config.model_configuration
@@ -294,8 +296,20 @@ def _construct_tools_impl(
 
             # Handle Image Generation Tool
             elif tool_cls.__name__ == ImageGenerationTool.__name__:
+                # The default image model's provider limits its users and
+                # agents, as a chat model's does.
+                image_config = get_default_image_generation_config(db_session)
+                if not can_user_generate_images(
+                    db_session, user, configuration.persona_id, image_config
+                ):
+                    logger.debug(
+                        "Skipping tool %s: the user cannot use the default "
+                        "image model's provider",
+                        tool_cls.__name__,
+                    )
+                    continue
                 img_generation_llm_config = _get_image_generation_config(
-                    llm, db_session
+                    llm, image_config
                 )
 
                 tools.append(

@@ -83,6 +83,15 @@ jest.mock("@/lib/languageModels/hooks", () => ({
         ],
       },
     ],
+    // Every model is loaded.
+    modelPaging: {
+      hasMore: false,
+      isLoading: false,
+      loadMore: async () => false,
+      search: async () => true,
+      searchHasMore: false,
+      loadMoreSearch: async () => {},
+    },
   }),
 }));
 

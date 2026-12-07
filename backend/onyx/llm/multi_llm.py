@@ -1001,9 +1001,11 @@ class LitellmLLM(LLM):
         if not is_usage_limits_enabled():
             return
 
-        from onyx.server.usage_limits import is_onyx_managed_api_key
+        from onyx.server.usage_limits import is_onyx_managed_provider
 
-        if not is_onyx_managed_api_key(self._api_key):
+        if not is_onyx_managed_provider(
+            self._model_provider, self._api_key, self._custom_config
+        ):
             return
         # Import here to avoid circular imports
         from onyx.db.engine.sql_engine import get_session_with_current_tenant

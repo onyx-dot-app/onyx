@@ -210,8 +210,8 @@
       },
       "family": "qwen",
       "limit": {
-        "context": 262144,
-        "output": 262144
+        "context": 1000000,
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -297,8 +297,8 @@
       },
       "family": "deepseek-pro",
       "limit": {
-        "context": 979000,
-        "output": 979000
+        "context": 1048576,
+        "output": 384000
       },
       "modalities": {
         "input": [
@@ -356,7 +356,7 @@
       "family": "deepseek-flash",
       "limit": {
         "context": 1048576,
-        "output": 1048576
+        "output": 384000
       },
       "modalities": {
         "input": [
@@ -385,7 +385,7 @@
       "family": "deepseek-flash",
       "limit": {
         "context": 1048576,
-        "output": 1048576
+        "output": 384000
       },
       "modalities": {
         "input": [
@@ -790,7 +790,7 @@
       "family": "glm",
       "limit": {
         "context": 1048576,
-        "output": 1048576
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -817,8 +817,8 @@
       },
       "family": "glm",
       "limit": {
-        "context": 1024000,
-        "output": 1024000
+        "context": 1048576,
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -846,7 +846,7 @@
       "family": "glm-flash",
       "limit": {
         "context": 1024000,
-        "output": 1024000
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -861,6 +861,34 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-08-26",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "zai-org/GLM-5.4": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.26,
+        "input": 1.4,
+        "output": 4.4
+      },
+      "family": "glm",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GLM-5.4",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-23",
       "structured_output": true,
       "temperature": true,
       "tool_call": true

@@ -85,6 +85,17 @@ _CASES = [
         "inline_primary_key=True)",
         'op.add_column("index_attempt", sa.Column("key", sa.Integer(), primary_key=True))',
     ),
+    # 2f930589ddab
+    (
+        "reflect-columns",
+        'columns = {c["name"] for c in sa.inspect(op.get_bind()).get_columns("chat_input")}',
+        'columns = column_names(op.get_bind(), "chat_input")',
+    ),
+    (
+        "reflect-columns",
+        'chat_input = sa.Table("chat_input", sa.MetaData(), autoload_with=op.get_bind())',
+        'chat_input = sa.table("chat_input", sa.column("id"))',
+    ),
 ]
 
 

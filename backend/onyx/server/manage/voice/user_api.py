@@ -33,7 +33,7 @@ from onyx.server.manage.models import VoiceSettingsUpdateRequest
 from onyx.server.manage.voice.text_utils import strip_markdown_for_tts
 from onyx.utils.logger import setup_logger
 from onyx.voice.factory import get_voice_provider
-from onyx.voice.interface import VoiceProviderInterface
+from onyx.voice.interface import VoiceProviderInterface, default_voice_from_config
 
 logger = setup_logger()
 
@@ -52,15 +52,17 @@ class VoiceStatusResponse(BaseModel):
 
 @router.get("/status")
 def get_voice_status(
-    _: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> VoiceStatusResponse:
-    """Check whether STT and TTS providers are configured and ready."""
-    stt_provider = fetch_default_stt_provider(db_session)
-    tts_provider = fetch_default_tts_provider(db_session)
+    """Check whether STT and TTS providers are configured and ready for the user."""
+    stt_provider = fetch_default_stt_provider(db_session, user)
+    tts_provider = fetch_default_tts_provider(db_session, user)
     return VoiceStatusResponse(
-        stt_enabled=stt_provider is not None and stt_provider.api_key is not None,
-        tts_enabled=tts_provider is not None and tts_provider.api_key is not None,
+        stt_enabled=stt_provider is not None
+        and stt_provider.provider.api_key is not None,
+        tts_enabled=tts_provider is not None
+        and tts_provider.provider.api_key is not None,
     )
 
 
@@ -104,14 +106,14 @@ async def transcribe_audio(
     db_session: Session = Depends(get_session),
 ) -> dict[str, str]:
     """Transcribe audio to text using the default STT provider."""
-    provider_db = fetch_default_stt_provider(db_session)
+    provider_db = fetch_default_stt_provider(db_session, user)
     if provider_db is None:
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
             "No speech-to-text provider configured. Please contact your administrator.",
         )
 
-    if not provider_db.api_key:
+    if not provider_db.provider.api_key:
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
             "Voice provider API key not configured.",
@@ -135,7 +137,9 @@ async def transcribe_audio(
     audio_format = filename.rsplit(".", 1)[-1] if "." in filename else "webm"
 
     try:
-        provider = get_voice_provider(provider_db)
+        provider = get_voice_provider(
+            provider_db.provider, stt_model=provider_db.model_name
+        )
     except ValueError as exc:
         raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, str(exc)) from exc
 
@@ -212,7 +216,7 @@ async def synthesize_speech(
     # Use short-lived session to fetch provider config, then release connection
     # before starting the long-running streaming response
     with get_session_with_current_tenant() as db_session:
-        provider_db = fetch_default_tts_provider(db_session)
+        provider_db = fetch_default_tts_provider(db_session, user)
         if provider_db is None:
             logger.error("No TTS provider configured")
             raise OnyxError(
@@ -220,7 +224,7 @@ async def synthesize_speech(
                 "No text-to-speech provider configured. Please contact your administrator.",
             )
 
-        if not provider_db.api_key:
+        if not provider_db.provider.api_key:
             logger.error("TTS provider has no API key")
             raise OnyxError(
                 OnyxErrorCode.VALIDATION_ERROR,
@@ -228,7 +232,9 @@ async def synthesize_speech(
             )
 
         # Use request voice or provider default
-        final_voice = voice or provider_db.default_voice
+        final_voice = voice or default_voice_from_config(
+            provider_db.provider.voice_config
+        )
         # Use explicit None checks to avoid falsy float issues (0.0 would be skipped with `or`)
         final_speed = (
             speed
@@ -244,7 +250,9 @@ async def synthesize_speech(
         )
 
         try:
-            provider = get_voice_provider(provider_db)
+            provider = get_voice_provider(
+                provider_db.provider, tts_model=provider_db.model_name
+            )
         except ValueError as exc:
             logger.error("Failed to get voice provider: %s", exc)
             raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, str(exc)) from exc

@@ -147,7 +147,7 @@
       "cost": {
         "cache_read": 0.03,
         "input": 0.3,
-        "input_audio": 1,
+        "input_audio": 0.3,
         "output": 2.5
       },
       "family": "gemini-flash",
@@ -310,25 +310,9 @@
     "gemini-2.5-pro": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.125,
-        "context_over_200k": {
-          "cache_read": 0.25,
-          "input": 2.5,
-          "output": 15
-        },
-        "input": 1.25,
-        "output": 10,
-        "tiers": [
-          {
-            "cache_read": 0.25,
-            "input": 2.5,
-            "output": 15,
-            "tier": {
-              "size": 200000,
-              "type": "context"
-            }
-          }
-        ]
+        "cache_read": 0.075,
+        "input": 0.75,
+        "output": 3.75
       },
       "family": "gemini-pro",
       "limit": {
@@ -1055,10 +1039,10 @@
     "gemini-4-argon": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.1,
-        "input": 2,
-        "input_audio": 2,
-        "output": 10
+        "cache_read": 0.2,
+        "input": 4,
+        "input_audio": 4,
+        "output": 20
       },
       "family": "gemini",
       "limit": {
@@ -1082,6 +1066,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-10-13",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1089,10 +1074,10 @@
     "gemini-4-carbon": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.1,
-        "input": 2,
-        "input_audio": 2,
-        "output": 10
+        "cache_read": 0.2,
+        "input": 4,
+        "input_audio": 4,
+        "output": 20
       },
       "family": "gemini",
       "limit": {
@@ -1153,6 +1138,26 @@
       "structured_output": true,
       "temperature": true,
       "tool_call": true
+    },
+    "gemini-4-live": {
+      "cost": {
+        "input": 0.75,
+        "output": 4.5
+      },
+      "limit": {
+        "context": 131072,
+        "output": 65536
+      },
+      "mode": "realtime",
+      "name": "gemini-4-live"
+    },
+    "gemini-4-live-translate": {
+      "limit": {
+        "context": 16384,
+        "output": 32768
+      },
+      "mode": "realtime",
+      "name": "gemini-4-live-translate"
     },
     "gemini-4-neon": {
       "attachment": true,

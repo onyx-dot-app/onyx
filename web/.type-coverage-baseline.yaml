@@ -48,7 +48,7 @@ packages:
   src/components/voice: 100
   src/ee/hooks: 93.5
   src/ee/lib: 100
-  src/ee/providers: 99.3
+  src/ee/providers: 99.4
   src/ee/sections: 100
   src/ee/views: 99.7
   src/hooks: 98.7
@@ -81,13 +81,14 @@ packages:
   src/lib/filePreview: 100
   src/lib/hierarchy: 100
   src/lib/hooks: 96
+  src/lib/imageGeneration: 95.9
   src/lib/integrations: 100
-  src/lib/languageModels: 99.3
+  src/lib/languageModels: 99.2
   src/lib/marketplaces: 100
   src/lib/mcp: 100
   src/lib/multiModel: 100
   src/lib/navigation: 100
-  src/lib/notifications: 99.3
+  src/lib/notifications: 100
   src/lib/oauth: 99.4
   src/lib/oauth-provider: 100
   src/lib/onboarding: 99.8
@@ -103,10 +104,10 @@ packages:
   src/lib/searchFilters: 98.4
   src/lib/searchSettings: 99.6
   src/lib/service-status: 100
-  src/lib/settings: 96.9
+  src/lib/settings: 100
   src/lib/shortcuts: 100
   src/lib/sidebar: 100
-  src/lib/skills: 98.8
+  src/lib/skills: 99.4
   src/lib/spendingLimits: 100
   src/lib/sso: 99.2
   src/lib/suggestedQuestions: 100

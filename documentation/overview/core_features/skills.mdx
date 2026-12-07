@@ -70,7 +70,7 @@ The page has these tabs:
 | Tab | What it shows |
 | --- | --- |
 | **Overview** | The description, the owner, and who has access |
-| **Contents** | `SKILL.md` and the supporting files. Owners and editors also see **Edit**. |
+| **Contents** | `SKILL.md` and the supporting files. Owners and editors also see **Edit**, a version picker, and a button that downloads the version as a ZIP file. |
 | **Versions** | The version history. Only owners, editors, and admins see this tab. |
 
 A published skill that you did not install shows **Install**. Select it to install the skill for you.
@@ -224,6 +224,10 @@ who made it, and when. A row can also show these badges:
 | **Published** | The version that the organization uses. |
 | **Pending review** | The author asked to publish this version, and an admin must approve it. |
 
+- Select a row to open that version on the **Contents** tab. To see a different version, use the version
+  picker at the top of the tab. The picker marks the current version. An older version is read-only.
+  To change the Skill, select the current version.
+- To download a version as a ZIP file, open it on the **Contents** tab and select the download button.
 - Select **Restore** to copy that version into a new version. The old versions stay in the list.
   If the restored files are the same as the current files, Onyx makes no new version.
 - If another person saves the Skill while you restore a version, Onyx shows **This skill changed since you opened it**.
@@ -236,7 +240,9 @@ The Skill row shows **Unpublished changes**. To send the newest version to the o
 select the **Versions** tab, and select **Publish update**.
 
 Only the author of the Skill and users with the organization-wide `manage:plugins` permission can publish an update.
-Your admin can require a review before a publish, or turn publishing off.
+Your admin can require a review before a publish, or turn publishing off. While a request waits for review,
+a blue dot shows next to the Skill in the **Customize** sidebar and on the **Versions** tab,
+and the **Share** dialog shows **Waiting for admin review**.
 If you save a newer version while a version waits for review,
 select **Publish update** to send the newer version for review in its place.
 
