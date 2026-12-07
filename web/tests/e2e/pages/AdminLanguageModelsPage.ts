@@ -36,12 +36,13 @@ export class AdminLanguageModelsPage {
     return this.page.getByRole("combobox", { name: title });
   }
 
-  /** Picks an option in a Default Models select. */
-  async pickDefaultModel(
-    title: string,
-    option: string | RegExp
-  ): Promise<void> {
+  /** Picks an option in a Default Models select. It searches for the
+   *  option first: a provider group without the selection starts folded. */
+  async pickDefaultModel(title: string, option: string): Promise<void> {
     await this.defaultModelSelect(title).click();
+    await this.page
+      .getByRole("searchbox", { name: "Search", exact: true })
+      .fill(option);
     await this.page.getByRole("option", { name: option }).click();
   }
 

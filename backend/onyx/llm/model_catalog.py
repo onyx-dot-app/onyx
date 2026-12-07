@@ -436,6 +436,13 @@ def is_recommended_image_model(provider: str, model_name: str) -> bool:
     return not listed_elsewhere and resolve_model_mode(model_name) == "image_generation"
 
 
+def catalog_display_name(provider: str, model_name: str) -> str | None:
+    """The catalog's human name for a model, if it has one beyond the id."""
+    entry = _vendored_model_entry(provider, model_name)
+    name = entry.get("name") if entry else None
+    return name if isinstance(name, str) and name != model_name else None
+
+
 def _vendored_model_entry(provider: str, model_name: str) -> dict[str, Any] | None:
     """A model's vendored catalog entry for the provider (direct or alias)."""
     section = _catalog().get(provider)

@@ -179,7 +179,7 @@ test.describe("Voice providers", () => {
     ).toHaveValue("TTS-1");
     await defaultModels.pickDefaultModel(
       "Text to Speech Model",
-      /Multilingual v2/
+      "Multilingual v2"
     );
 
     await expect.poll(() => defaultChanges.length).toBe(1);
