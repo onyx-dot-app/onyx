@@ -15192,7 +15192,8 @@
         "missing": {
           "description": "Un cambio posterior lo eliminó.",
           "title": "{path} ya no existe"
-        }
+        },
+        "resize": "Cambiar el tamaño de la lista de archivos"
       },
       "referenceStoredMemories": {
         "description": "Permite que {appName} haga referencia a las memorias guardadas en los chats.",

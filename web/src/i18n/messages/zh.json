@@ -15192,7 +15192,8 @@
         "missing": {
           "description": "之后的更改已将其删除。",
           "title": "{path} 已不存在"
-        }
+        },
+        "resize": "调整文件列表大小"
       },
       "referenceStoredMemories": {
         "description": "允许 {appName} 在对话中引用已存储的记忆。",

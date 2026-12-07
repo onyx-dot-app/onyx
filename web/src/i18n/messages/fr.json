@@ -15192,7 +15192,8 @@
         "missing": {
           "description": "Une modification ultérieure l'a supprimé.",
           "title": "{path} n'existe plus"
-        }
+        },
+        "resize": "Redimensionner la liste des fichiers"
       },
       "referenceStoredMemories": {
         "description": "Autorisez {appName} à faire référence aux souvenirs enregistrés dans les chats.",

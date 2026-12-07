@@ -13,6 +13,8 @@ screens the aside sits above the main pane, at most 10rem high and scrollable. U
 | `children`  | `ReactNode` | —       | The main pane                                |
 | `minHeight` | `number`    | —       | Minimum height of the card, in rem           |
 | `fill`      | `boolean`   | `false` | Fill the parent's height; each pane scrolls  |
+| `resizable` | `boolean`   | `false` | Drag the divider (or focus it and use the arrow keys) to resize the aside, between 8rem and the card width less 16rem; double-click resets it |
+| `resizeLabel` | `string`  | —       | The divider's accessible name                |
 
 ## Usage
 

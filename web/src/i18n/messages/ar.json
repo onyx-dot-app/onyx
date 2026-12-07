@@ -15192,7 +15192,8 @@
         "missing": {
           "description": "حذفه تغيير لاحق.",
           "title": "{path} لم يعد موجودًا"
-        }
+        },
+        "resize": "تغيير حجم قائمة الملفات"
       },
       "referenceStoredMemories": {
         "description": "اسمح لـ {appName} بالرجوع إلى الذكريات المخزنة في المحادثات.",

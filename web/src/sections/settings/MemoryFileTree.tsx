@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { LineItemButton } from "@opal/components";
-import { SvgFileText, SvgFolder, SvgFolderOpen } from "@opal/icons";
+import { SvgChevronDown, SvgChevronRight, SvgFileText } from "@opal/icons";
 import { Section } from "@opal/layouts";
 
 interface Folder {
@@ -54,19 +54,21 @@ function FolderItems({
           const key = `${prefix}${name}/`;
           const open = expanded.has(key);
           return (
-            <Section key={key} gap={0.25} alignItems="stretch" height="auto">
+            <Section key={key} gap={0} alignItems="stretch" height="auto">
               <LineItemButton
-                icon={open ? SvgFolderOpen : SvgFolder}
+                icon={open ? SvgChevronDown : SvgChevronRight}
                 title={name}
                 titleMaxLines={1}
+                font="secondary-body"
                 onClick={() => onToggle(key)}
               />
               {open && (
                 <Section
-                  gap={0.25}
+                  gap={0}
                   alignItems="stretch"
+                  width="auto"
                   height="auto"
-                  className="ms-4"
+                  className="ms-3 border-s border-border-01"
                 >
                   <FolderItems
                     folder={child}
@@ -87,6 +89,7 @@ function FolderItems({
           icon={SvgFileText}
           title={path.slice(prefix.length)}
           titleMaxLines={1}
+          font="secondary-body"
           state={path === selected ? "selected" : "empty"}
           selectVariant="select-heavy"
           onClick={() => onSelect(path)}
@@ -133,7 +136,7 @@ export default function MemoryFileTree({
   }
 
   return (
-    <Section gap={0.25} alignItems="stretch" height="auto">
+    <Section gap={0} alignItems="stretch" height="auto">
       <FolderItems
         folder={buildTree(paths)}
         prefix=""

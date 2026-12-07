@@ -1,9 +1,22 @@
 "use client";
 
-import type { ReactNode } from "react";
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+  useRef,
+  useState,
+} from "react";
 import { Card } from "@opal/components";
 import { Section } from "@opal/layouts/general/components";
 import { cn } from "@opal/utils";
+
+const REM = 16;
+const DEFAULT_ASIDE_REM = 10;
+const MIN_ASIDE_REM = 8;
+// The main pane keeps at least this much room.
+const MIN_MAIN_REM = 16;
+const KEY_STEP_REM = 1;
 
 interface SplitCardProps {
   /** The narrow pane at the start, such as a list of files. */
@@ -14,12 +27,64 @@ interface SplitCardProps {
   minHeight?: number;
   /** Fill the parent's height, with each pane scrolling on its own. */
   fill?: boolean;
+  /** Let the user drag the divider to resize the aside. */
+  resizable?: boolean;
+  /** The divider's accessible name, when `resizable`. */
+  resizeLabel?: string;
 }
 
 /** A bordered card in two panes: a narrow aside beside a wide main pane,
  * stacked on small screens. */
-function SplitCard({ aside, children, minHeight, fill }: SplitCardProps) {
+function SplitCard({
+  aside,
+  children,
+  minHeight,
+  fill,
+  resizable,
+  resizeLabel,
+}: SplitCardProps) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; rem: number } | null>(null);
+  const [asideRem, setAsideRem] = useState(DEFAULT_ASIDE_REM);
   const scroll = fill ? "min-h-0 overflow-y-auto" : "";
+
+  function clamp(rem: number): number {
+    const row = rowRef.current?.getBoundingClientRect().width ?? 0;
+    const max = Math.max(MIN_ASIDE_REM, row / REM - MIN_MAIN_REM);
+    return Math.min(max, Math.max(MIN_ASIDE_REM, rem));
+  }
+
+  // The aside grows toward the end side, which is the left in RTL.
+  function endward(dx: number): number {
+    const rtl =
+      rowRef.current && getComputedStyle(rowRef.current).direction === "rtl";
+    return rtl ? -dx : dx;
+  }
+
+  function onPointerDown(event: PointerEvent<HTMLDivElement>) {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = { x: event.clientX, rem: asideRem };
+  }
+
+  function onPointerMove(event: PointerEvent<HTMLDivElement>) {
+    if (!drag.current) return;
+    const dx = endward(event.clientX - drag.current.x);
+    setAsideRem(clamp(drag.current.rem + dx / REM));
+  }
+
+  function onPointerUp() {
+    drag.current = null;
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const step = { ArrowRight: KEY_STEP_REM, ArrowLeft: -KEY_STEP_REM }[
+      event.key
+    ];
+    if (step === undefined) return;
+    event.preventDefault();
+    setAsideRem((rem) => clamp(rem + endward(step)));
+  }
+
   return (
     <Card
       border="solid"
@@ -28,6 +93,7 @@ function SplitCard({ aside, children, minHeight, fill }: SplitCardProps) {
       height={fill ? "full" : "fit"}
     >
       <Section
+        ref={rowRef}
         flexDirection="row"
         alignItems="stretch"
         height={fill ? "full" : "auto"}
@@ -42,13 +108,33 @@ function SplitCard({ aside, children, minHeight, fill }: SplitCardProps) {
           height="auto"
           gap={1}
           padding={1}
+          basis={resizable ? asideRem : undefined}
           className={cn(
-            "basis-40 min-w-0 shrink-0 border-e border-border-01 max-sm:max-h-40 max-sm:basis-auto max-sm:overflow-y-auto max-sm:border-e-0 max-sm:border-b",
+            "min-w-0 shrink-0 overflow-x-hidden border-e border-border-01 max-sm:max-h-40 max-sm:basis-auto max-sm:overflow-y-auto max-sm:border-e-0 max-sm:border-b",
+            !resizable && "basis-40",
             scroll
           )}
         >
           {aside}
         </Section>
+        {resizable && (
+          <div className="relative w-0 max-sm:hidden">
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={resizeLabel}
+              aria-valuenow={Math.round(asideRem * REM)}
+              tabIndex={0}
+              className="absolute inset-y-0 -start-1 z-10 w-2 cursor-col-resize hover:bg-border-02 focus-visible:bg-border-03 active:bg-border-03"
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
+              onPointerCancel={onPointerUp}
+              onDoubleClick={() => setAsideRem(DEFAULT_ASIDE_REM)}
+              onKeyDown={onKeyDown}
+            />
+          </div>
+        )}
         <Section
           justifyContent="start"
           alignItems="stretch"

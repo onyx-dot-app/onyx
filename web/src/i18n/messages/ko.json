@@ -15192,7 +15192,8 @@
         "missing": {
           "description": "이후 변경으로 삭제되었습니다.",
           "title": "{path}이(가) 더 이상 없습니다"
-        }
+        },
+        "resize": "파일 목록 크기 조정"
       },
       "referenceStoredMemories": {
         "description": "{appName}가 채팅에서 저장된 메모리를 참조하도록 합니다.",

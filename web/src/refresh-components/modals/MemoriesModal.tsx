@@ -100,13 +100,16 @@ export default function MemoriesModal({
         <Modal.Body padding={2} height="full">
           <SplitCard
             fill
+            resizable
+            resizeLabel={t("modal.resize")}
             aside={
-              <Section gap={0.25} alignItems="stretch" height="auto">
+              <Section gap={0} alignItems="stretch" height="auto">
                 {files.some((file) => file.path === MEMORY_INDEX) && (
                   <LineItemButton
                     icon={SvgFileText}
                     title={MEMORY_INDEX}
                     titleMaxLines={1}
+                    font="secondary-body"
                     state={shown?.path === MEMORY_INDEX ? "selected" : "empty"}
                     selectVariant="select-heavy"
                     onClick={() => setSelected(MEMORY_INDEX)}

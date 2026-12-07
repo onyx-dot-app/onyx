@@ -131,11 +131,9 @@ export default function MemoryFileLines({
               gap={0.5}
               height="auto"
             >
-              <Section alignItems="stretch" width="fit" height="auto">
-                <CompactMarkdown components={components}>
-                  {withFileLinks(withoutMetadata(line))}
-                </CompactMarkdown>
-              </Section>
+              <CompactMarkdown components={components}>
+                {withFileLinks(withoutMetadata(line))}
+              </CompactMarkdown>
               {sources && sources.chats.length > 0 && (
                 <LineSources sources={sources} onOpenChat={onOpenChat} />
               )}

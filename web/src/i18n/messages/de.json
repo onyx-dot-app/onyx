@@ -15192,7 +15192,8 @@
         "missing": {
           "description": "Eine spätere Änderung hat sie gelöscht.",
           "title": "{path} existiert nicht mehr"
-        }
+        },
+        "resize": "Dateiliste in der Größe ändern"
       },
       "referenceStoredMemories": {
         "description": "Lassen Sie {appName} gespeicherte Erinnerungen in Chats verwenden.",

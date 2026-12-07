@@ -15192,7 +15192,8 @@
         "missing": {
           "description": "A later change deleted it.",
           "title": "{path} no longer exists"
-        }
+        },
+        "resize": "Resize the file list"
       },
       "referenceStoredMemories": {
         "description": "Let {appName} reference stored memories in chats.",
