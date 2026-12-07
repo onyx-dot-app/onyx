@@ -107,12 +107,15 @@ def _room_tokens(llm: LLM) -> int:
     return max(0, int(room * TOKENIZER_MARGIN))
 
 
-def _chats_text(messages: list[OwnChatMessage], max_chars: int, max_tokens: int) -> str:
+def _chats_text(
+    messages: list[OwnChatMessage], max_chars: int, max_tokens: int
+) -> tuple[str, bool]:
     """The day's chats, newest kept when they are over `max_chars` or
     `max_tokens`. A chat that runs past midnight starts a new dated block, so
-    each message keeps its day."""
+    each message keeps its day. Also whether a user message fits."""
     # Each block with the dated header of its chat.
     blocks: list[tuple[str, str]] = []
+    user_blocks: set[int] = set()
     header = ""
     current: tuple[UUID, str] | None = None
     for message in messages:
@@ -124,12 +127,14 @@ def _chats_text(messages: list[OwnChatMessage], max_chars: int, max_tokens: int)
             blocks.append((header, header))
         if message.message_type == MessageType.USER:
             text = f"user: {_clip(message.text, MAX_USER_MESSAGE_CHARS)}"
+            user_blocks.add(len(blocks))
         else:
             text = f"assistant: {_clip(message.text, MAX_ASSISTANT_MESSAGE_CHARS)}"
         blocks.append((text, header))
     kept: list[str] = []
     chars = tokens = 0
-    for block, block_header in reversed(blocks):
+    has_user = False
+    for index, (block, block_header) in reversed(list(enumerate(blocks))):
         # The oldest kept message keeps its header, so it keeps its day.
         cost = block if block == block_header else f"{block_header}\n{block}"
         if chars + len(cost) + 1 > max_chars or tokens + _tokens(cost) + 1 > max_tokens:
@@ -139,7 +144,8 @@ def _chats_text(messages: list[OwnChatMessage], max_chars: int, max_tokens: int)
         chars += len(block) + 1
         tokens += _tokens(block) + 1
         kept.append(block)
-    return "\n".join(reversed(kept)).strip()
+        has_user = has_user or index in user_blocks
+    return "\n".join(reversed(kept)).strip(), has_user
 
 
 # The day an entry was saved, from its line sources. The dream reads it to
@@ -325,10 +331,12 @@ def dream_user_memory(
         )
     if not any(m.message_type == MessageType.USER for m in messages):
         return DreamResult()
-    chats = _chats_text(messages, MAX_CHAT_CHARS, room - _tokens(memory))
-    # A dream changes memory only on the day's chats.
-    if not chats:
-        return DreamResult(skipped=["no room for the chats in the model's input"])
+    chats, has_user = _chats_text(messages, MAX_CHAT_CHARS, room - _tokens(memory))
+    # A dream saves only what the user said, so it needs a user message.
+    if not has_user:
+        return DreamResult(
+            skipped=["no user message fits in the model's input next to memory"]
+        )
 
     today = f"{now:%Y-%m-%d}"
     # The call's usage counts against the user, as their chats do. Usage
