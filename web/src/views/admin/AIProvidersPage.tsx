@@ -566,7 +566,9 @@ export default function AIProvidersPage() {
     if (query === "") return true;
     const entry = getProvider(providerName);
     const { productName, companyName } = getProviderNames(entry);
+    // The card's own title first; the section name stays a search alias.
     return [
+      holdsAllModels(providerName, purpose) ? productName : "",
       sectionProductName(entry, productName, purpose),
       companyName,
       savedName ?? "",
@@ -579,7 +581,13 @@ export default function AIProvidersPage() {
   const chatProviderCount = (existingLlmProviders ?? []).filter(
     isChatProvider
   ).length;
-  const isFirstProvider = chatProviderCount === 0;
+  // A chat row that holds only voice models (an OpenAI row can) sets no
+  // chat default, so it does not count.
+  const isFirstProvider = !(existingLlmProviders ?? []).some(
+    (provider) =>
+      isChatProvider(provider) &&
+      provider.model_configurations.some((model) => model.supports_chat)
+  );
 
   // Providers made for an image model with its own key (legacy) are not in
   // the paged listing. They get a card too, with their image models left out

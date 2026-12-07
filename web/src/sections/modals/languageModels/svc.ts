@@ -316,21 +316,44 @@ export async function submitProvider<T extends BaseLLMFormValues>({
   ) {
     setStatus({ isTesting: true });
 
+    // A merged provider can test with a decision-only model, which the chat
+    // test refuses; the decision test checks it against the live catalog.
+    const testModel = values.model_configurations.find(
+      (model) => model.name === testModelName
+    );
+    const decisionOnly =
+      testModel?.supports_decisions === true &&
+      testModel.supports_chat === false;
     const testResult = requests
       ? await requests.test(
           connection,
           testModelName,
           t("toasts.testProviderFailed")
         )
-      : await submitLlmTestRequest(
-          {
-            provider: providerName,
-            ...finalValues,
-            model: testModelName,
-            id: existingLlmProvider?.id,
-          },
-          t("toasts.testProviderFailed")
-        );
+      : decisionOnly
+        ? await submitLlmTestRequest(
+            {
+              provider: providerName,
+              id: existingLlmProvider?.id,
+              api_key: apiKeyForRequest,
+              api_key_changed: apiKeyForRequest !== undefined,
+              api_base: normalizedApiBase,
+              custom_config: finalValues.custom_config,
+              custom_config_changed: customConfigChanged,
+              model: testModelName,
+            },
+            t("toasts.testProviderFailed"),
+            "/api/admin/llm/decision-provider/test"
+          )
+        : await submitLlmTestRequest(
+            {
+              provider: providerName,
+              ...finalValues,
+              model: testModelName,
+              id: existingLlmProvider?.id,
+            },
+            t("toasts.testProviderFailed")
+          );
     setStatus({ isTesting: false });
 
     if (!testResult.ok) {

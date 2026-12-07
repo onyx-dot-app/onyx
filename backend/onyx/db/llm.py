@@ -674,15 +674,34 @@ def fetch_contextual_rag_model_ids(db_session: Session) -> set[int]:
     }
 
 
+def _confirmed_decision_model(
+    provider: str, model_name: str, decision_models: dict[str, bool] | None
+) -> bool:
+    """Whether a model sent as a decision model is one: in the live catalog's
+    decision models, else the bundled catalog's. Refuses one that is not."""
+    if (
+        model_name in decision_models
+        if decision_models is not None
+        else model_supports_decisions(provider, model_name)
+    ):
+        return True
+    raise OnyxError(
+        OnyxErrorCode.VALIDATION_ERROR,
+        f"'{model_name}' does not support decisions.",
+    )
+
+
 def _provider_model_capabilities(
     request: LLMProviderUpsertRequest,
     existing_by_name: dict[str, ModelConfiguration],
     purpose: LLMProviderPurpose,
+    decision_models: dict[str, bool] | None = None,
 ) -> tuple[dict[str, set[LLMModelFlowType]], dict[str, bool]]:
     """Each requested model's capabilities after the save. A capability the
-    row cannot hold (see `row_flow_types`) is refused. The request's
-    `supports_decisions` is ignored: a model's decision capability comes from
-    the catalog, or through upsert_decision_provider."""
+    row cannot hold (see `row_flow_types`) is refused. A model sent with
+    `supports_decisions` gains DECISION once the catalog confirms it (see
+    `_confirmed_decision_model`); otherwise its decision capability is the
+    stored or catalog one."""
     allowed = row_flow_types(request.provider, purpose)
     capabilities: dict[str, set[LLMModelFlowType]] = {}
     visibility = {mc.name: mc.is_visible for mc in request.model_configurations}
@@ -727,6 +746,10 @@ def _provider_model_capabilities(
                 # An omitted flag keeps the stored flow, except one the
                 # provider type cannot serve (e.g. after a type change).
                 merged.discard(capability_flow)
+        if mc_request.supports_decisions and _confirmed_decision_model(
+            request.provider, mc_request.name, decision_models
+        ):
+            merged.add(LLMModelFlowType.DECISION)
         # A provider save never changes an image model's capability.
         if LLMModelFlowType.IMAGE_GENERATION in stored_flows:
             merged.add(LLMModelFlowType.IMAGE_GENERATION)
@@ -981,7 +1004,11 @@ def _assign_unset_voice_roles__no_commit(
 def upsert_llm_provider(
     llm_provider_upsert_request: LLMProviderUpsertRequest,
     db_session: Session,
+    decision_models: dict[str, bool] | None = None,
 ) -> LLMProviderView:
+    """`decision_models` is the live catalog's decision models, which a model
+    sent with `supports_decisions` must be among; None checks the bundled
+    catalog."""
     existing_llm_provider: LLMProviderModel | None = None
     if llm_provider_upsert_request.id:
         existing_llm_provider = fetch_existing_llm_provider_by_id(
@@ -1053,7 +1080,7 @@ def upsert_llm_provider(
     }
 
     merged_capabilities, requested_visibility = _provider_model_capabilities(
-        llm_provider_upsert_request, existing_by_name, purpose
+        llm_provider_upsert_request, existing_by_name, purpose, decision_models
     )
 
     # Delete removed models, unless the caller asked to keep what it did not send.

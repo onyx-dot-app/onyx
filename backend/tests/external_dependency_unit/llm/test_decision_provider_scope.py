@@ -260,9 +260,11 @@ def test_scope_rejects_unverified_decision_flag(transaction: Session) -> None:
         )
 
 
-def test_general_save_does_not_select_catalog_decision_models(
+def test_merged_openai_save_keeps_catalog_decision_models(
     transaction: Session,
 ) -> None:
+    """The OpenAI row holds every capability its type offers, so a catalog
+    decision model keeps DECISION beside CHAT."""
     provider = upsert_llm_provider(
         LLMProviderUpsertRequest(
             provider="openai",
@@ -274,5 +276,5 @@ def test_general_save_does_not_select_catalog_decision_models(
         ),
         transaction,
     )
-    assert provider.model_configurations[0].supports_decisions is False
+    assert provider.model_configurations[0].supports_decisions is True
     assert provider.model_configurations[0].supports_chat is True
