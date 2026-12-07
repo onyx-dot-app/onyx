@@ -104,12 +104,17 @@ def lookup_company_once(
     """Runs `lookup` once per workspace and stores its result. A separate lock
     holds concurrent lookups back without blocking answer updates."""
     with _lock("playground_onboarding_lookup", _LOOKUP_LOCK_TIMEOUT_S):
-        record = load_onboarding(refresh_cache=True)
+        record = read_onboarding()
         if record is not None and record.lookup_done:
             return record
         company = lookup()
+        # Rechecked here too: if this lock lapsed, an earlier answer stays.
         return _change(
-            lambda current: current.model_copy(
-                update={"company": company, "lookup_done": True}
+            lambda current: (
+                current
+                if current.lookup_done
+                else current.model_copy(
+                    update={"company": company, "lookup_done": True}
+                )
             )
         )
