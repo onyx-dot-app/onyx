@@ -16,6 +16,7 @@ from ee.onyx.background.celery.tasks.tenant_decommission.tasks import (
     decommission_tenant as decommission_tenant_task,
 )
 from ee.onyx.server.tenants.control_plane_api import decommission_tenant
+from ee.onyx.server.tenants.decommission import DecommissionRefusalReason
 from ee.onyx.server.tenants.models import TenantDecommissionRequest
 from ee.onyx.server.tenants.product_gating import update_tenant_gating
 from onyx.db.engine.sql_engine import get_session_with_shared_schema
@@ -72,11 +73,14 @@ def _add_chat_message(tenant_id: str, sent_at: datetime) -> None:
     )
 
 
-def _add_cc_pair(tenant_id: str) -> None:
+def _add_cc_pair(
+    tenant_id: str, connector_id: int = 1, credential_id: int = 1, name: str = "test"
+) -> None:
     _execute(
         f'INSERT INTO "{tenant_id}".connector_credential_pair '
         "(connector_id, credential_id, total_docs_indexed, name, status, access_type) "
-        "VALUES (1, 1, 0, 'test', 'ACTIVE', 'PUBLIC')"
+        "VALUES (:connector_id, :credential_id, 0, :name, 'ACTIVE', 'PUBLIC')",
+        {"connector_id": connector_id, "credential_id": credential_id, "name": name},
     )
 
 
@@ -132,7 +136,8 @@ def _drop_catalog_tables(tables: list[Table]) -> None:
 
 @pytest.fixture
 def tenant_id() -> Generator[str, None, None]:
-    """A gated tenant schema with one user mapping and no activity."""
+    """A gated tenant schema with the DefaultCCPair, one user mapping and no
+    activity."""
     tenant_id = f"{TENANT_ID_PREFIX}{uuid.uuid4()}"
     # Single-tenant test databases have no catalog tables; the task writes both.
     # Drop only the ones this fixture creates.
@@ -145,6 +150,8 @@ def tenant_id() -> Generator[str, None, None]:
                 f'CREATE TABLE "{tenant_id}".{table} '
                 f"(LIKE public.{table} INCLUDING DEFAULTS)"
             )
+        # Provisioning gives every tenant the DefaultCCPair.
+        _add_cc_pair(tenant_id, connector_id=0, credential_id=0, name="DefaultCCPair")
         _execute(
             "INSERT INTO public.user_tenant_mapping (email, tenant_id, active) "
             "VALUES (:email, :tenant_id, true)",
@@ -311,7 +318,9 @@ def test_tenant_with_connectors_is_refused(
 
     decommission_tenant_task.run(tenant_id=tenant_id)
 
-    assert _cc_pair_statuses(tenant_id) == [ConnectorCredentialPairStatus.ACTIVE.name]
+    assert (
+        _cc_pair_statuses(tenant_id) == [ConnectorCredentialPairStatus.ACTIVE.name] * 2
+    )
     assert _schema_exists(tenant_id)
     assert _mapping_count(tenant_id) == 1
     sent_tasks.assert_not_called()
@@ -351,3 +360,17 @@ def test_tenant_ungated_during_run_keeps_schema(
     assert _schema_exists(tenant_id)
     assert _mapping_count(tenant_id) == 1
     control_plane.assert_not_called()
+
+
+def test_resume_drops_a_schema_the_placement_missed(
+    tenant_id: str, control_plane: MagicMock
+) -> None:
+    with patch(
+        f"{_TASKS_MODULE}.check_decommission_eligibility",
+        return_value=DecommissionRefusalReason.UNKNOWN_TENANT,
+    ):
+        decommission_tenant_task.run(tenant_id=tenant_id)
+
+    assert not _schema_exists(tenant_id)
+    assert _mapping_count(tenant_id) == 0
+    control_plane.assert_called_once()

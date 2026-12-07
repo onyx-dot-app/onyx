@@ -20,7 +20,7 @@ import requests
 
 from ee.onyx.configs.app_configs import TENANT_DECOMMISSION_IDLE_DAYS
 from ee.onyx.db.tenant_decommission import (
-    count_tenant_cc_pairs,
+    count_tenant_user_cc_pairs,
     drop_tenant_schema_on_all_shards,
     get_tenant_activity,
 )
@@ -61,7 +61,7 @@ def check_decommission_eligibility(
     """None when the tenant can be deleted, else the reason it cannot.
 
     Eligible: the schema exists, the tenant is in the gated set, it has no
-    cc_pairs, and it has no chat message or Craft session, or the latest is
+    user-created cc_pairs, and it has no chat message or Craft session, or the latest is
     older than `idle_days`.
     """
     if not validate_tenant_id(tenant_id) or not tenant_schema_exists(tenant_id):
@@ -70,7 +70,7 @@ def check_decommission_eligibility(
     if not is_tenant_gated_on_primary(tenant_id):
         return DecommissionRefusalReason.NOT_GATED
 
-    if count_tenant_cc_pairs(tenant_id) > 0:
+    if count_tenant_user_cc_pairs(tenant_id) > 0:
         return DecommissionRefusalReason.HAS_CONNECTORS
 
     activity = get_tenant_activity(tenant_id)

@@ -71,15 +71,17 @@ def decommission_tenant(
             _refuse(tenant_id, reason)
             return
 
-        if not schema_already_dropped:
-            if not _still_gated(tenant_id):
-                return
-            dropped_from = drop_tenant_schema_on_all_shards(tenant_id)
-            task_logger.info(
-                "decommission_tenant: dropped tenant=%s shards=%s",
-                tenant_id,
-                dropped_from,
-            )
+        # Runs on the resume path too: the drop checks every shard, so it also
+        # removes a copy the catalog placement does not point to.
+        if not _still_gated(tenant_id):
+            return
+        dropped_from = drop_tenant_schema_on_all_shards(tenant_id)
+        task_logger.info(
+            "decommission_tenant: dropped tenant=%s shards=%s resumed=%s",
+            tenant_id,
+            dropped_from,
+            schema_already_dropped,
+        )
 
         if not _still_gated(tenant_id):
             return

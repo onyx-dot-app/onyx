@@ -8,7 +8,7 @@ from datetime import datetime
 
 import psycopg2.errors
 from pydantic import BaseModel
-from sqlalchemy import func, select, text
+from sqlalchemy import and_, func, select, text
 from sqlalchemy.exc import ProgrammingError
 
 from onyx.configs.constants import MessageType
@@ -83,10 +83,19 @@ def get_tenant_activity(tenant_id: str) -> TenantActivity | None:
     )
 
 
-def count_tenant_cc_pairs(tenant_id: str) -> int:
+def count_tenant_user_cc_pairs(tenant_id: str) -> int:
+    """cc_pairs a user created. Excludes the DefaultCCPair that every tenant
+    gets at provisioning (connector 0, credential 0)."""
     with get_session_with_tenant(tenant_id=tenant_id) as db_session:
         count = db_session.scalar(
-            select(func.count()).select_from(ConnectorCredentialPair)
+            select(func.count())
+            .select_from(ConnectorCredentialPair)
+            .where(
+                ~and_(
+                    ConnectorCredentialPair.connector_id == 0,
+                    ConnectorCredentialPair.credential_id == 0,
+                )
+            )
         )
     return count or 0
 
