@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from onyx.agents.tools import ToolInvocation
 from onyx.db.memory import get_memory_file, memory_hash, write_memory_file
 from onyx.db.models import User
+from onyx.llm.models import UserMessage
 from onyx.tools.models import MemoryArguments, ToolContext
 from onyx.tools.tool_implementations.memory.memory_tool import (
     MemoryTool,
@@ -233,3 +234,32 @@ def test_an_approved_removal_runs_in_an_agent_rebuilt_after_the_pause(
     assert run(command="str_replace", old_str="- Likes tea", new_str="- Likes coffee")
     assert not run(command="str_replace", old_str="- Keeps bees\n", new_str="")
     assert memory_content(user.id, "hobbies.md", db_session) == "- Likes tea"
+
+
+def test_a_refusal_counts_as_read_only_from_the_models_next_step(
+    user: User, db_session: Session
+) -> None:
+    """The model reads a refusal after its step ends, so the other calls it
+    wrote in that step cannot pass on text it has not seen."""
+    write_memory_file(user.id, "pets.md", "- Has a cat", None, db_session)
+    tool = MemoryTool(
+        tool_id=0, user_id=user.id, chat_session_id=None, removals="allow"
+    )
+    context = ToolContext()
+
+    def run(step: int, **arguments: str) -> bool:
+        invocation = ToolInvocation(
+            call_id="call",
+            arguments={"path": "pets.md", **arguments},
+            cancellation=MagicMock(),
+            update=MagicMock(),
+            messages=[UserMessage(content="Hi")] * step,
+        )
+        return tool._run(invocation, context).is_error
+
+    assert run(1, command="append", content="- Has a dog")
+    assert run(1, command="delete")
+    assert memory_content(user.id, "pets.md", db_session) == "- Has a cat"
+    # The next step saw the refusal's text.
+    assert not run(3, command="append", content="- Has a dog")
+    assert memory_content(user.id, "pets.md", db_session) == "- Has a cat\n- Has a dog"

@@ -201,6 +201,16 @@ def apply_memory_command(
 SeenHashes = dict[str, str | None]
 
 
+class StaleMemoryError(MemoryToolError):
+    """A write refused because the file changed after the model last saw it.
+    The message shows the latest text, whose hash is `latest`."""
+
+    def __init__(self, path: str, latest: str, message: str) -> None:
+        super().__init__(message)
+        self.path = path
+        self.latest = latest
+
+
 def _check_latest(
     args: MemoryArguments,
     path: str,
@@ -230,12 +240,13 @@ def _check_latest(
         )
     if approved or (path in seen and seen[path] == current):
         return
-    seen[path] = current
-    raise MemoryToolError(
+    raise StaleMemoryError(
+        path,
+        current,
         f"{path} changed since you last read it, or you have not read it in "
         "this chat; another chat or a nightly memory pass may have written "
         "it. Nothing was saved. Its latest text is below; make your change "
-        f"against it.\n\n{edit.files.get(path) or '(empty file)'}"
+        f"against it.\n\n{edit.files.get(path) or '(empty file)'}",
     )
 
 
@@ -246,6 +257,7 @@ def run_memory_command(
     seen: SeenHashes | None,
     can_read: bool = True,
     approved: bool = False,
+    pending: SeenHashes | None = None,
 ) -> tuple[str, MemoryResult]:
     """The model's text and the step's details. Raises MemoryToolError.
     `seen` is updated with what the model reads and writes; None skips the
@@ -269,7 +281,13 @@ def run_memory_command(
 
     with edit_memory(user_id, chat_session_id) as edit:
         if seen is not None:
-            _check_latest(args, path, edit, seen, can_read, approved)
+            try:
+                _check_latest(args, path, edit, seen, can_read, approved)
+            except StaleMemoryError as stale:
+                # The refusal shows the latest text. Without `pending` it counts
+                # as seen at once; with it, from the model's next step.
+                (seen if pending is None else pending)[stale.path] = stale.latest
+                raise
         text, details = apply_memory_command(args, edit)
         check_cancelled()
     if seen is not None:
@@ -368,15 +386,22 @@ class MemoryTool(Tool):
                 "Tell the user nothing was saved.",
                 is_error=True,
             )
+        memory_seen = context.memory_seen
+        step = len(invocation.messages)
+        if step != memory_seen.pending_step:
+            memory_seen.by_path.update(memory_seen.pending)
+            memory_seen.pending.clear()
+            memory_seen.pending_step = step
         try:
             text, details = run_memory_command(
                 args,
                 self._user_id,
                 self._chat_session_id,
-                context.memory_seen.by_path,
+                memory_seen.by_path,
                 can_read=context.inject_memories_in_prompt,
                 # A removal runs only after the user approves it.
                 approved=self._removals == "ask" and removes_entries(args),
+                pending=memory_seen.pending,
             )
         except MemoryToolError as error:
             return ToolResult(content=f"Error: {error}", is_error=True)

@@ -117,6 +117,7 @@ def restore_chat_agent(
     on_root_restored: Callable[[ChatFeature | DeepResearchFeature], None] | None = None,
     question_tool: Callable[[int, QuestionShape], QuestionTool] | None = None,
     schedule_tools: Callable[[int, ScheduleShape, str], list[Tool]] | None = None,
+    use_memories: bool = True,
 ) -> Agent:
     """Build feature code and resources; Agent.resume restores saved execution state.
 
@@ -166,7 +167,9 @@ def restore_chat_agent(
             reasoning_effort=state.reasoning_effort,
             include_citations=state.include_citations,
             all_injected_file_metadata=state.file_metadata,
-            inject_memories_in_prompt=state.inject_memories,
+            # The admin or the user can turn memory off while a response
+            # waits: this turn's setting wins over the saved one.
+            inject_memories_in_prompt=state.inject_memories and use_memories,
             reminders_enabled=state.reminders_enabled,
             create_subagent=subagent_factory(depth + 1)
             if depth > 0

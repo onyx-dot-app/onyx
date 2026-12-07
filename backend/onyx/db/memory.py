@@ -244,8 +244,13 @@ class MemoryEdit:
             replaced = [(path, line) for line in removed if old in line or line in old]
             sources = set().union(*(known.get(key, set()) for key in replaced))
             dates = [first_added[key] for key in replaced if key in first_added]
+            # An empty replacement inherits only into what is left of a line
+            # it cut part of, not into other lines the edit added.
+            remainders = {
+                line.replace(old.strip("\n"), "", 1) for line in removed if not new
+            }
             for line in added:
-                if new and (new in line or line in new):
+                if (new and (new in line or line in new)) or line in remainders:
                     inherited.setdefault((path, line), set()).update(sources)
                     if dates:
                         earliest = min(dates)

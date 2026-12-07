@@ -737,3 +737,61 @@ def test_restored_chat_keeps_its_agent_tools_at_its_depth(
     assert ("list_agents" in names) == agent_tools
     assert ("spawn_agent" in names) == (agent_tools and depth < MAX_CHILD_DEPTH)
     assert child_depths == ([depth + 1] if agent_tools else [])
+
+
+@pytest.mark.parametrize("use_memories", [True, False])
+def test_a_resumed_chat_reads_memory_only_while_this_turn_allows_it(
+    use_memories: bool,
+) -> None:
+    """An admin or the user can turn memory off while a response waits for an
+    approval; the resumed turn's setting wins over the saved one."""
+    llm = FakeModelClient(
+        lambda _request, _signal: AssistantMessage(content=[TextContent(text="done")])
+    )
+    context = AgentState(messages=[UserMessage(content="Hi")])
+    chat = ChatFeature(
+        messages=context.messages,
+        tools=[],
+        custom_agent_prompt=None,
+        base_system_prompt="Base instructions",
+        context_files=ExtractedContextFiles(
+            file_texts=[],
+            image_files=[],
+            use_as_search_filter=False,
+            total_token_count=0,
+            file_metadata=[],
+            uncapped_token_count=None,
+        ),
+        persona=None,
+        user_memory_context=UserMemoryContext(user_info=UserInfo()),
+        llm=llm,
+        reasoning_effort=ReasoningEffort.LOW,
+        include_citations=False,
+        inject_memories_in_prompt=True,
+        reminders_enabled=False,
+    )
+    agent = chat.agent(context, agent_id="memory-agent")
+    checkpoint = ExecutionCheckpoint(
+        agent_state=agent.state,
+        run_state=RunState(
+            run_id="suspended-run",
+            agent_id=agent.id,
+            status=RunStatus.SUSPENDED,
+            steps=[],
+            progress=RunProgress(
+                step_limit=3,
+                feature_state=chat.capture_state().model_dump(mode="json"),
+            ),
+        ),
+    )
+    rebuilt = restore_chat_agent(
+        checkpoint,
+        0,
+        llm=llm,
+        tools=[],
+        user_identity=None,
+        subagent_factory=lambda _depth: pytest.fail("No agent tools"),
+        use_memories=use_memories,
+    ).feature
+    assert isinstance(rebuilt, ChatFeature)
+    assert rebuilt.inject_memories is use_memories

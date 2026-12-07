@@ -70,3 +70,24 @@ def test_a_removed_line_and_a_deleted_chat_lose_their_links(
 
     delete_chat_session(user.id, chat, db_session)
     assert _chats(user, db_session, "- Keeps bees") == []
+
+
+def test_a_shortened_line_keeps_its_sources(user: User, db_session: Session) -> None:
+    first = create_chat(db_session, user.id, "I like tea and coffee.", title="Drinks")
+    _run(
+        user,
+        first,
+        command="append",
+        path="MEMORY.md",
+        content="- Likes tea and coffee",
+    )
+    second = create_chat(db_session, user.id, "I quit coffee.", title="Quit")
+    _run(
+        user,
+        second,
+        command="str_replace",
+        path="MEMORY.md",
+        old_str=" and coffee",
+        new_str="",
+    )
+    assert _chats(user, db_session, "- Likes tea") == ["Drinks", "Quit"]

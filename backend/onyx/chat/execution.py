@@ -1023,6 +1023,7 @@ def bind_run_store(
             llm=llm,
             tools=tools,
             user_identity=setup.user_identity,
+            use_memories=setup.use_memories,
             on_root_drained=on_root_drained,
             on_root_restored=on_root_restored,
             question_tool=lambda response_id, shape: QuestionTool(

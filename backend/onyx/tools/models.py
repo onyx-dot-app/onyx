@@ -505,6 +505,11 @@ class MemorySeen(BaseModel):
     ToolContext holds the agent's instance and not a copy."""
 
     by_path: dict[str, str | None] = Field(default_factory=dict)
+    # Hashes a refusal showed the model. They count as seen from its next
+    # step: calls it issued in the same step were written before it saw them.
+    pending: dict[str, str | None] = Field(default_factory=dict)
+    # The model step `pending` belongs to: the length of the model's view.
+    pending_step: int = 0
 
 
 class ToolContext(BaseModel):
