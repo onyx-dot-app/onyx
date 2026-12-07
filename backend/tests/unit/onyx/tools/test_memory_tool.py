@@ -45,7 +45,8 @@ KEEPS: list[dict[str, JsonValue]] = [
 REMOVES: list[tuple[dict[str, JsonValue], dict[str, JsonValue]]] = [
     (
         {"command": "delete", "path": "projects/billing.md"},
-        {"delete file": "projects/billing.md"},
+        # The card lists the entries the delete removes.
+        {"delete file": "projects/billing.md", "remove": ["- Ships Fridays"]},
     ),
     (
         {
@@ -118,8 +119,13 @@ def test_adds_and_updates_need_no_approval(arguments: dict[str, JsonValue]) -> N
 
 @pytest.mark.parametrize("arguments, payload", REMOVES)
 def test_removals_ask_for_approval(
-    arguments: dict[str, JsonValue], payload: dict[str, JsonValue]
+    arguments: dict[str, JsonValue],
+    payload: dict[str, JsonValue],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(
+        MemoryTool, "_entries_of", lambda _self, _path: ["- Ships Fridays"]
+    )
     tool = _tool()
     assert tool.approval == MEMORY_REMOVE_APPROVAL
     details = tool.approval_details(arguments)
