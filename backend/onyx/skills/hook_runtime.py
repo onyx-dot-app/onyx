@@ -23,7 +23,11 @@ from sqlalchemy.orm import Session
 
 from onyx.db.enums import PluginHooksPolicy, PluginInstallationPolicy
 from onyx.db.models import User
-from onyx.db.plugin import get_versions_hooks, get_versions_needs
+from onyx.db.plugin import (
+    get_published_version_ids,
+    get_versions_hooks,
+    get_versions_needs,
+)
 from onyx.db.plugin_access import load_user_plugin_states
 from onyx.file_store.file_store import get_default_file_store
 from onyx.integrations.plugin_needs import integrations_for_needs, need_views
@@ -62,22 +66,31 @@ def active_plugin_hooks(user_id: UUID, db_session: Session) -> list[ActivePlugin
     the version the user runs. Turning a plugin on runs all its hooks, as in
     Claude Code. The admin Plugin hooks setting can keep only the plugins
     that the organization installs, or turn hooks off."""
-    policy = load_settings().plugin_hooks
+    try:
+        policy = load_settings(raise_on_error=True).plugin_hooks
+    except Exception:
+        # A setting that cannot be read runs no hook, rather than every one.
+        logger.warning("plugin_hooks_setting_unreadable", exc_info=True)
+        return []
     if policy == PluginHooksPolicy.OFF:
         return []
     states = [
         state
         for state in load_user_plugin_states([user_id], db_session, runnable_only=True)
-        if state.enabled
-        and state.can_run
-        and state.bundle_file_id is not None
-        and (
-            policy == PluginHooksPolicy.ALL
-            or (
-                state.published and state.installation_policy in _ORG_INSTALLED_POLICIES
-            )
-        )
+        if state.enabled and state.can_run and state.bundle_file_id is not None
     ]
+    if policy == PluginHooksPolicy.ORG_INSTALLED:
+        # Only the reviewed, published version: an author or a person the
+        # plugin is shared with may run a newer version that waits for review.
+        published = get_published_version_ids(
+            (state.plugin_id for state in states), db_session
+        )
+        states = [
+            state
+            for state in states
+            if state.installation_policy in _ORG_INSTALLED_POLICIES
+            and published.get(state.plugin_id) == state.version_id
+        ]
     hooks_by_version = get_versions_hooks(
         (state.version_id for state in states), db_session
     )

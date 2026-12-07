@@ -672,6 +672,24 @@ def get_versions_manifests(
     }
 
 
+def get_published_version_ids(
+    plugin_ids: Iterable[UUID], db_session: Session
+) -> dict[UUID, UUID]:
+    """The published version of each plugin that has one."""
+    ids = sorted(set(plugin_ids))
+    if not ids:
+        return {}
+    return {
+        plugin_id: version_id
+        for plugin_id, version_id in db_session.execute(
+            select(Plugin.id, Plugin.published_version_id).where(
+                Plugin.id.in_(ids), Plugin.published_version_id.is_not(None)
+            )
+        ).tuples()
+        if version_id is not None
+    }
+
+
 def get_versions_hooks(
     version_ids: Iterable[UUID], db_session: Session
 ) -> dict[UUID, list[PluginHook]]:
