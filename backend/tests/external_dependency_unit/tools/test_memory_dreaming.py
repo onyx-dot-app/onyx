@@ -23,10 +23,7 @@ from shared_configs.contextvars import get_current_user_id
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.tools.conftest import create_chat, memory_content
 
-MEMORY = (
-    "- Prefers short answers [added: 2026-11-01]\n"
-    "- Going to Singapore in July 2026 [added: 2026-06-01]"
-)
+MEMORY = "- Prefers short answers\n- Going to Singapore in July 2026"
 
 
 def _llm(commands: list[dict[str, str]]) -> MagicMock:
@@ -47,18 +44,18 @@ def test_dream_adds_and_updates(user: User, db_session: Session) -> None:
             {
                 "command": "append",
                 "path": "MEMORY.md",
-                "content": "- Vegetarian [added: 2026-12-03]",
+                "content": "- Vegetarian",
             },
             {
                 "command": "str_replace",
                 "path": "MEMORY.md",
-                "old_str": "- Going to Singapore in July 2026 [added: 2026-06-01]",
-                "new_str": "- Went to Singapore in July 2026 [added: 2026-06-01; updated: 2026-12-03]",
+                "old_str": "- Going to Singapore in July 2026",
+                "new_str": "- Went to Singapore in July 2026",
             },
             {
                 "command": "str_replace",
                 "path": "MEMORY.md",
-                "old_str": "- Prefers short answers [added: 2026-11-01]",
+                "old_str": "- Prefers short answers",
                 "new_str": "",
             },
             {"command": "append", "path": "MEMORY.md", "content": "- a\n- b"},
@@ -82,7 +79,7 @@ def test_dream_adds_and_updates(user: User, db_session: Session) -> None:
     assert len(result.skipped) == 3
     assert (
         memory_content(user.id, "MEMORY.md", db_session)
-        == "- Went to Singapore in July 2026 [added: 2026-06-01; updated: 2026-12-03]\n- Vegetarian [added: 2026-12-03]\n- a\n- b"
+        == "- Went to Singapore in July 2026\n- Vegetarian\n- a\n- b"
     )
     assert [f.path for f in list_memory_files(user.id, db_session)] == ["MEMORY.md"]
     prompt = llm.invoke.call_args.args[0].messages[1].content
@@ -168,7 +165,7 @@ def test_dream_merges_duplicates_and_removes_stale_entries(
     write_memory_file(
         user.id,
         "MEMORY.md",
-        "# Memory\n- Uses bun [added: 2026-10-01]\n- Prefers bun over npm [added: 2026-11-01]\n- Dev server on port 3001 today [added: 2026-12-02]\n- Prefers short answers [added: 2026-11-01]\n## Index\n- [[pets]]: pets",
+        "# Memory\n- Uses bun\n- Prefers bun over npm\n- Dev server on port 3001 today\n- Prefers short answers\n## Index\n- [[pets]]: pets",
         None,
         db_session,
     )
@@ -180,19 +177,19 @@ def test_dream_merges_duplicates_and_removes_stale_entries(
                 {
                     "command": "str_replace",
                     "path": "MEMORY.md",
-                    "old_str": "- Prefers bun over npm [added: 2026-11-01]",
+                    "old_str": "- Prefers bun over npm",
                     "new_str": "",
                 },
                 {
                     "command": "str_replace",
                     "path": "MEMORY.md",
-                    "old_str": "- Uses bun [added: 2026-10-01]",
-                    "new_str": "- Uses bun, not npm [added: 2026-10-01; updated: 2026-12-03]",
+                    "old_str": "- Uses bun",
+                    "new_str": "- Uses bun, not npm",
                 },
                 {
                     "command": "str_replace",
                     "path": "MEMORY.md",
-                    "old_str": "- Dev server on port 3001 today [added: 2026-12-02]",
+                    "old_str": "- Dev server on port 3001 today",
                     "new_str": "",
                 },
                 {
@@ -209,7 +206,7 @@ def test_dream_merges_duplicates_and_removes_stale_entries(
     assert len(result.skipped) == 1
     assert (
         memory_content(user.id, "MEMORY.md", db_session)
-        == "# Memory\n- Uses bun, not npm [added: 2026-10-01; updated: 2026-12-03]\n- Prefers short answers [added: 2026-11-01]\n## Index\n- [[pets]]: pets"
+        == "# Memory\n- Uses bun, not npm\n- Prefers short answers\n## Index\n- [[pets]]: pets"
     )
 
 
@@ -300,13 +297,13 @@ def test_a_dream_can_start_and_index_a_topic_file(
                 {
                     "command": "str_replace",
                     "path": "MEMORY.md",
-                    "old_str": "- Prefers short answers [added: 2026-11-01]",
+                    "old_str": "- Prefers short answers",
                     "new_str": "",
                 },
                 {
                     "command": "append",
                     "path": "pets.md",
-                    "content": "- Betta named Rex [added: 2026-12-03]",
+                    "content": "- Betta named Rex",
                 },
                 {
                     "command": "append",
@@ -316,13 +313,10 @@ def test_a_dream_can_start_and_index_a_topic_file(
             ]
         ),
     )
-    assert (
-        memory_content(user.id, "pets.md", db_session)
-        == "- Betta named Rex [added: 2026-12-03]"
-    )
+    assert memory_content(user.id, "pets.md", db_session) == "- Betta named Rex"
     assert (
         memory_content(user.id, "MEMORY.md", db_session)
-        == "- Going to Singapore in July 2026 [added: 2026-06-01]\n- [[pets]]: pets"
+        == "- Going to Singapore in July 2026\n- [[pets]]: pets"
     )
 
 
@@ -337,7 +331,7 @@ def test_a_dream_skips_a_file_a_chat_changed_after_the_dream_read_it(
             {
                 "command": "str_replace",
                 "path": "MEMORY.md",
-                "old_str": "- Prefers short answers [added: 2026-11-01]",
+                "old_str": "- Prefers short answers",
                 "new_str": "",
             }
         ]
@@ -409,3 +403,32 @@ def test_a_merged_line_keeps_its_chats_and_marks_the_dream(
     assert entry.line == "- Uses bun, not npm"
     assert [c.title for c in entry.chats] == ["Tools"]
     assert entry.dream
+
+
+def test_a_dream_reads_when_each_entry_was_saved(
+    user: User, db_session: Session
+) -> None:
+    chat = create_chat(db_session, user.id, "I use bun.")
+    run_memory_command(
+        MemoryArguments(command="append", path="MEMORY.md", content="- Uses bun"),
+        user.id,
+        chat,
+        None,
+    )
+    today = f"{datetime.now(timezone.utc):%Y-%m-%d}"
+    # The model copies the date note from its input; the stored line has none.
+    llm = _llm(
+        [
+            {
+                "command": "str_replace",
+                "path": "MEMORY.md",
+                "old_str": f"- Uses bun ⟨added {today}⟩",
+                "new_str": f"- Uses bun, not npm ⟨added {today}⟩",
+            }
+        ]
+    )
+    result = dream_user_memory(user.id, llm)
+    prompt = llm.invoke.call_args.args[0].messages[1].content
+    assert f"- Uses bun ⟨added {today}⟩" in prompt
+    assert len(result.applied) == 1
+    assert memory_content(user.id, "MEMORY.md", db_session) == "- Uses bun, not npm"

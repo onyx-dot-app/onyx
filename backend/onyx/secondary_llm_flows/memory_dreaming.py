@@ -6,6 +6,7 @@ grow. Removals here need no approval, unlike in a chat. Each change goes
 through the memory tool's own write path, so the size limits, path rules and
 other checks apply."""
 
+import re
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
@@ -19,6 +20,7 @@ from onyx.db.memory import (
     MemoryEdit,
     edit_memory,
     list_memory_files,
+    list_memory_line_sources,
     memory_hash,
 )
 from onyx.db.models import Memory
@@ -105,8 +107,38 @@ def _chats_text(messages: list[OwnChatMessage], max_chars: int) -> str:
     return "\n".join(reversed(kept)).strip()
 
 
-def _memory_text(files: list[Memory], max_chars: int) -> str:
-    """The memory files the dream reads, within `max_chars`."""
+# The day an entry was saved, from its line sources. The dream reads it to
+# judge what is stale; the stored line has no date.
+_ADDED_NOTE = re.compile(r" ⟨added \d{4}-\d{2}-\d{2}⟩$", re.MULTILINE)
+
+
+def _with_added_dates(text: str, added: dict[str, datetime]) -> str:
+    return "\n".join(
+        f"{line} ⟨added {added[line]:%Y-%m-%d}⟩" if line in added else line
+        for line in text.splitlines()
+    )
+
+
+def _without_added_notes(command: MemoryArguments) -> MemoryArguments:
+    """`command` without the date notes the model copied from its input."""
+
+    def clean(text: str | None) -> str | None:
+        return None if text is None else _ADDED_NOTE.sub("", text)
+
+    return command.model_copy(
+        update={
+            "content": clean(command.content),
+            "old_str": clean(command.old_str),
+            "new_str": clean(command.new_str),
+        }
+    )
+
+
+def _memory_text(
+    files: list[Memory], added: dict[str, dict[str, datetime]], max_chars: int
+) -> str:
+    """The memory files the dream reads, within `max_chars`, each entry
+    with the day it was saved."""
     ordered = sorted(
         files,
         key=lambda f: (f.path != MEMORY_INDEX_PATH, -f.updated_at.timestamp()),
@@ -115,7 +147,9 @@ def _memory_text(files: list[Memory], max_chars: int) -> str:
     listed: list[str] = []
     total = 0
     for f in ordered:
-        block = f"## {f.path}\n{f.memory_text}"
+        block = (
+            f"## {f.path}\n{_with_added_dates(f.memory_text, added.get(f.path, {}))}"
+        )
         if f.path == MEMORY_INDEX_PATH or total + len(block) <= max_chars:
             shown.append(block)
             total += len(block)
@@ -199,8 +233,12 @@ def dream_user_memory(
         )
         memory_files = list(list_memory_files(user_id, db_session))
         read = {f.path: memory_hash(f.memory_text) for f in memory_files}
+        added = {
+            path: {source.line: source.added_at for source in sources}
+            for path, sources in list_memory_line_sources(user_id, db_session).items()
+        }
         room = _room_chars(llm)
-        memory = _memory_text(memory_files, min(MAX_MEMORY_CHARS, room // 2))
+        memory = _memory_text(memory_files, added, min(MAX_MEMORY_CHARS, room // 2))
         chat_chars = min(MAX_CHAT_CHARS, room - len(memory))
     if not any(m.message_type == MessageType.USER for m in messages):
         return DreamResult()
@@ -240,6 +278,7 @@ def dream_user_memory(
         # an add, update or merge can repeat a line already in the file.
         _remove_duplicate_entries(edit, read)
         for command in plan.commands[:MAX_DREAM_OPERATIONS]:
+            command = _without_added_notes(command)
             reason = _apply(command, edit, read)
             if reason is None:
                 result.applied.append(command)

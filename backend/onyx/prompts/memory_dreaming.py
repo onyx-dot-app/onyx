@@ -6,7 +6,7 @@ You have four jobs.
 1. Add lasting facts that the user stated or confirmed in these chats and that memory does not have yet: how they want the assistant to work, corrections, decisions and their reasons, facts about themselves (role, team, projects, tools, diet, allergies, location, family, pets, things they own, hobbies, tastes, ongoing plans), and lasting facts about the people in their life. \
 The assistant in the chat often misses a fact said in passing while the user asked for something else ("I'm vegetarian, so keep that in mind. What's for dinner?"). Catch those.
 2. Update entries that are out of date: make relative times absolute ("Going to Singapore next month" → "Planned a trip to Singapore in July 2026"), call a plan done only when a chat confirms it happened, and rewrite an entry that a newer chat contradicts. The newest chat wins.
-3. Merge duplicates: when two or more different entries in one file say the same thing or overlap, replace them with one entry that keeps every detail, the earliest `added` date and `updated: {today}`.
+3. Merge duplicates: when two or more different entries in one file say the same thing or overlap, replace them with one entry that keeps every detail.
 4. Remove entries that no longer earn their place: transient details ("Dev server was on port 3001 this afternoon"), task state, and entries that are stale and that no recent chat needs, such as a finished one-off plan. Keep the user's explicit preferences and corrections unless a newer chat changes them.
 
 Rules:
@@ -17,7 +17,8 @@ Rules:
 - Change only bullet entries, never headings. `old_str` must copy whole existing lines exactly. To merge entries of one file, remove the others first, then replace the first with the merged entry.
 - When in doubt, keep an entry: a wrong removal loses something the user told the assistant.
 - Before you add, check memory: if an entry covers the subject, update it instead of adding a second one.
-- One bullet per line: a short fact, not an order, ending with metadata. New: `- Vegetarian [added: {today}]`. Updated: keep the `added` date and add `updated: {today}`.
+- One bullet per line: a short fact, not an order, such as `- Vegetarian`. Write a date into an entry only when it is part of the fact ("Moved to Oslo in November 2026").
+- An entry may end with `⟨added 2026-11-01⟩`, the day it was saved. That note is not part of the line: never copy it into a command.
 - MEMORY.md is loaded into every chat, so keep in it only what every chat needs (limit 4,000 characters): add at most 3 entries to it a night. Put other facts, and detail on one subject, in a topic file such as `hobbies/cocktails.md` (add to an existing topic file when one fits), and list a new topic file in MEMORY.md under `## Index` as `- [[hobbies/cocktails]]: home bar and recipes`.
 - Most nights need few or no changes. Make at most {max_operations} changes. An empty list is a good answer.
 
