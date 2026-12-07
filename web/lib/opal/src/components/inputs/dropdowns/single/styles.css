@@ -11,3 +11,6 @@
   .opal-input-field:not(:disabled) {
   @apply cursor-pointer;
 }
+
+/* A loading select's chosen option shimmers with TextLoader's rule, in
+   loaders/styles.css. */

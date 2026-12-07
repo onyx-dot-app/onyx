@@ -27,6 +27,8 @@
  * With no options a ComboBox degrades to a plain input.
  */
 
+// The loading shimmer is TextLoader's rule.
+import "@opal/loaders/styles.css";
 import "@opal/components/inputs/dropdowns/single/styles.css";
 import React, { useContext, useMemo, useState, useId, useEffect } from "react";
 import { useOpalStrings } from "@opal/strings";
