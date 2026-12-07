@@ -90,7 +90,8 @@ const SourcesButton = React.memo(function SourcesButton({
 
   return (
     <SelectButton
-      size="xs"
+      size="sm"
+      labelFont="main-ui-body"
       icon={documentIcon(lead)}
       aria-expanded={shown}
       aria-controls={
@@ -285,6 +286,7 @@ export default function MessageToolbar({
           {includeMessageSwitcher && (
             <div>
               <MessageSwitcher
+                size="sm"
                 currentPage={(currentMessageInd ?? 0) + 1}
                 totalPages={otherMessagesCanSwitchTo?.length || 0}
                 handlePrevious={() => {
@@ -314,7 +316,7 @@ export default function MessageToolbar({
                 .map((element) => element?.innerHTML || "")
                 .join("\n")
             }
-            size="xs"
+            size="sm"
             data-testid="AgentMessage/copy-button"
           />
           {!incognitoEnabled && (
@@ -329,7 +331,7 @@ export default function MessageToolbar({
                     ? t("toolbar.likeButton.removeTooltip")
                     : t("toolbar.likeButton.tooltip")
                 }
-                size="xs"
+                size="sm"
                 data-testid="AgentMessage/like-button"
               />
               <SelectButton
@@ -342,7 +344,7 @@ export default function MessageToolbar({
                     ? t("toolbar.dislikeButton.removeTooltip")
                     : t("toolbar.dislikeButton.tooltip")
                 }
-                size="xs"
+                size="sm"
                 data-testid="AgentMessage/dislike-button"
               />
             </>
@@ -372,7 +374,8 @@ export default function MessageToolbar({
             <SelectButton
               chevron
               disabled
-              size="xs"
+              size="sm"
+              labelFont="main-ui-body"
               icon={getModelIcon(currentModelProvider ?? "", readOnlyModelName)}
             >
               {readOnlyModelName}
@@ -387,7 +390,7 @@ export default function MessageToolbar({
               <Button
                 prominence="tertiary"
                 icon={SvgRefreshCw}
-                size="xs"
+                size="sm"
                 tooltip={t("toolbar.regenerateButton.tooltip")}
                 aria-label={t("toolbar.regenerateButton.tooltip")}
                 onClick={() => onRegenerate({ messageId, parentMessage })()}
