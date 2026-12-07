@@ -10,10 +10,9 @@ from typing import Any
 import numpy as np
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy.orm import Session
 
 from onyx.auth.users import current_user_from_websocket
-from onyx.db.engine.sql_engine import get_sqlalchemy_engine
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import User
 from onyx.db.voice import fetch_default_stt_provider, fetch_default_tts_provider
 from onyx.redis.redis_pool import (
@@ -791,8 +790,7 @@ async def websocket_transcribe(
     try:
         # Get STT provider
         logger.info("WebSocket transcribe: fetching STT provider from database")
-        engine = get_sqlalchemy_engine()
-        with Session(engine) as db_session:
+        with get_session_with_current_tenant() as db_session:
             provider_db = fetch_default_stt_provider(db_session, _user)
             if provider_db is None:
                 logger.warning(
@@ -1256,8 +1254,7 @@ async def websocket_synthesize(
     try:
         # Get TTS provider
         logger.info("WebSocket synthesize: fetching TTS provider from database")
-        engine = get_sqlalchemy_engine()
-        with Session(engine) as db_session:
+        with get_session_with_current_tenant() as db_session:
             provider_db = fetch_default_tts_provider(db_session, _user)
             if provider_db is None:
                 logger.warning(
