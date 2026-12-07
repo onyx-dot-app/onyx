@@ -17,6 +17,7 @@ from onyx.db.memory import (
     get_memory_file,
     list_memory_files,
     memory_char_limit,
+    memory_hash,
 )
 from onyx.llm.cancellation import check_cancelled
 from onyx.llm.models import ToolDefinition, ToolResult
@@ -195,25 +196,25 @@ def apply_memory_command(
     )
 
 
-# Revisions of the files a chat's model has seen, by path; None means it saw
-# that the file does not exist.
-SeenRevisions = dict[str, int | None]
+# A hash of each file as a chat's model last saw it, by path; None means it
+# saw that the file does not exist.
+SeenHashes = dict[str, str | None]
 
 
 def _check_latest(
     args: MemoryArguments,
     path: str,
     edit: MemoryEdit,
-    seen: SeenRevisions,
+    seen: SeenHashes,
     can_read: bool,
 ) -> None:
     """Refuse a write to a file that changed after the model last saw it, so
     no chat, agent or dream overwrites a change it has not seen. The refusal
     shows the latest text, so one retry succeeds."""
-    revision = edit.revisions.get(path)
-    if revision is None:
+    current = edit.hashes.get(path)
+    if current is None:
         return
-    # Before the revision check: with reading off, the model's own appends
+    # Before the version check: with reading off, the model's own appends
     # must not let it edit or delete text it cannot see.
     if not can_read:
         if args.command == "append":
@@ -223,9 +224,9 @@ def _check_latest(
             f"The user turned off reading memories, so you cannot see {path} "
             "and can only append new entries to it. Nothing was saved."
         )
-    if path in seen and seen[path] == revision:
+    if path in seen and seen[path] == current:
         return
-    seen[path] = revision
+    seen[path] = current
     raise MemoryToolError(
         f"{path} changed since you last read it, or you have not read it in "
         "this chat; another chat or a nightly memory pass may have written "
@@ -238,7 +239,7 @@ def run_memory_command(
     args: MemoryArguments,
     user_id: UUID,
     chat_session_id: UUID | None,
-    seen: SeenRevisions | None,
+    seen: SeenHashes | None,
     can_read: bool = True,
 ) -> tuple[str, MemoryResult]:
     """The model's text and the step's details. Raises MemoryToolError.
@@ -256,7 +257,7 @@ def run_memory_command(
                 f"{path} does not exist. Call view with no path to list files."
             )
         if seen is not None:
-            seen[path] = existing.revision
+            seen[path] = memory_hash(existing.memory_text)
         return existing.memory_text or "(empty file)", MemoryResult(
             command="view", path=path
         )
@@ -267,7 +268,7 @@ def run_memory_command(
         text, details = apply_memory_command(args, edit)
         check_cancelled()
     if seen is not None:
-        seen.update(edit.new_revisions)
+        seen.update(edit.new_hashes)
     return text, details
 
 

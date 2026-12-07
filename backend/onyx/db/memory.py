@@ -1,10 +1,10 @@
 import datetime
+import hashlib
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from uuid import UUID
 
 from pydantic import BaseModel
-from sqlalchemy import Sequence as DbSequence
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
@@ -26,7 +26,12 @@ MEMORY_INDEX_PATH = "MEMORY.md"
 MAX_MEMORY_INDEX_CHARS = 4_000
 MAX_MEMORY_FILE_CHARS = 20_000
 MAX_MEMORY_FILES = 50
-MEMORY_REVISION_SEQUENCE = "memory_revision_seq"
+
+
+def memory_hash(text: str | None) -> str | None:
+    """The version of a memory file a model saw: a hash of its text, or None
+    when the file does not exist."""
+    return None if text is None else hashlib.sha256(text.encode()).hexdigest()
 
 
 def memory_char_limit(path: str) -> int:
@@ -84,7 +89,7 @@ def get_memories(
         user_info=user_info,
         user_preferences=preferences.instructions or None,
         memory_index=index or "",
-        memory_index_revision=index_file.revision if index_file else None,
+        memory_index_hash=memory_hash(index),
         memory_files=tuple(f.path for f in files if f.path != MEMORY_INDEX_PATH),
     )
 
@@ -96,7 +101,7 @@ CHAT_MEMORY_PROMPT_TTL_SECONDS = 60 * 60
 
 class _ChatMemoryPrompt(BaseModel):
     memory_index: str | None
-    memory_index_revision: int | None
+    memory_index_hash: str | None
     memory_files: tuple[str, ...]
 
 
@@ -116,7 +121,7 @@ def keep_chat_memory_prompt(
         if cached
         else _ChatMemoryPrompt(
             memory_index=memory.memory_index,
-            memory_index_revision=memory.memory_index_revision,
+            memory_index_hash=memory.memory_index_hash,
             memory_files=memory.memory_files,
         )
     )
@@ -142,9 +147,8 @@ def _upsert_memory_file__no_commit(
     content: str,
     chat_session_id: UUID | None,
     db_session: Session,
-) -> int:
-    """Write the file with a new revision, and return the revision."""
-    return db_session.execute(
+) -> None:
+    db_session.execute(
         pg_insert(Memory)
         .values(
             user_id=user_id,
@@ -158,12 +162,9 @@ def _upsert_memory_file__no_commit(
                 "memory_text": content,
                 "conversation_id": chat_session_id,
                 "updated_at": func.now(),
-                # A Sequence, not a name in nextval(), so a tenant schema applies.
-                "revision": DbSequence(MEMORY_REVISION_SEQUENCE).next_value(),
             },
         )
-        .returning(Memory.revision)
-    ).scalar_one()
+    )
 
 
 def write_memory_file(
@@ -173,7 +174,7 @@ def write_memory_file(
     chat_session_id: UUID | None,
     db_session: Session,
 ) -> None:
-    """Write a file with no revision record or lock; for tests and seeding."""
+    """Write a file without the write lock; for tests and seeding."""
     _upsert_memory_file__no_commit(user_id, path, content, chat_session_id, db_session)
     db_session.commit()
 
@@ -189,10 +190,10 @@ class MemoryEdit:
         rows = list_memory_files(user_id, db_session)
         # Path to text; change it in place.
         self.files = {row.path: row.memory_text for row in rows}
-        # Path to the revision each file had when the edit began.
-        self.revisions = {row.path: row.revision for row in rows}
-        # Each changed file's new revision (None: deleted), once written.
-        self.new_revisions: dict[str, int | None] = {}
+        # Path to each file's hash when the edit began.
+        self.hashes = {row.path: memory_hash(row.memory_text) for row in rows}
+        # Each changed file's new hash (None: deleted), once written.
+        self.new_hashes: dict[str, str | None] = {}
         # (path, replaced text, new text) of each replacement, so a rewritten
         # line keeps the sources of the lines it replaced.
         self.replacements: list[tuple[str, str, str]] = []
@@ -209,18 +210,18 @@ class MemoryEdit:
                         Memory.user_id == self.user_id, Memory.path == path
                     )
                 )
-                self.new_revisions[path] = None
             else:
-                self.new_revisions[path] = _upsert_memory_file__no_commit(
+                _upsert_memory_file__no_commit(
                     self.user_id, path, after, chat_session_id, self.db_session
                 )
+            self.new_hashes[path] = memory_hash(after)
         self._write_line_sources(chat_session_id)
 
     def _write_line_sources(self, chat_session_id: UUID | None) -> None:
         """A new line's sources are this edit's chat (none for a dream) and
         the sources of the lines it replaced. A removed line loses its
         sources."""
-        changed = list(self.new_revisions)
+        changed = list(self.new_hashes)
         if not changed:
             return
         known: dict[tuple[str, str], set[UUID | None]] = {}

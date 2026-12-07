@@ -77,7 +77,7 @@ from onyx.tools.interface import Tool
 from onyx.tools.models import (
     ChatFile,
     CodeModeExposure,
-    MemorySeenRevisions,
+    MemorySeen,
     ToolContext,
     ToolPreference,
 )
@@ -252,9 +252,9 @@ class ChatFeature(AgentFeature):
         # What this agent's model has seen of memory: MEMORY.md as its prompt
         # shows it, then what it views and writes. Each agent keeps its own,
         # and a restored agent starts again from its saved prompt.
-        self.memory_seen = MemorySeenRevisions(
+        self.memory_seen = MemorySeen(
             by_path=(
-                {MEMORY_INDEX_PATH: user_memory_context.memory_index_revision}
+                {MEMORY_INDEX_PATH: user_memory_context.memory_index_hash}
                 if user_memory_context is not None and inject_memories_in_prompt
                 else {}
             )

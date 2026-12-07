@@ -7,12 +7,12 @@ from concurrent.futures import ThreadPoolExecutor
 import pytest
 from sqlalchemy.orm import Session
 
-from onyx.db.memory import get_memory_file, write_memory_file
+from onyx.db.memory import get_memory_file, memory_hash, write_memory_file
 from onyx.db.models import User
 from onyx.tools.models import MemoryArguments
 from onyx.tools.tool_implementations.memory.memory_tool import (
     MemoryToolError,
-    SeenRevisions,
+    SeenHashes,
     run_memory_command,
 )
 from tests.external_dependency_unit.tools.conftest import memory_content
@@ -20,15 +20,15 @@ from tests.external_dependency_unit.tools.conftest import memory_content
 MEMORY = "- Prefers short answers\n- Lives in Berlin"
 
 
-def _seen(user: User, db_session: Session) -> SeenRevisions:
+def _seen(user: User, db_session: Session) -> SeenHashes:
     """What a chat's model sees at the start of a turn: MEMORY.md."""
     db_session.expire_all()
     memory = get_memory_file(user.id, "MEMORY.md", db_session)
-    return {"MEMORY.md": memory.revision if memory else None}
+    return {"MEMORY.md": memory_hash(memory.memory_text) if memory else None}
 
 
 def _append(
-    user: User, line: str, seen: SeenRevisions | None, path: str = "MEMORY.md"
+    user: User, line: str, seen: SeenHashes | None, path: str = "MEMORY.md"
 ) -> str:
     return run_memory_command(
         MemoryArguments(command="append", path=path, content=line),
@@ -38,7 +38,7 @@ def _append(
     )[0]
 
 
-def _replace(user: User, old: str, new: str, seen: SeenRevisions | None) -> str:
+def _replace(user: User, old: str, new: str, seen: SeenHashes | None) -> str:
     return run_memory_command(
         MemoryArguments(
             command="str_replace", path="MEMORY.md", old_str=old, new_str=new
@@ -75,7 +75,7 @@ def test_a_file_the_model_has_not_read_must_be_read_first(
     user: User, db_session: Session
 ) -> None:
     write_memory_file(user.id, "pets.md", "- Has a cat", None, db_session)
-    seen: SeenRevisions = {}
+    seen: SeenHashes = {}
     with pytest.raises(MemoryToolError) as refused:
         _append(user, "- Has a dog", seen, path="pets.md")
     assert "- Has a cat" in str(refused.value)
@@ -123,7 +123,7 @@ def test_with_reading_off_a_models_own_append_does_not_unlock_edits(
     user: User, db_session: Session
 ) -> None:
     write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
-    seen: SeenRevisions = {}
+    seen: SeenHashes = {}
     run_memory_command(
         MemoryArguments(command="append", path="MEMORY.md", content="- Has a cat"),
         user.id,
@@ -160,3 +160,48 @@ def test_writers_at_the_same_time_lose_no_change(
 
     saved = (memory_content(user.id, "MEMORY.md", db_session) or "").splitlines()
     assert sorted(saved) == sorted(["- Start", *lines])
+
+
+def test_racing_writers_with_the_same_view_lose_no_change(
+    user: User, db_session: Session
+) -> None:
+    """Two chats saw the same MEMORY.md and both rewrite a line at once: one
+    write lands, the other is refused with the text that includes it."""
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    views = [_seen(user, db_session), _seen(user, db_session)]
+    edits = [
+        ("- Lives in Berlin", "- Lives in Munich"),
+        ("- Prefers short answers", "- Prefers long answers"),
+    ]
+
+    def write(index: int) -> str:
+        old, new = edits[index]
+        try:
+            return _replace(user, old, new, views[index])
+        except MemoryToolError as error:
+            return f"refused: {error}"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(
+            pool.map(lambda i: contextvars.copy_context().run(write, i), [0, 1])
+        )
+
+    refused = [r for r in results if r.startswith("refused")]
+    assert len(refused) == 1
+    saved = memory_content(user.id, "MEMORY.md", db_session) or ""
+    # The refusal shows the other chat's change, so a retry keeps it.
+    assert ("Munich" in saved) != ("long answers" in saved)
+    assert ("Munich" in refused[0]) or ("long answers" in refused[0])
+
+
+def test_a_file_changed_and_changed_back_accepts_the_write(
+    user: User, db_session: Session
+) -> None:
+    """The check compares text, so a file another chat changed and then
+    restored still matches what the model saw."""
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    chat = _seen(user, db_session)
+    write_memory_file(user.id, "MEMORY.md", MEMORY + "\n- Has a cat", None, db_session)
+    write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
+    _replace(user, "- Lives in Berlin", "- Lives in Munich", chat)
+    assert "Munich" in (memory_content(user.id, "MEMORY.md", db_session) or "")

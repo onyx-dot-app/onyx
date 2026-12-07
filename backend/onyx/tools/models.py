@@ -499,12 +499,12 @@ class ChatFile(BaseModel):
         return object.__getattribute__(self, name)
 
 
-class MemorySeenRevisions(BaseModel):
-    """The memory file revisions a model has seen, by path; None means it saw
-    that the file does not exist. A model, not a dict, so a ToolContext holds
-    the agent's instance and not a copy."""
+class MemorySeen(BaseModel):
+    """A hash of each memory file as a model last saw it, by path; None means
+    it saw that the file does not exist. A model, not a dict, so a
+    ToolContext holds the agent's instance and not a copy."""
 
-    by_path: dict[str, int | None] = Field(default_factory=dict)
+    by_path: dict[str, str | None] = Field(default_factory=dict)
 
 
 class ToolContext(BaseModel):
@@ -527,8 +527,8 @@ class ToolContext(BaseModel):
     inject_memories_in_prompt: bool = True
     # What this agent's model has seen of memory. The agent owns it; the
     # memory tool updates it in place.
-    memory_seen: "MemorySeenRevisions" = Field(
-        default_factory=lambda: MemorySeenRevisions(), exclude=True
+    memory_seen: "MemorySeen" = Field(
+        default_factory=lambda: MemorySeen(), exclude=True
     )
     # A code mode program made the call: its full value stays in the program's
     # memory, so a tool with a large full value keeps less.

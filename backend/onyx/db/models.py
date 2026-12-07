@@ -753,13 +753,6 @@ class Memory(Base):
         PGUUID(as_uuid=True), nullable=True
     )
     message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # From one sequence and new on every write, so a writer can tell whether
-    # the file changed after it read it, even across a delete and re-create.
-    revision: Mapped[int] = mapped_column(
-        BigInteger,
-        server_default=text("nextval('memory_revision_seq')"),
-        nullable=False,
-    )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

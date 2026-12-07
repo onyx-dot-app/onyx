@@ -251,9 +251,12 @@ paths read it; find them with `git grep -n load_settings backend`.
    (`tools/tool_constructor.py:construct_tools`, [[tools-framework]]).
 3. `memory-edit-by-text` **Memory edits match text, and need the latest
    version.** `str_replace` needs `old_str` exactly once in the file's current
-   text. The memory tool refuses a write to a file whose `memory.revision`
-   changed after its model saw it (MEMORY.md in the prompt, a view, or its own
-   write) and returns the latest text, so one retry succeeds. With reading off
+   text. The memory tool refuses a write to a file whose text changed after
+   its model saw it (MEMORY.md in the prompt, a view, or its own write),
+   compared by `db/memory.py:memory_hash`, and returns the latest text, so one
+   retry succeeds. Writers for one user also take an advisory lock in
+   `edit_memory`, so two racing writers that saw the same text land one write
+   and refuse the other. With reading off
    it allows only appends. Each agent keeps what its model saw in
    `chat/agent.py:ChatFeature.memory_seen`, passed in `ToolContext`; the tool
    object is shared by child and restored agents, so it must hold none.
@@ -325,9 +328,11 @@ paths read it; find them with `git grep -n load_settings backend`.
 ## Decisions
 
 - **No memory history or undo**, as in Devin and the other memory products
-  (decided 2026-12-07). `memory.revision` exists only for the tool's
-  latest-version check, and comes from one sequence, so a re-created file
-  never repeats a revision ([[#memory-edit-by-text]]).
+  (decided 2026-12-07).
+- **The latest-version check compares a hash of the text, not a stored
+  revision**, as Claude Managed Agents' `content_sha256` precondition does. A
+  file changed and changed back passes, which is safe because the model's
+  view is accurate again ([[#memory-edit-by-text]]).
 - **Memories are written without a confirmation**, as in Devin. The answer
   shows the diff. The `MEMORY.md` limit keeps the prompt section small; detail
   goes in topic files that load only when read.

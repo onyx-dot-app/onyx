@@ -55,16 +55,6 @@ def _memory_rows_to_files() -> None:
     op.create_index(  # migration-design: allow blocking-index - one row per user now
         INDEX, "memory", ["user_id", "path"], unique=True
     )
-    op.execute("CREATE SEQUENCE memory_revision_seq")
-    op.add_column(
-        "memory",
-        sa.Column(
-            "revision",
-            sa.BigInteger(),
-            server_default=sa.text("nextval('memory_revision_seq')"),
-            nullable=False,
-        ),
-    )
 
 
 def _add_search_past_chats() -> None:
@@ -126,8 +116,6 @@ def upgrade() -> None:
 
 
 def _memory_files_to_rows() -> None:
-    op.drop_column("memory", "revision")
-    op.execute("DROP SEQUENCE memory_revision_seq")
     op.drop_index(INDEX, table_name="memory")
     # Each MEMORY.md bullet becomes one memory row again; the old schema has
     # no place for other files, so they are dropped.

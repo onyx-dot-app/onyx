@@ -32,8 +32,8 @@ class UserMemoryContext(BaseModel):
     # MEMORY.md ("" when empty; None when memories are off), and the paths of
     # the user's other memory files.
     memory_index: str | None = None
-    # MEMORY.md's revision as loaded; None when it does not exist.
-    memory_index_revision: int | None = None
+    # A hash of MEMORY.md as loaded; None when it does not exist.
+    memory_index_hash: str | None = None
     memory_files: tuple[str, ...] = ()
 
     def without_memories(self) -> "UserMemoryContext":
