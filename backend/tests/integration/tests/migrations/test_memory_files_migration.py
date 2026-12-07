@@ -17,7 +17,7 @@ from onyx.configs.app_configs import (
 from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from tests.integration.common_utils.reset import downgrade_postgres, upgrade_postgres
 
-PREVIOUS_REVISION = "6fb778103ec0"
+PREVIOUS_REVISION = "a466739e2e2a"
 
 
 @pytest.fixture

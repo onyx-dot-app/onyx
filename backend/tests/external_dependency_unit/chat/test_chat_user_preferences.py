@@ -125,3 +125,19 @@ def test_chat_turn_uses_defaults_without_saved_preferences(
     assert recorder.user_defaults == [UserChatDefaults()]
     assert recorder.enable_memory_tool == [True]
     assert MEMORY in recorder.prompts[0]
+
+
+def test_admin_memory_switch_overrides_user_preferences(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user = make_test_user("chat_memory_admin_off")
+    write_memory_file(user.id, MEMORY_INDEX_PATH, f"- {MEMORY}", None, db_session)
+    monkeypatch.setattr("onyx.chat.process_message.load_memory_enabled", lambda: False)
+    recorder = ChatTurnRecorder(monkeypatch)
+
+    _send(_chat(db_session, user), user)
+
+    assert recorder.enable_memory_tool == [False]
+    assert MEMORY not in recorder.prompts[0]

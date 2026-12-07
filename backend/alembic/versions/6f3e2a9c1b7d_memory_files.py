@@ -1,7 +1,7 @@
 """memory rows become files, with revisions and a past-chat search switch
 
 Revision ID: 6f3e2a9c1b7d
-Revises: 6fb778103ec0
+Revises: a466739e2e2a
 Create Date: 2026-12-02 12:00:00.000000
 
 """
@@ -15,7 +15,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "6f3e2a9c1b7d"
-down_revision = "6fb778103ec0"
+down_revision = "a466739e2e2a"
 branch_labels = None
 depends_on = None
 

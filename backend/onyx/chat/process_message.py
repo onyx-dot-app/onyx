@@ -162,7 +162,7 @@ from onyx.server.query_and_chat.token_limit import (
     check_model_spend_limits,
     check_token_rate_limits,
 )
-from onyx.server.settings.store import load_browser_enabled
+from onyx.server.settings.store import load_browser_enabled, load_memory_enabled
 from onyx.server.usage_limits import (
     check_llm_cost_limit_for_provider,
     check_usage_and_raise,
@@ -549,6 +549,10 @@ def prepare_chat_turn(
                     },
                 )
             preferences = fetch_user_preferences(user, db_session)
+            # The admin's memory switch overrides the user's.
+            memory_enabled = load_memory_enabled()
+            use_memories = memory_enabled and preferences.use_memories
+            enable_memory_tool = memory_enabled and preferences.enable_memory_tool
             selected_models = _select_models(
                 new_msg_req,
                 chat_session,
@@ -879,7 +883,7 @@ def prepare_chat_turn(
                 browser_tools=browser_tools,
                 files=new_msg_req.file_descriptors,
                 user_memory_context=memory
-                if preferences.use_memories
+                if use_memories
                 else memory.without_memories(),
                 base_system_prompt=base_system_prompt,
             )
@@ -1105,8 +1109,8 @@ def prepare_chat_turn(
             chat_files_for_tools=chat_files_for_tools,
             custom_agent_prompt=custom_prompt,
             user_memory_context=memory,
-            use_memories=preferences.use_memories,
-            enable_memory_tool=preferences.enable_memory_tool,
+            use_memories=use_memories,
+            enable_memory_tool=enable_memory_tool,
             search_past_chats=preferences.search_past_chats,
             has_chat_skills=bool(chat_skills),
             skip_clarification=skip_clarification,

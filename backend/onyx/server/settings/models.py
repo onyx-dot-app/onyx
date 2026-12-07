@@ -137,6 +137,10 @@ class Settings(BaseModel):
     # in the chat VM and the live view of its tabs. Default on.
     browser_enabled: bool = True
 
+    # Workspace-wide switch for user memory. Off, chats neither read nor
+    # update memory. Default on.
+    memory_enabled: bool = True
+
     # Who can publish skills to the organization. Organization-wide skill
     # managers always publish at once.
     plugin_publishing: PluginPublishingPolicy = PluginPublishingPolicy.OPEN

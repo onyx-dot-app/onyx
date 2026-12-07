@@ -237,7 +237,11 @@ paths read it; find them with `git grep -n load_settings backend`.
 1. `use-memories-read-only` **`use_memories=False` does not stop memory
    writes.** Only `enable_memory_tool` does. A user who asks Onyx to stop
    remembering must turn off the tool. Keep the two flags separate in the UI
-   and in the turn code (`inject_memories_in_prompt`).
+   and in the turn code (`inject_memories_in_prompt`). The admin setting
+   `memory_enabled` turns both off for every user;
+   `chat/process_message.py` applies it once, where it reads the preferences,
+   and reads it with `server/settings/store.py:load_memory_enabled`, which
+   fails closed.
 2. `memory-tool-ignores-tool-choice` **The memory tool ignores per-message tool
    choices.** A user who turns off every tool for one message still has the
    memory tool while `enable_memory_tool` is on
