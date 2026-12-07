@@ -14180,6 +14180,7 @@
       }
     },
     "modelSelectors": {
+      "noSupportedModels": "この機能に対応するモデルはありません。",
       "placeholder": "モデルを選択",
       "globalDefault": {
         "label": "グローバルデフォルト"

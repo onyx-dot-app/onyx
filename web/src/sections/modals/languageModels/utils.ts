@@ -97,10 +97,12 @@ function buildModelConfigurations(
   existingModels
     .filter((m) => purpose !== "decision" || m.supports_decisions)
     .forEach((m) => modelMap.set(m.name, m));
-  // A decision row stores only its selected models, so its saved ones are
-  // the selected ones.
+  // A decision row's selected models are its visible ones. DECISION is a
+  // capability, so a deselected model kept for its cost override still has it.
   const savedDecisionModels = new Set(
-    existingModels.filter((m) => m.supports_decisions).map((m) => m.name)
+    existingModels
+      .filter((m) => m.supports_decisions && m.is_visible)
+      .map((m) => m.name)
   );
 
   return modelsForPurpose(Array.from(modelMap.values()), purpose).map((m) =>

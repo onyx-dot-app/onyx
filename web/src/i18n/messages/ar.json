@@ -14180,6 +14180,7 @@
       }
     },
     "modelSelectors": {
+      "noSupportedModels": "لا توجد نماذج تدعم هذه الميزة.",
       "placeholder": "اختر نموذجًا",
       "globalDefault": {
         "label": "الافتراضي العام"

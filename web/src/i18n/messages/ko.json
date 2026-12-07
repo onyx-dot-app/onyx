@@ -14180,6 +14180,7 @@
       }
     },
     "modelSelectors": {
+      "noSupportedModels": "이 기능을 지원하는 모델이 없습니다.",
       "placeholder": "모델 선택",
       "globalDefault": {
         "label": "전역 기본값"

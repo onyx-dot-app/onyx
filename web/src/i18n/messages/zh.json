@@ -14180,6 +14180,7 @@
       }
     },
     "modelSelectors": {
+      "noSupportedModels": "没有模型支持此功能。",
       "placeholder": "选择模型",
       "globalDefault": {
         "label": "全局默认"

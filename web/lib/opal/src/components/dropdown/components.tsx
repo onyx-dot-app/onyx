@@ -409,6 +409,8 @@ interface DropdownDataBaseProps {
   maxHeight?: string;
   /** What the list says when a search matches nothing. Opal's own text when left out. */
   noMatchText?: string;
+  /** What the list says when it has no rows at all. Opal's own text when left out. */
+  emptyText?: string;
   /**
    * The rows scrolled near their end. `shown` is the options on show, a
    * folded group's rows left out, so a caller pages in only what is being
@@ -513,6 +515,7 @@ function DropdownData(props: DropdownDataProps) {
     otherOptionsTitle: rootOtherOptionsTitle,
     maxHeight,
     noMatchText,
+    emptyText,
     onReachEnd,
     views: viewRegistry,
     value,
@@ -927,6 +930,7 @@ function DropdownData(props: DropdownDataProps) {
         create={create}
         maxHeight={maxHeight}
         noMatchText={noMatchText}
+        emptyText={emptyText}
         onReachEnd={onReachEnd && (() => onReachEnd(shownOptions))}
         onMouseMove={() => {
           if (isKeyboardNav) {

@@ -86,6 +86,7 @@ interface DropdownListProps {
   create?: { text: string; onCreate: (text: string) => void };
   maxHeight?: string;
   noMatchText?: string;
+  emptyText?: string;
   /** The rows scrolled to within SCROLL_END_THRESHOLD_PX of their end. */
   onReachEnd?: () => void;
   /**
@@ -141,6 +142,7 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
       create,
       maxHeight,
       noMatchText,
+      emptyText,
       onReachEnd,
       searchField,
     },
@@ -267,6 +269,7 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
       create,
       maxHeight,
       noMatchText,
+      emptyText,
       onReachEnd,
       searchField,
     };
@@ -437,6 +440,7 @@ interface CardProps {
   create?: { text: string; onCreate: (text: string) => void };
   maxHeight?: string;
   noMatchText?: string;
+  emptyText?: string;
   onReachEnd?: () => void;
   searchField?: DropdownListProps["searchField"];
 }
@@ -484,6 +488,7 @@ function Card({
   create,
   maxHeight,
   noMatchText,
+  emptyText,
   onReachEnd,
   searchField,
 }: CardElementProps) {
@@ -567,7 +572,7 @@ function Card({
           emptySet ? (
             <div className="opal-dropdown-empty-set">
               <Text as="p" color="text-03" font="secondary-body">
-                {strings.selectEmptySet}
+                {emptyText ?? strings.selectEmptySet}
               </Text>
             </div>
           ) : (

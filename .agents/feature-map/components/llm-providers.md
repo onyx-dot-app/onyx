@@ -24,7 +24,8 @@ restricting a provider to groups needs EE.
   first. A bad credential or an unknown model fails the test, and nothing is
   saved. The page runs this test, not the save API.
 - **An admin** connects decision providers from the Decisions group of Add
-  Provider on AI Providers. No product feature uses a decision model yet.
+  Provider on AI Providers. A decision model can be the Search Decision
+  Model, which internal search uses to rank and expand sections.
 - **One provider holds every model its type offers.** For OpenAI, OpenRouter,
   Vercel AI Gateway and Zoom, one row (the merged home row) holds the type's
   chat, decision and voice models, and one modal edits them. Rows saved one per
@@ -251,9 +252,11 @@ to the decision API through `decisionProviderRequests`. For OpenRouter and Verce
 AI Gateway it lists the decision models from the vendor's catalog
 (`server/manage/llm/api.py:_decision_provider_catalog`). Model discovery
 (`sync_model_configurations`) writes to chat rows only and never adds a
-decision-only model to one. There is no decision role: no product
-feature uses a decision model yet, so none is selected. Only the admin test
-endpoints build decision clients, to check credentials. A Zoom provider signs
+decision-only model to one. The SEARCH_SELECTION role takes a chat or a
+decision model (`db/llm.py:ROLE_REQUIREMENTS`). For a decision-only model,
+`llm/factory.py:get_search_selection_decision_client` builds the client search
+uses, and `get_search_selection_llm` returns the fallback LLM. The admin test
+endpoints also build decision clients, to check credentials. A Zoom provider signs
 each decision request with a fresh token from its own key and secret
 (`llm/decisions/factory.py:build_decision_client`).
 

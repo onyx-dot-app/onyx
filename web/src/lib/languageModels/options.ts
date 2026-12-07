@@ -319,24 +319,20 @@ export interface BuildModelSelectOptionsOptions {
   capabilities?: readonly ModelCapability[];
   /**
    * Group models under a foldable divider per provider (aggregators split
-   * per vendor, as the chat picker does). Off, or with a single group,
-   * the rows come flat: a lone header says nothing, and an admin can hide
-   * grouping workspace-wide. `labelSingleGroup` keeps a single group's
-   * header. Defaults to true.
+   * per vendor, as the chat picker does). Grouping applies only when the
+   * models left after the capability filter come from two or more providers:
+   * a single provider's models come flat. An admin can hide grouping
+   * workspace-wide. Defaults to true.
    */
   grouped?: boolean;
-  /**
-   * Keep a single group's header, unfoldable, for when other sections sit
-   * beside it and the rows need a label. Only applies when `grouped`.
-   */
-  labelSingleGroup?: boolean;
   /** `useProviderNames()`, for the provider group titles. */
   providerNames?: ProviderNamesResolver;
 }
 
 /**
- * Every model configuration given, as Opal options, each model a row with
- * its icon. Nothing is filtered here; callers trim the list first. A model
+ * The given providers' models with any of `capabilities`, as Opal options,
+ * each model a row with its icon. A provider with no such model is left out.
+ * Visibility is not filtered here; callers trim the list first. A model
  * without a configuration id cannot be chosen by id, so it is left out.
  */
 export function buildModelSelectOptions(
@@ -344,13 +340,19 @@ export function buildModelSelectOptions(
   {
     grouped = true,
     providerNames,
-    labelSingleGroup = false,
     capabilities = ["chat"],
   }: BuildModelSelectOptionsOptions = {}
 ): SelectOptions {
-  const dividers: SelectDivider[] = groupLlmOptions(
-    buildLlmOptions(providers, undefined, true, providerNames, capabilities)
-  )
+  const llmOptions = buildLlmOptions(
+    providers,
+    undefined,
+    true,
+    providerNames,
+    capabilities
+  ).filter((option) => option.modelConfigurationId != null);
+  const providerCount = new Set(llmOptions.map((option) => option.providerId))
+    .size;
+  const dividers: SelectDivider[] = groupLlmOptions(llmOptions)
     .map((group) => ({
       title: group.displayName,
       foldable: true,
@@ -370,10 +372,6 @@ export function buildModelSelectOptions(
       ),
     }))
     .filter((divider) => divider.options.length > 0);
-  if (grouped && dividers.length > 1) return dividers;
-  const [only] = dividers;
-  if (grouped && labelSingleGroup && dividers.length === 1 && only?.title) {
-    return [{ title: only.title, options: only.options }];
-  }
+  if (grouped && providerCount > 1) return dividers;
   return dividers.flatMap((divider) => divider.options);
 }

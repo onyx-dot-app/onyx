@@ -100,7 +100,12 @@ ROLE_REQUIREMENTS: dict[ModelRole, tuple[frozenset[LLMModelFlowType], ...]] = {
         frozenset({LLMModelFlowType.CHAT, LLMModelFlowType.VISION}),
     ),
     ModelRole.CHAT_NAMING: (frozenset({LLMModelFlowType.CHAT}),),
-    ModelRole.SEARCH_SELECTION: (frozenset({LLMModelFlowType.CHAT}),),
+    # A chat model selects with its LLM, a decision-only model with a
+    # DecisionClient.
+    ModelRole.SEARCH_SELECTION: (
+        frozenset({LLMModelFlowType.CHAT}),
+        frozenset({LLMModelFlowType.DECISION}),
+    ),
     ModelRole.IMAGE_GENERATION: (frozenset({LLMModelFlowType.IMAGE_GENERATION}),),
     ModelRole.STT: (frozenset({LLMModelFlowType.STT}),),
     ModelRole.TTS: (frozenset({LLMModelFlowType.TTS}),),
@@ -872,6 +877,11 @@ def upsert_decision_provider(
                 LLMModelFlow.model_configuration_id.in_(priced_ids)
             )
         )
+        db_session.execute(
+            update(ModelConfiguration)
+            .where(ModelConfiguration.id.in_(priced_ids))
+            .values(is_visible=False)
+        )
     kept_ids = [model.id for name, model in existing.items() if name in selected_names]
     if kept_ids:
         db_session.execute(
@@ -884,6 +894,12 @@ def upsert_decision_provider(
             create_new_flow_mapping__no_commit(
                 db_session, model_id, LLMModelFlowType.DECISION
             )
+        # Selected, as on every other row, so pickers list the model.
+        db_session.execute(
+            update(ModelConfiguration)
+            .where(ModelConfiguration.id.in_(kept_ids))
+            .values(is_visible=True)
+        )
     for name, display_name in request.display_names.items():
         kept = existing.get(name)
         if kept is not None and name in selected_names:
@@ -895,7 +911,7 @@ def upsert_decision_provider(
             NewModelConfiguration(
                 name=name,
                 supported_flows=[LLMModelFlowType.DECISION],
-                is_visible=False,
+                is_visible=True,
                 max_input_tokens=None,
                 # No name shows the suggested one.
                 display_name=stored_display_name(name, request.display_names.get(name)),

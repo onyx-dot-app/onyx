@@ -14180,6 +14180,7 @@
       }
     },
     "modelSelectors": {
+      "noSupportedModels": "Keine Modelle unterstützen diese Funktion.",
       "placeholder": "Modell auswählen",
       "globalDefault": {
         "label": "Globaler Standard"
