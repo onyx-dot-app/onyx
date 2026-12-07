@@ -60,7 +60,22 @@ test("a marketplace named after its repository shows no source line", async () =
   render(<Table />);
 
   const table = await screen.findByRole("table", { name: "Marketplaces" });
-  expect(within(table).getAllByText("acme/plugins")).toHaveLength(1);
+  // The title says whose it is: two marketplaces can have one name.
+  expect(within(table).getByText("acme/plugins (personal)")).toBeVisible();
+  expect(within(table).queryByText("acme/plugins")).not.toBeInTheDocument();
+});
+
+test("the search matches the title the table shows", async () => {
+  mockFetch({ "/api/marketplaces": { marketplaces: [summaryFixture()] } });
+  render(<Table />);
+  const table = await screen.findByRole("table", { name: "Marketplaces" });
+
+  await user().type(
+    screen.getByPlaceholderText("Search marketplaces"),
+    "(personal)"
+  );
+
+  expect(within(table).getByText("acme/plugins (personal)")).toBeVisible();
 });
 
 test("a failed sync shows its reason and offers Sync now", async () => {

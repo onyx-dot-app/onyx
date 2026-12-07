@@ -39,6 +39,7 @@ import {
   useSearchParams,
   type LinkProps,
 } from "@opal/navigation";
+import type { CatalogGroup } from "@/lib/customize/catalog";
 import {
   customizeTabHref,
   installedHref,
@@ -324,21 +325,14 @@ export interface CatalogCard extends CatalogItemProps {
   id: string;
 }
 
-/** Cards under one title: a source to add from, or a group of installed
- * items. */
-export interface CatalogGroup {
-  title: string;
-  items: CatalogCard[];
-}
-
 interface CustomizeCatalogProps {
   tab: CustomizeTab;
   query: string;
   onQueryChange: (query: string) => void;
   /** What the user can add, by source, in pill order. */
-  available: CatalogGroup[];
+  available: CatalogGroup<CatalogCard>[];
   /** What the user installed, by group; `/installed` lists them. */
-  installed: CatalogGroup[];
+  installed: CatalogGroup<CatalogCard>[];
   /** How many items the user installed, whatever the search; the Installed
    * pill shows it. */
   installedTotal: number;
@@ -386,10 +380,10 @@ export function CustomizeCatalog({
   // While the chosen source or group is empty or unknown, for example during
   // a search or before its data loads, All shows; it opens again when it has
   // items.
-  const source = sources.some((group) => group.title === chosenSource)
+  const source = sources.some((group) => group.key === chosenSource)
     ? chosenSource
     : null;
-  const filter = groups.some((group) => group.title === chosenFilter)
+  const filter = groups.some((group) => group.key === chosenFilter)
     ? chosenFilter
     : "all";
   function openSource(next: string | null) {
@@ -412,8 +406,8 @@ export function CustomizeCatalog({
     openSource(next);
   }
   const shownGroups = showInstalled
-    ? groups.filter((group) => filter === "all" || group.title === filter)
-    : sources.filter((group) => source === null || group.title === source);
+    ? groups.filter((group) => filter === "all" || group.key === filter)
+    : sources.filter((group) => source === null || group.key === source);
   return (
     <CustomizeLayout
       tab={tab}
@@ -424,7 +418,7 @@ export function CustomizeCatalog({
       headerChildren={
         <CatalogPills
           value={source}
-          sources={sources.map(({ title }) => ({ value: title, title }))}
+          sources={sources.map(({ key, title }) => ({ value: key, title }))}
           onChange={openSource}
           selectedRef={selectedPill}
           installed={
@@ -446,7 +440,7 @@ export function CustomizeCatalog({
               value={filter}
               options={[
                 { value: "all", title: t("catalog.all") },
-                ...groups.map(({ title }) => ({ value: title, title })),
+                ...groups.map(({ key, title }) => ({ value: key, title })),
               ]}
               onChange={setFilter}
               label={t("skills.filter.label")}
@@ -493,7 +487,7 @@ export function CustomizeCatalog({
           const more = preview && group.items.length > SECTION_PREVIEW;
           return (
             <Section
-              key={group.title}
+              key={group.key}
               gap={2}
               alignItems="stretch"
               height="auto"
@@ -508,7 +502,7 @@ export function CustomizeCatalog({
                 >
                   <TextButton
                     font="heading-section"
-                    onClick={() => openSourceFromList(group.title)}
+                    onClick={() => openSourceFromList(group.key)}
                   >
                     {richNodes(
                       <>
@@ -538,7 +532,7 @@ export function CustomizeCatalog({
                     title={t("catalog.viewMore.title")}
                     description={group.title}
                     label={t("catalog.viewMore.label", { group: group.title })}
-                    onOpen={() => openSourceFromList(group.title)}
+                    onOpen={() => openSourceFromList(group.key)}
                   />
                 )}
               </CardGrid>

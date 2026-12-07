@@ -1,8 +1,9 @@
 import { render, screen, setupUser } from "@tests/setup/test-utils";
 import { SvgFileText } from "@opal/icons";
+import type { CatalogGroup } from "@/lib/customize/catalog";
 import {
   CustomizeCatalog,
-  type CatalogGroup,
+  type CatalogCard,
 } from "@/sections/customize/CustomizeList";
 
 jest.mock("next/navigation", () => ({
@@ -13,8 +14,9 @@ jest.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
-function group(title: string, names: string[]): CatalogGroup {
+function group(title: string, names: string[]): CatalogGroup<CatalogCard> {
   return {
+    key: title,
     title,
     items: names.map((name) => ({
       id: name,
@@ -26,7 +28,10 @@ function group(title: string, names: string[]): CatalogGroup {
   };
 }
 
-function catalog(available: CatalogGroup[], installed: CatalogGroup[] = []) {
+function catalog(
+  available: CatalogGroup<CatalogCard>[],
+  installed: CatalogGroup<CatalogCard>[] = []
+) {
   return (
     <CustomizeCatalog
       tab="skills"

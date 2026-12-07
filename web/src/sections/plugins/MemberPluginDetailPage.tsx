@@ -30,7 +30,7 @@ import {
   pluginSwitch,
   type MemberPluginEntry,
 } from "@/lib/plugins/directory";
-import { usePanel } from "@/lib/customize/hooks";
+import { useMarketplaceTitle, usePanel } from "@/lib/customize/hooks";
 import {
   adminSkillHref,
   marketplacesHref,
@@ -228,6 +228,7 @@ export default function MemberPluginDetailPage({
   const pageCopy = useTranslations("customize.pluginPage");
   const skillCopy = useTranslations("plugins.member.detail.skills");
   const locale = useLocale();
+  const marketplaceTitle = useMarketplaceTitle();
   const navigation = useNavigation();
   const panel = usePanel();
   const searchParams = useSearchParams();
@@ -399,7 +400,7 @@ export default function MemberPluginDetailPage({
     ...(marketplace && !fromSkills
       ? [
           {
-            label: marketplace.name,
+            label: marketplaceTitle(marketplace),
             icon: SvgGitHub,
             onClick: () =>
               navigation.go(marketplacesHref(panel, marketplace.id)),

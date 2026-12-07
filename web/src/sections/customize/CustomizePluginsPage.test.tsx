@@ -124,6 +124,52 @@ test("a plugin that is not installed is a tile under Available that opens it", a
   expect(window.location.pathname).toBe("/app/customize/plugins/kit");
 });
 
+test("the catalog keeps organization and shared plugins apart, in the order of the Skills tab", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  const other = { id: "other", email: "other@example.com" };
+  mockFetch({
+    "/api/plugins": {
+      builtins: [],
+      customs: [
+        plugin("org", "org-kit", {
+          enabled: false,
+          owner: other,
+          published_version_number: 1,
+        }),
+        plugin("shared", "shared-kit", {
+          enabled: false,
+          owner: other,
+          published_version_number: null,
+          is_personal: false,
+        }),
+        plugin("mine", "my-kit", { enabled: false }),
+        plugin("synced", "synced-kit", {
+          enabled: false,
+          owner: null,
+          marketplace: {
+            id: "m1",
+            name: "tools",
+            kind: "github",
+            repository: "acme/tools",
+            personal: false,
+          },
+        }),
+      ],
+    },
+  });
+  render(<CustomizePluginsPage />);
+
+  await screen.findByRole("button", { name: "Open org-kit" });
+  expect(
+    screen.getAllByRole("region").map((region) => region.ariaLabel)
+  ).toEqual([
+    "From your organization",
+    "Shared with you",
+    "Created by you",
+    "tools (company)",
+  ]);
+});
+
 test("with no plugins and no marketplaces, one empty state offers upload and add marketplace", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
   mockFetch({
@@ -205,7 +251,7 @@ test("Manage marketplaces opens the marketplaces page under a Plugins breadcrumb
     await screen.findByRole("link", { name: "Back to Plugins" })
   ).toBeInTheDocument();
   const table = await screen.findByRole("table", { name: "Marketplaces" });
-  expect(within(table).getAllByText("acme/plugins").length).toBeGreaterThan(0);
+  expect(within(table).getByText("acme/plugins (company)")).toBeVisible();
 
   await user.click(screen.getByRole("button", { name: "Add marketplace" }));
   expect(window.location.search).toBe("?marketplaces=new");
@@ -253,7 +299,9 @@ test("a marketplace opens on its own page under a Marketplaces breadcrumb", asyn
   render(<CustomizePluginsPage />);
 
   expect(
-    await screen.findByRole("heading", { name: detailFixture().name })
+    await screen.findByRole("heading", {
+      name: `${detailFixture().name} (personal)`,
+    })
   ).toBeInTheDocument();
   await setupUser().click(
     screen.getByRole("button", { name: "Back to Marketplaces" })
@@ -337,6 +385,50 @@ test("two copies of a plugin say which marketplace each comes from", async () =>
   expect(
     screen.getByText(/^from anthropic-agent-skills \(personal\)/)
   ).toBeInTheDocument();
+});
+
+test("in the catalog, each marketplace is its own source and says whether it is personal", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  const marketplace = {
+    name: "anthropic-agent-skills",
+    kind: "github" as const,
+    repository: "anthropics/skills",
+  };
+  mockFetch({
+    "/api/plugins": {
+      builtins: [],
+      customs: [
+        plugin("company", "academy-guide", {
+          enabled: false,
+          owner: null,
+          marketplace: { ...marketplace, id: "m-company", personal: false },
+        }),
+        plugin("personal", "academy-guide", {
+          enabled: false,
+          marketplace: { ...marketplace, id: "m-personal", personal: true },
+        }),
+        plugin("company-copy", "academy-guide", {
+          enabled: false,
+          owner: null,
+          marketplace: { ...marketplace, id: "m-copy", personal: false },
+        }),
+      ],
+    },
+  });
+  render(<CustomizePluginsPage />);
+
+  await screen.findAllByRole("button", { name: "Open academy-guide" });
+  // Two company marketplaces of one name stay two sources.
+  const regions = screen.getAllByRole("region");
+  expect(regions.map((region) => region.ariaLabel)).toEqual([
+    "anthropic-agent-skills (company)",
+    "anthropic-agent-skills (company)",
+    "anthropic-agent-skills (personal)",
+  ]);
+  for (const region of regions)
+    expect(
+      within(region).getAllByRole("button", { name: "Open academy-guide" })
+    ).toHaveLength(1);
 });
 
 describe("admin page", () => {
@@ -431,6 +523,16 @@ describe("admin page", () => {
               personal: false,
             },
           }),
+          plugin("own-synced", "own-synced-kit", {
+            owner: null,
+            marketplace: {
+              id: "m-personal",
+              name: "acme/plugins",
+              kind: "github",
+              repository: "acme/plugins",
+              personal: true,
+            },
+          }),
         ],
       },
       "/api/marketplaces": { marketplaces: [] },
@@ -460,13 +562,26 @@ describe("admin page", () => {
       screen.queryByRole("row", { name: "Open synced-kit" })
     ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "acme/plugins" }));
+    // A marketplace pill says whose it is: two can have one name.
+    await user.click(
+      screen.getByRole("button", { name: "acme/plugins (company)" })
+    );
     expect(
       screen.getByRole("row", { name: "Open synced-kit" })
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("row", { name: "Open my-kit" })
     ).not.toBeInTheDocument();
+    // A marketplace of the same name is its own source.
+    expect(
+      screen.queryByRole("row", { name: "Open own-synced-kit" })
+    ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "acme/plugins (personal)" })
+    );
+    expect(
+      screen.getByRole("row", { name: "Open own-synced-kit" })
+    ).toBeInTheDocument();
   });
 
   test("uninstalls the selected plugins in one bulk request after the confirm", async () => {

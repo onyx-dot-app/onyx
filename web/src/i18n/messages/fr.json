@@ -16746,22 +16746,12 @@
         "uploadPlugin": "Importer un plugin",
         "marketplace": "Ajouter un marketplace"
       },
-      "groups": {
-        "mine": "Créées par vous",
-        "organization": "De votre organisation",
-        "shared": "Partagées avec vous",
-        "builtin": "Intégrées",
-        "marketplace": "Des marketplaces",
-        "private": "Privés à d'autres utilisateurs",
-        "plugins": "Des plugins"
-      },
       "source": {
         "mine": "par vous",
         "organization": "de votre organisation",
         "shared": "partagée avec vous",
         "builtin": "intégrée",
-        "marketplace": "de {name} ({scope, select, personal {personnel} other {entreprise}})",
-        "plugin": "de {name}"
+        "from": "de {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {
@@ -16830,9 +16820,6 @@
         "add": "Ajouter {name}",
         "source": {
           "shared": "Partagée par {owner}"
-        },
-        "groups": {
-          "onyx": "Onyx"
         }
       },
       "adminSettings": "Gérer les intégrations de votre organisation",
@@ -16962,6 +16949,17 @@
       "viewMore": {
         "title": "Voir plus",
         "label": "Voir plus : {group}"
+      },
+      "marketplace": "{name} ({scope, select, personal {personnel} other {entreprise}})",
+      "groups": {
+        "mine": "Créées par vous",
+        "organization": "De votre organisation",
+        "shared": "Partagées avec vous",
+        "builtin": "Intégrées",
+        "marketplace": "Des marketplaces",
+        "private": "Privés à d'autres utilisateurs",
+        "plugins": "Des plugins",
+        "onyx": "Onyx"
       }
     }
   },

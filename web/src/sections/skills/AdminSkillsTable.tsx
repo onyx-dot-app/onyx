@@ -174,7 +174,7 @@ export default function AdminSkillsTable({
     return plugin === null
       ? skill.description
       : sourceCopy("subtitle", {
-          source: sourceCopy("source.plugin", { name: plugin }),
+          source: sourceCopy("source.from", { name: plugin }),
           description: skill.description,
         });
   }

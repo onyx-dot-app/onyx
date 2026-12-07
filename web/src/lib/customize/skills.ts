@@ -1,16 +1,16 @@
+import {
+  CATALOG_ORDER,
+  type CatalogSourceGroup,
+} from "@/lib/customize/catalog";
 import type { PluginSkillSummary } from "@/lib/plugins/types";
 import type { Skill, SkillsList } from "@/lib/skills/types";
 
-export const SKILL_GROUPS = [
-  "mine",
-  "plugins",
-  "marketplace",
-  "organization",
-  "shared",
-  "builtin",
-] as const;
+export type SkillGroup = Exclude<CatalogSourceGroup, "private" | "onyx">;
 
-export type SkillGroup = (typeof SKILL_GROUPS)[number];
+/** The groups of the Skills tab, in catalog order. */
+export const SKILL_GROUPS = CATALOG_ORDER.filter(
+  (group): group is SkillGroup => group !== "private" && group !== "onyx"
+);
 
 export type SkillStatusFilter = "all" | "on" | "off";
 

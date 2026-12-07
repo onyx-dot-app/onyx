@@ -16746,22 +16746,12 @@
         "uploadPlugin": "Plugin hochladen",
         "marketplace": "Marketplace hinzufügen"
       },
-      "groups": {
-        "mine": "Von Ihnen erstellt",
-        "organization": "Aus Ihrer Organisation",
-        "shared": "Mit Ihnen geteilt",
-        "builtin": "Integriert",
-        "marketplace": "Aus Marketplaces",
-        "private": "Privat für andere Benutzer",
-        "plugins": "Aus Plugins"
-      },
       "source": {
         "mine": "von Ihnen",
         "organization": "aus Ihrer Organisation",
         "shared": "mit Ihnen geteilt",
         "builtin": "integriert",
-        "marketplace": "aus {name} ({scope, select, personal {persönlich} other {Unternehmen}})",
-        "plugin": "aus {name}"
+        "from": "aus {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {
@@ -16830,9 +16820,6 @@
         "add": "{name} hinzufügen",
         "source": {
           "shared": "Geteilt von {owner}"
-        },
-        "groups": {
-          "onyx": "Onyx"
         }
       },
       "adminSettings": "Integrationen deiner Organisation verwalten",
@@ -16962,6 +16949,17 @@
       "viewMore": {
         "title": "Mehr anzeigen",
         "label": "Mehr anzeigen: {group}"
+      },
+      "marketplace": "{name} ({scope, select, personal {persönlich} other {Unternehmen}})",
+      "groups": {
+        "mine": "Von Ihnen erstellt",
+        "organization": "Aus Ihrer Organisation",
+        "shared": "Mit Ihnen geteilt",
+        "builtin": "Integriert",
+        "marketplace": "Aus Marketplaces",
+        "private": "Privat für andere Benutzer",
+        "plugins": "Aus Plugins",
+        "onyx": "Onyx"
       }
     }
   },

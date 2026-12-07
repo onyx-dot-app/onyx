@@ -11,6 +11,7 @@ import {
   useMarketplace,
   type MarketplacesState,
 } from "@/lib/marketplaces/hooks";
+import { useMarketplaceTitle } from "@/lib/customize/hooks";
 import type { MarketplaceDetail } from "@/lib/marketplaces/types";
 import { marketplaceSource } from "@/lib/marketplaces/utils";
 import {
@@ -143,6 +144,7 @@ function MarketplaceDetailView({
   const { marketplace, error, isLoading, refresh } = useMarketplace(id);
   const refreshPluginLists = useRefreshPluginLists();
   const lastSync = useLastSyncCopy(false);
+  const marketplaceTitle = useMarketplaceTitle();
   const policyCopy = useInstallationPolicyCopy();
   const [tab, setTab] = useState<DetailTabValue>("overview");
   const { busy, syncNow, remove, menu, modals } = useMarketplaceActions(
@@ -153,7 +155,7 @@ function MarketplaceDetailView({
     onRemoved
   );
 
-  const name = marketplace?.name ?? t("detail.title");
+  const name = marketplace ? marketplaceTitle(marketplace) : t("detail.title");
   const menuLabel = t("menu", { name });
   const tabs: DetailTab<DetailTabValue>[] | undefined = marketplace && [
     {

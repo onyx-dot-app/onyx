@@ -16746,22 +16746,12 @@
         "uploadPlugin": "プラグインをアップロード",
         "marketplace": "マーケットプレイスを追加"
       },
-      "groups": {
-        "mine": "自分が作成",
-        "organization": "組織から",
-        "shared": "共有されたもの",
-        "builtin": "組み込み",
-        "marketplace": "マーケットプレイスから",
-        "private": "他のユーザー専用",
-        "plugins": "プラグインから"
-      },
       "source": {
         "mine": "自分",
         "organization": "組織から",
         "shared": "共有されたもの",
         "builtin": "組み込み",
-        "marketplace": "{name} から（{scope, select, personal {個人} other {会社}}）",
-        "plugin": "{name} から"
+        "from": "{name} から"
       },
       "subtitle": "{source} · {description}",
       "tag": {
@@ -16830,9 +16820,6 @@
         "add": "{name} を追加",
         "source": {
           "shared": "{owner} が共有"
-        },
-        "groups": {
-          "onyx": "Onyx"
         }
       },
       "adminSettings": "組織の連携を管理",
@@ -16962,6 +16949,17 @@
       "viewMore": {
         "title": "もっと見る",
         "label": "もっと見る: {group}"
+      },
+      "marketplace": "{name}（{scope, select, personal {個人} other {会社}}）",
+      "groups": {
+        "mine": "自分が作成",
+        "organization": "組織から",
+        "shared": "共有されたもの",
+        "builtin": "組み込み",
+        "marketplace": "マーケットプレイスから",
+        "private": "他のユーザー専用",
+        "plugins": "プラグインから",
+        "onyx": "Onyx"
       }
     }
   },

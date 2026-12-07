@@ -16746,22 +16746,12 @@
         "uploadPlugin": "플러그인 업로드",
         "marketplace": "마켓플레이스 추가"
       },
-      "groups": {
-        "mine": "내가 만든 항목",
-        "organization": "조직에서",
-        "shared": "나와 공유됨",
-        "builtin": "기본 제공",
-        "marketplace": "마켓플레이스에서",
-        "private": "다른 사용자 전용",
-        "plugins": "플러그인에서"
-      },
       "source": {
         "mine": "내가 만듦",
         "organization": "조직에서",
         "shared": "나와 공유됨",
         "builtin": "기본 제공",
-        "marketplace": "{name}에서 ({scope, select, personal {개인} other {회사}})",
-        "plugin": "{name}에서"
+        "from": "{name}에서"
       },
       "subtitle": "{source} · {description}",
       "tag": {
@@ -16830,9 +16820,6 @@
         "add": "{name} 추가",
         "source": {
           "shared": "{owner} 님이 공유"
-        },
-        "groups": {
-          "onyx": "Onyx"
         }
       },
       "adminSettings": "조직의 통합 관리",
@@ -16962,6 +16949,17 @@
       "viewMore": {
         "title": "더 보기",
         "label": "더 보기: {group}"
+      },
+      "marketplace": "{name} ({scope, select, personal {개인} other {회사}})",
+      "groups": {
+        "mine": "내가 만든 항목",
+        "organization": "조직에서",
+        "shared": "나와 공유됨",
+        "builtin": "기본 제공",
+        "marketplace": "마켓플레이스에서",
+        "private": "다른 사용자 전용",
+        "plugins": "플러그인에서",
+        "onyx": "Onyx"
       }
     }
   },

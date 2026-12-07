@@ -22,16 +22,18 @@
   condition) (`lib/customize/skills.ts:groupSkills`). The tab page is a catalog
   of the skills the user has not installed (`sections/customize/CustomizeList.tsx`,
   which Integrations and Plugins use too): source pills under the title (All,
-  Shared with you, which also holds organization skills, then the other
-  groups, then Installed (N) when the user installed anything), and on All one
-  section per source whose title opens that source and shows at most 9 cards
-  (8 and a View more card that opens the source when it has more). A card has the icon, name, description and a + button
+  then the sources in `lib/customize/catalog.ts:CATALOG_ORDER`: From
+  your organization, Shared with you, Created by you, one source per
+  marketplace, then Installed (N) when the user installed anything; built-ins
+  are always on, so Built-in is only an installed group), and on All one
+  section per source whose title opens that source and shows at most 9 cards (8 and a View more card that opens the source when
+  it has more). A card has the icon, name, description and a + button
   that installs in one click. Each skill of a plugin the user has not
   installed is a card under the plugin's source group ("from <plugin>"), and
   its + installs the whole plugin; the Plugins page still lists the plugin. The Installed pill and View all in the sidebar open
   `/app/customize/skills/installed` (`lib/customize/paths.ts:installedHref`):
   the installed skills as cards in groups, with the header search and a group
-  filter. A marketplace card also names its marketplace. Share and Uninstall
+  filter. An installed marketplace card also names its marketplace. Share and Uninstall
   are on the skill page. The Customize sidebar lists the first 10 installed
   items of the open tab, then View all
   (`sections/customize/CustomizeSidebarContent.tsx`; Built-in is left
@@ -99,7 +101,8 @@
   now). The confirm step asks for the type before the entries and lists ready
   entries first; the others fold behind one button. On the Plugins tab
   (`lib/plugins/directory.ts`, `lib/customize/plugins.ts`) a synced plugin is
-  in "From marketplaces" with "from <marketplace>", and a manager sees another
+  in its marketplace's source in the catalog, and in "From marketplaces" with
+  "from <marketplace>" on the Installed view, and a manager sees another
   user's unshared plugin as "private to <email>", not shared. The plugin page
   sits under its marketplace in the breadcrumb (Plugins > marketplace > plugin); the marketplace crumb opens it. For `content_locked` the web offers no
   content change: no Edit on the skill page, no restore or publish on the

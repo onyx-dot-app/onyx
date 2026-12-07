@@ -16746,22 +16746,12 @@
         "uploadPlugin": "Upload plugin",
         "marketplace": "Add marketplace"
       },
-      "groups": {
-        "mine": "Created by you",
-        "organization": "From your organization",
-        "shared": "Shared with you",
-        "builtin": "Built-in",
-        "marketplace": "From marketplaces",
-        "private": "Private to other users",
-        "plugins": "From plugins"
-      },
       "source": {
         "mine": "by you",
         "organization": "from your organization",
         "shared": "shared with you",
         "builtin": "built-in",
-        "marketplace": "from {name} ({scope, select, personal {personal} other {company}})",
-        "plugin": "from {name}"
+        "from": "from {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {
@@ -16830,9 +16820,6 @@
         "add": "Add {name}",
         "source": {
           "shared": "Shared by {owner}"
-        },
-        "groups": {
-          "onyx": "Onyx"
         }
       },
       "adminSettings": "Manage integrations for your organization",
@@ -16962,6 +16949,17 @@
       "viewMore": {
         "title": "View more",
         "label": "View more: {group}"
+      },
+      "marketplace": "{name} ({scope, select, personal {personal} other {company}})",
+      "groups": {
+        "mine": "Created by you",
+        "organization": "From your organization",
+        "shared": "Shared with you",
+        "builtin": "Built-in",
+        "marketplace": "From marketplaces",
+        "private": "Private to other users",
+        "plugins": "From plugins",
+        "onyx": "Onyx"
       }
     }
   },

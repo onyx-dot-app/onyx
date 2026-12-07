@@ -22,6 +22,7 @@ import {
   SvgXCircle,
 } from "@opal/icons";
 import { SvgGitHub } from "@opal/logos";
+import { useMarketplaceTitle } from "@/lib/customize/hooks";
 import { fetchErrorDetail } from "@/lib/fetcher";
 import {
   replaceMarketplaceLogin,
@@ -205,6 +206,7 @@ export default function MarketplacesTable({
 }: MarketplacesTableProps) {
   const t = useTranslations("plugins.marketplaces");
   const tableCopy = useTranslations("skills.adminTable");
+  const marketplaceTitle = useMarketplaceTitle();
   const { marketplaces, error, isLoading, refresh } = list;
   const { busy, syncNow, menu, modals } = useMarketplaceActions(async () => {
     await refresh();
@@ -225,7 +227,7 @@ export default function MarketplacesTable({
         return (
           <AdminNameCell
             icon={SvgGitHub}
-            title={row.name}
+            title={marketplaceTitle(row)}
             // The source repeats the name of a marketplace named after its repository.
             description={failure ?? (source === row.name ? undefined : source)}
           />
@@ -298,7 +300,9 @@ export default function MarketplacesTable({
   const rows = marketplaces ?? [];
   const search = query.trim().toLocaleLowerCase();
   const shownRows = rows.filter((row) =>
-    `${row.name} ${marketplaceSource(row)}`.toLocaleLowerCase().includes(search)
+    `${marketplaceTitle(row)} ${marketplaceSource(row)}`
+      .toLocaleLowerCase()
+      .includes(search)
   );
   return (
     <Section gap={2} alignItems="stretch" height="auto">
@@ -338,7 +342,7 @@ export default function MarketplacesTable({
         columns={columns}
         getRowId={(row) => row.id}
         onRowClick={onOpen}
-        getRowLabel={(row) => t("open", { name: row.name })}
+        getRowLabel={(row) => t("open", { name: marketplaceTitle(row) })}
       />
       {modals}
     </Section>

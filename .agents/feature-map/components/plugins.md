@@ -97,10 +97,20 @@ Group or user restriction needs EE.
   what the user installed, whatever the search. Each tab page is a catalog of what the
   user has not installed, drawn for all three tabs by one component
   (`sections/customize/CustomizeList.tsx:CustomizeCatalog`; each page only maps
-  its data to card groups): source pills under the title (All, then Shared
-  with you, which also holds organization items, then each other source; pills
-  that overflow scroll and fade at the right edge, then Installed (N) when the
-  user installed anything). The admin Skills, Plugins
+  its data to card groups): source pills under the title (All, then From
+  your organization, Shared with you, Created by you, then the other sources;
+  `lib/customize/catalog.ts:CATALOG_ORDER` is the catalog's source order on
+  all three tabs and the group order of the installed view and the sidebar
+  on Skills and Plugins (the Integrations installed view groups by kind),
+  and
+  `lib/customize/hooks.ts:useCatalogSources` makes the keyed sources, one per
+  marketplace (key `marketplace:<id>`), titled by
+  `useMarketplaceTitle` (name and personal or company, also in installed
+  cards' "from <marketplace>", the admin Plugins pills, the plugin page's
+  marketplace crumb, the marketplace page and the marketplaces table;
+  titles of the other sources are `customize.catalog.groups.*`); pills that overflow scroll and
+  fade at the right edge, then Installed (N) when the user installed
+  anything). The admin Skills, Plugins
   and Integrations pages share `sections/customize/CustomizeList.tsx:AdminListLayout` for the
   header and pills. The Installed view, opened from the Installed pill or View all in the
   sidebar, is the route
@@ -192,8 +202,11 @@ Group or user restriction needs EE.
   needs the user's account, signs in through `IntegrationConnectButton`
   (`onBeforeConnect`; a failed or cancelled sign-in turns it off again).
   Uninstall turns it off and deletes the user's own connection. The catalog
-  sources are Shared with you (organization and shared integrations; the
-  member API cannot tell a group setting from a share), Created by you and,
+  sources (`lib/customize/integrations.ts:groupIntegrations`, which returns
+  the installed integrations and the ones to install by source) are From your
+  organization (shared with everyone), Shared with you (shared with the user
+  or a group; the member API cannot tell a group setting from a share),
+  Created by you (the user's own, also when shared with everyone) and,
   for a user with manage:actions, Onyx: the presets not added yet
   (`sections/integrations/useIntegrationCatalog.ts`, shared with the add
   form). A card shows the kind, with "Shared by <owner>" or "Waiting for an

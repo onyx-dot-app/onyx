@@ -436,9 +436,10 @@ test("a synced plugin names its marketplace, which opens in the drawer", async (
   });
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
-  // The breadcrumb names the marketplace, so no Location fact repeats it.
+  // The breadcrumb names the marketplace and whose it is, so no Location
+  // fact repeats it.
   const back = await screen.findByRole("button", {
-    name: "Back to acme-tools",
+    name: "Back to acme-tools (personal)",
   });
   expect(screen.queryByText("Location")).toBeNull();
   expect(screen.queryByText("My uploads")).not.toBeInTheDocument();
@@ -473,7 +474,9 @@ test("a personal synced plugin offers neither Share nor Upload New Version", asy
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
   expect(
-    await screen.findByRole("button", { name: "Back to acme-tools" })
+    await screen.findByRole("button", {
+      name: "Back to acme-tools (personal)",
+    })
   ).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
   expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();

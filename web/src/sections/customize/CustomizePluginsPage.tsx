@@ -10,13 +10,18 @@ import { PageLoader } from "@opal/loaders";
 import { SvgGitHub } from "@opal/logos";
 import { useNavigation, useParams, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import { searchItems } from "@/lib/customize/catalog";
+import { searchItems, type CatalogGroup } from "@/lib/customize/catalog";
 import {
   PLUGIN_GROUPS,
   groupPlugins,
   pluginSearchText,
 } from "@/lib/customize/plugins";
-import { usePanel, usePluginEntries } from "@/lib/customize/hooks";
+import {
+  useCatalogSources,
+  useMarketplaceTitle,
+  usePanel,
+  usePluginEntries,
+} from "@/lib/customize/hooks";
 import {
   isPluginId,
   createPluginHref,
@@ -43,7 +48,6 @@ import {
   CustomizeCatalog,
   CustomizeEmpty,
   type CatalogCard,
-  type CatalogGroup,
 } from "@/sections/customize/CustomizeList";
 import { skillIcon } from "@/sections/customize/skillIcon";
 import MarketplacesPages, {
@@ -77,6 +81,8 @@ export default function CustomizePluginsPage() {
   const { isAdmin } = useUser();
   const revalidate = useRefreshPluginLists();
   const nameInUseCopy = useNameInUseCopy();
+  const catalogSources = useCatalogSources();
+  const marketplaceTitle = useMarketplaceTitle();
   const { skills, entries, userEmail } = usePluginEntries(panel);
   const [query, setQuery] = useState("");
   const [source, setSource] = useState<string | null>(null);
@@ -117,11 +123,10 @@ export default function CustomizePluginsPage() {
   const search = (list: readonly MemberPluginEntry[]) =>
     searchItems(list, query, locale, pluginSearchText);
 
-  // A plugin from a marketplace comes from that marketplace; every other one
-  // is the organization's.
-  const organization = adminTableCopy("organizationLibrary");
+  // A plugin from a marketplace comes from that marketplace, by id; every
+  // other one is the organization's.
   const sourceOf = (entry: MemberPluginEntry) =>
-    entry.marketplace?.name ?? organization;
+    entry.marketplace ? `marketplace:${entry.marketplace.id}` : "organization";
 
   // The table keeps the entries' order: by name.
   const shownIds = new Set(
@@ -130,9 +135,21 @@ export default function CustomizePluginsPage() {
     )
   );
   const allAdminRows = entries.filter((entry) => shownIds.has(entry.id));
-  const adminSources = [...new Set(allAdminRows.map(sourceOf))].sort(
-    (a, b) => Number(b === organization) - Number(a === organization)
-  );
+  const adminSources = [
+    ...new Map(
+      allAdminRows.map((entry) => [
+        sourceOf(entry),
+        entry.marketplace
+          ? marketplaceTitle(entry.marketplace)
+          : adminTableCopy("organizationLibrary"),
+      ])
+    ),
+  ]
+    .map(([value, title]) => ({ value, title }))
+    .sort(
+      (a, b) =>
+        Number(b.value === "organization") - Number(a.value === "organization")
+    );
   const groupFilter = useGroupFilter(allAdminRows.map((entry) => entry.skill));
   const adminRows = allAdminRows
     .filter((entry) => source === null || sourceOf(entry) === source)
@@ -267,7 +284,7 @@ export default function CustomizePluginsPage() {
         tab="plugins"
         icon={ADMIN_ROUTES.PLUGINS.icon}
         description={adminCopy("description")}
-        sources={adminSources.map((title) => ({ value: title, title }))}
+        sources={adminSources}
         source={source}
         onSource={(next) => {
           setSource(next);
@@ -338,52 +355,38 @@ export default function CustomizePluginsPage() {
       onOpen: () => openPlugin(entry.id),
     };
   }
-  const installed: CatalogGroup[] = PLUGIN_GROUPS.map((group) => ({
-    title: t(`skills.groups.${group}`),
+  const installed: CatalogGroup<CatalogCard>[] = PLUGIN_GROUPS.map((group) => ({
+    key: group,
+    title: t(`catalog.groups.${group}`),
     // Two marketplaces can hold a plugin of one name.
     items: search(groups[group]).map((entry) =>
       card(
         entry,
         entry.marketplace
-          ? t("skills.source.marketplace", {
-              name: entry.marketplace.name,
-              scope: entry.marketplace.personal ? "personal" : "company",
+          ? t("skills.source.from", {
+              name: marketplaceTitle(entry.marketplace),
             })
           : undefined
       )
     ),
   }));
-  // Each marketplace is a source; organization-wide and shared plugins are
-  // both "Shared with you", the first source after All.
-  const sharedTitle = t("skills.groups.shared");
-  const toAdd = PLUGIN_GROUPS.flatMap((group) =>
-    search(notInstalled?.[group] ?? []).map((entry) => ({
-      entry,
-      title:
-        group === "marketplace" && entry.marketplace
-          ? entry.marketplace.name
-          : t(`skills.groups.${group === "organization" ? "shared" : group}`),
-    }))
-  );
-  const available: CatalogGroup[] = [
-    ...new Set(toAdd.map(({ title }) => title)),
-  ]
-    .sort((a, b) => Number(b === sharedTitle) - Number(a === sharedTitle))
-    .map((title) => ({
-      title,
-      items: toAdd
-        .filter((item) => item.title === title)
-        .map(({ entry }) => ({
-          ...card(entry),
-          add: {
-            label: t("catalog.install", { name: entry.name }),
-            disabled:
-              pluginSwitch(entry).blocked !== null ||
-              enablement.isPending(entry.id),
-            onClick: () => void enablement.setEnabled(entry.skill, true),
-          },
-        })),
-    }));
+  const available: CatalogGroup<CatalogCard>[] = notInstalled
+    ? catalogSources(notInstalled, (entry) => entry.marketplace).map(
+        (source) => ({
+          ...source,
+          items: search(source.items).map((entry) => ({
+            ...card(entry),
+            add: {
+              label: t("catalog.install", { name: entry.name }),
+              disabled:
+                pluginSwitch(entry).blocked !== null ||
+                enablement.isPending(entry.id),
+              onClick: () => void enablement.setEnabled(entry.skill, true),
+            },
+          })),
+        })
+      )
+    : [];
   // The installed plugins are in the sidebar and one click away; the page is
   // the catalog of the ones to install, by source.
   return (

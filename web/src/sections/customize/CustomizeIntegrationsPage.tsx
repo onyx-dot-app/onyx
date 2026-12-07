@@ -5,11 +5,12 @@ import { useLocale, useTranslations } from "next-intl";
 import { Text } from "@opal/components";
 import { SvgUnPlugged } from "@opal/illustrations";
 import { useNavigation, useParams, usePathname } from "@opal/navigation";
-import { searchItems } from "@/lib/customize/catalog";
+import { searchItems, type CatalogGroup } from "@/lib/customize/catalog";
 import {
   groupIntegrations,
   integrationSearchText,
 } from "@/lib/customize/integrations";
+import { useCatalogSources } from "@/lib/customize/hooks";
 import { addIntegrationHref, integrationHref } from "@/lib/customize/paths";
 import { setIntegrationEnabled } from "@/lib/integrations/svc";
 import { connectAction } from "@/lib/integrations/connect";
@@ -27,7 +28,6 @@ import {
   CustomizeCatalog,
   CustomizeEmpty,
   type CatalogCard,
-  type CatalogGroup,
 } from "@/sections/customize/CustomizeList";
 
 export default function CustomizeIntegrationsPage() {
@@ -49,29 +49,21 @@ export default function CustomizeIntegrationsPage() {
   const skillCopy = useTranslations("customize.skills");
   const kindLabel = useTranslations("customize.integrations.kind");
   const change = useIntegrationChange();
+  const catalogSources = useCatalogSources();
 
   // Grouped only when the list changes; the search filters the groups.
   const groups = useMemo(
     () => groupIntegrations(data ?? [], locale),
     [data, locale]
   );
-  const installedMatches = searchItems(
-    groups.on,
-    query,
-    locale,
-    integrationSearchText
-  );
-  const availableMatches = searchItems(
-    groups.available,
-    query,
-    locale,
-    integrationSearchText
-  );
+  const search = (list: readonly MemberIntegration[]) =>
+    searchItems(list, query, locale, integrationSearchText);
   const catalog = useIntegrationCatalog(canAdd);
-  const presets = catalog.items;
-  const search = query.trim().toLocaleLowerCase(locale);
-  const presetMatches = presets.filter((item) =>
-    item.name.toLocaleLowerCase(locale).includes(search)
+  const presetMatches = searchItems(
+    catalog.items,
+    query,
+    locale,
+    (item) => item.name
   );
 
   // An integration and the add form are subpages; the installed ones are in
@@ -88,53 +80,51 @@ export default function CustomizeIntegrationsPage() {
     label: t("open", { name: integration.name }),
     onOpen: () => navigation.go(integrationHref(integration.id)),
   });
+  const installedMatches = search(groups.on);
+  // By label: a preset and a custom integration are both an App.
   const kinds = [
     ...new Set(installedMatches.map((item) => kindLabel(item.shape))),
   ];
-  const installed: CatalogGroup[] = kinds.sort().map((title) => ({
-    title,
-    items: installedMatches
-      .filter((item) => kindLabel(item.shape) === title)
-      .map(card),
-  }));
-  const available: CatalogGroup[] = CATALOG_GROUPS.map((group) => ({
-    title:
-      group === "onyx"
-        ? catalogCopy("groups.onyx")
-        : skillCopy(`groups.${group}`),
-    items:
-      group === "onyx"
-        ? presetMatches.map((item) => ({
-            id: item.id,
-            icon: item.icon,
-            title: item.name,
-            description: kindLabel("preset"),
-            label: catalogCopy("add", { name: item.name }),
-            onOpen: () =>
-              navigation.go(
-                addIntegrationHref({ kind: "preset", id: item.id })
-              ),
-            add: { label: catalogCopy("add", { name: item.name }) },
-          }))
-        : availableMatches
-            .filter((integration) => catalogGroup(integration) === group)
-            .map((integration) => ({
-              ...card(integration),
-              description: description(integration),
-              // One that needs a sign-in opens its page to connect.
-              add: {
-                label: catalogCopy("add", { name: integration.name }),
-                disabled: change.busy,
-                onClick:
-                  connectAction(integration) === null
-                    ? () =>
-                        void change.run(() =>
-                          setIntegrationEnabled(integration.id, true)
-                        )
-                    : undefined,
-              },
-            })),
-  }));
+  const installed: CatalogGroup<CatalogCard>[] = kinds
+    .map((kind) => ({
+      key: kind,
+      title: kind,
+      items: installedMatches
+        .filter((item) => kindLabel(item.shape) === kind)
+        .map(card),
+    }))
+    .sort((a, b) => a.title.localeCompare(b.title, locale));
+  const addCard = (integration: MemberIntegration): CatalogCard => ({
+    ...card(integration),
+    description: description(integration),
+    // One that needs a sign-in opens its page to connect.
+    add: {
+      label: catalogCopy("add", { name: integration.name }),
+      disabled: change.busy,
+      onClick:
+        connectAction(integration) === null
+          ? () =>
+              void change.run(() => setIntegrationEnabled(integration.id, true))
+          : undefined,
+    },
+  });
+  const available = catalogSources({
+    organization: search(groups.available.organization).map(addCard),
+    shared: search(groups.available.shared).map(addCard),
+    mine: search(groups.available.mine).map(addCard),
+    onyx: presetMatches.map(
+      (item): CatalogCard => ({
+        id: item.id,
+        icon: item.icon,
+        title: item.name,
+        description: kindLabel("preset"),
+        label: catalogCopy("add", { name: item.name }),
+        onOpen: () =>
+          navigation.go(addIntegrationHref({ kind: "preset", id: item.id })),
+        add: { label: catalogCopy("add", { name: item.name }) },
+      })
+    ),
+  });
 
   return (
     <CustomizeCatalog
@@ -181,12 +171,4 @@ export default function CustomizeIntegrationsPage() {
       ? skillCopy("subtitle", { source: kind, description: note })
       : kind;
   }
-}
-
-// Organization-wide and shared integrations are both "Shared with you".
-const CATALOG_GROUPS = ["shared", "mine", "onyx"] as const;
-
-function catalogGroup(integration: MemberIntegration): "shared" | "mine" {
-  const { shared_with_everyone, owner_email, is_owner } = integration.access;
-  return is_owner && !shared_with_everyone && owner_email ? "mine" : "shared";
 }

@@ -9,6 +9,7 @@ import {
 import type { ChatSkill } from "@/lib/skills/types";
 
 const copy = messages.customize.skills;
+const groups = messages.customize.catalog.groups;
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -80,18 +81,18 @@ test("lists the installed skills in groups and hides built-ins that chat does no
   ).toBeVisible();
   expect(
     within(
-      await screen.findByRole("region", { name: copy.groups.organization })
+      await screen.findByRole("region", { name: groups.organization })
     ).getByText("weekly-report")
   ).toBeInTheDocument();
   // A skill that is not installed is in the catalog, not on this page.
   expect(
-    screen.queryByRole("region", { name: copy.groups.mine })
+    screen.queryByRole("region", { name: groups.mine })
   ).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Open standup" })
   ).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("region", { name: copy.groups.builtin })
+    screen.queryByRole("region", { name: groups.builtin })
   ).not.toBeInTheDocument();
 });
 
@@ -102,7 +103,7 @@ test("the catalog lists only the skills that are not installed", async () => {
   ).toBeVisible();
   expect(screen.queryByText("weekly-report")).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("region", { name: copy.groups.organization })
+    screen.queryByRole("region", { name: groups.organization })
   ).not.toBeInTheDocument();
 });
 
@@ -153,7 +154,7 @@ test("a skill of a plugin to install is in the catalog, and + installs the plugi
   render(<CustomizeSkillsPage />);
 
   const marketplace = await screen.findByRole("region", {
-    name: copy.groups.marketplace,
+    name: "anthropic-agent-skills (company)",
   });
   expect(
     within(marketplace).getByText("from academy-guide · Recommends courses.")
@@ -185,7 +186,7 @@ test("shows the built-in skills that chat offers", async () => {
     },
   ]);
   const builtins = await screen.findByRole("region", {
-    name: copy.groups.builtin,
+    name: groups.builtin,
   });
   expect(within(builtins).getByText("pptx")).toBeInTheDocument();
 });
@@ -230,7 +231,7 @@ test("a source that a search empties shows All, and opens again when the search 
   window.history.replaceState(
     null,
     "",
-    `/app/customize/skills?source=${encodeURIComponent(copy.groups.shared)}`
+    "/app/customize/skills?source=organization"
   );
   mockFetch({
     "/api/plugins/chat-skills": [],
@@ -253,7 +254,7 @@ test("a source that a search empties shows All, and opens again when the search 
 
   expect(await screen.findByText("weekly-report")).toBeVisible();
   expect(screen.queryByText("standup")).not.toBeInTheDocument();
-  // The search leaves Shared with you empty, so All shows the match.
+  // The search leaves From your organization empty, so All shows the match.
   await user.type(screen.getByRole("searchbox"), "standup");
 
   expect(await screen.findByText("standup")).toBeVisible();
@@ -265,7 +266,7 @@ test("a source that a search empties shows All, and opens again when the search 
   expect(screen.getByText("weekly-report")).toBeVisible();
   expect(screen.queryByText("standup")).not.toBeInTheDocument();
   expect(
-    screen.getByRole("button", { name: copy.groups.shared })
+    screen.getByRole("button", { name: groups.organization })
   ).toHaveAttribute("data-interactive-state", "selected");
 });
 
@@ -292,6 +293,154 @@ test("on the installed view, a search that matches nothing says so", async () =>
 
   await user.click(screen.getByRole("button", { name: copy.noMatches.clear }));
   expect(screen.getByText("weekly-report")).toBeVisible();
+});
+
+test("the catalog keeps organization and shared skills apart, and each marketplace is its own source", async () => {
+  window.history.replaceState(null, "", "/app/customize/skills");
+  const other = { id: "other", email: "other@example.com" };
+  const marketplace = {
+    kind: "github" as const,
+    repository: "acme/skills",
+    personal: false,
+  };
+  mockFetch({
+    "/api/plugins/chat-skills": [],
+    "/api/plugins": {
+      builtins: [],
+      customs: [
+        off,
+        customFixture({
+          id: "org-off",
+          name: "weekly-report",
+          enabled: false,
+          owner: other,
+          published_version_number: 1,
+        }),
+        customFixture({
+          id: "shared-off",
+          name: "release-notes",
+          enabled: false,
+          owner: other,
+          published_version_number: null,
+        }),
+        customFixture({
+          id: "tools-off",
+          name: "lint",
+          description: "Lints code.",
+          enabled: false,
+          owner: other,
+          marketplace: { ...marketplace, id: "m-tools", name: "tools" },
+        }),
+        customFixture({
+          id: "docs-off",
+          name: "summarize",
+          enabled: false,
+          owner: other,
+          marketplace: { ...marketplace, id: "m-docs", name: "docs" },
+        }),
+      ],
+    },
+  });
+  render(<CustomizeSkillsPage />);
+
+  await screen.findByRole("button", { name: "Open lint" });
+  expect(
+    screen.getAllByRole("region").map((region) => region.ariaLabel)
+  ).toEqual([
+    groups.organization,
+    groups.shared,
+    groups.mine,
+    "docs (company)",
+    "tools (company)",
+  ]);
+  // The source names the marketplace, so the card does not repeat it.
+  expect(
+    within(screen.getByRole("region", { name: "tools (company)" })).getByText(
+      "Lints code."
+    )
+  ).toBeInTheDocument();
+});
+
+test("the installed view lists its groups in the order of the catalog", async () => {
+  window.history.replaceState(null, "", "/app/customize/skills/installed");
+  mockFetch({
+    "/api/plugins/chat-skills": [],
+    "/api/plugins": {
+      builtins: [],
+      customs: [
+        customFixture({
+          id: "mine-on",
+          name: "standup",
+          owner: { id: "user-me", email: "me@example.com" },
+        }),
+        customFixture({
+          id: "synced-on",
+          name: "lint",
+          owner: { id: "other", email: "other@example.com" },
+          marketplace: {
+            id: "m-1",
+            name: "tools",
+            kind: "github",
+            repository: "acme/tools",
+            personal: false,
+          },
+        }),
+        customFixture({
+          id: "org-on",
+          name: "weekly-report",
+          owner: { id: "other", email: "other@example.com" },
+          published_version_number: 1,
+        }),
+      ],
+    },
+  });
+  render(<CustomizeSkillsPage />);
+
+  await screen.findByText("weekly-report");
+  expect(
+    screen.getAllByRole("region").map((region) => region.ariaLabel)
+  ).toEqual([groups.organization, groups.mine, groups.marketplace]);
+});
+
+test("a marketplace named like a source stays its own source", async () => {
+  window.history.replaceState(null, "", "/app/customize/skills");
+  mockFetch({
+    "/api/plugins/chat-skills": [],
+    "/api/plugins": {
+      builtins: [],
+      customs: [
+        customFixture({
+          id: "shared-off",
+          name: "release-notes",
+          enabled: false,
+          owner: { id: "other", email: "other@example.com" },
+          published_version_number: null,
+        }),
+        customFixture({
+          id: "synced-off",
+          name: "lint",
+          enabled: false,
+          owner: { id: "other", email: "other@example.com" },
+          marketplace: {
+            id: "m-1",
+            name: groups.shared,
+            kind: "github",
+            repository: "acme/skills",
+            personal: false,
+          },
+        }),
+      ],
+    },
+  });
+  render(<CustomizeSkillsPage />);
+  const user = setupUser();
+
+  const marketplace = `${groups.shared} (company)`;
+  // The pill comes before the section title of the same name.
+  const [pill] = await screen.findAllByRole("button", { name: marketplace });
+  await user.click(pill!);
+  expect(screen.getByText("lint")).toBeVisible();
+  expect(screen.queryByText("release-notes")).not.toBeInTheDocument();
 });
 
 test("a link to a skill that is gone says so, not the catalog", async () => {

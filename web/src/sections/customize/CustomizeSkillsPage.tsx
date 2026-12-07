@@ -7,13 +7,13 @@ import SvgNoResult from "@opal/illustrations/no-result";
 import { SvgPlus } from "@opal/icons";
 import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
-import { searchItems } from "@/lib/customize/catalog";
+import { searchItems, type CatalogGroup } from "@/lib/customize/catalog";
+import { useCatalogSources, useMarketplaceTitle } from "@/lib/customize/hooks";
 import { newSkillHref, skillHref } from "@/lib/customize/paths";
 import {
   SKILL_GROUPS,
   groupSkills,
   skillSearchText,
-  type SkillGroup,
   type SkillListItem,
 } from "@/lib/customize/skills";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -35,19 +35,11 @@ import {
   CustomizeCatalog,
   CustomizeEmpty,
   type CatalogCard,
-  type CatalogGroup,
 } from "@/sections/customize/CustomizeList";
 import { skillItemLink } from "@/sections/customize/skillIcon";
 import SkillPreviewModal from "@/sections/modals/SkillPreviewModal";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import SkillReviewRequests from "@/sections/skills/SkillReviewRequests";
-
-const CATALOG_GROUPS: SkillGroup[] = [
-  "shared",
-  ...SKILL_GROUPS.filter(
-    (group) => group !== "shared" && group !== "organization"
-  ),
-];
 
 export default function CustomizeSkillsPage() {
   const t = useTranslations("customize.skills");
@@ -73,7 +65,8 @@ export default function CustomizeSkillsPage() {
   const enablement = usePluginEnablement(refresh, (skill) => {
     if (needsAttention(skill.plugin?.needs ?? [])) setTurnedOn(skill);
   });
-  const groupTitle = (group: SkillGroup) => t(`groups.${group}`);
+  const catalogSources = useCatalogSources();
+  const marketplaceTitle = useMarketplaceTitle();
   // Installed skills, and the ones to add, grouped only when they change;
   // the search filters the groups.
   const userId = user?.id ?? null;
@@ -89,24 +82,22 @@ export default function CustomizeSkillsPage() {
     ? SKILL_GROUPS.reduce((total, group) => total + groups[group].length, 0)
     : 0;
   const catalogCopy = useTranslations("customize.catalog");
-  function skillCard(skill: Skill, group: SkillGroup): CatalogCard {
+  function skillCard(skill: Skill, withMarketplace: boolean): CatalogCard {
     const { key, icon, name } = skillItemLink({ type: "skill", skill });
     return {
       id: key,
       icon,
       title: name,
       // A skill that does not load says which skill keeps its name; two
-      // marketplaces can hold a skill of one name.
+      // marketplaces can hold a skill of one name. In the catalog, the
+      // source names the marketplace.
       description: skill.name_in_use
         ? nameInUseCopy(skill.name_in_use)
-        : group === "marketplace"
+        : withMarketplace && skill.marketplace
           ? t("subtitle", {
-              source: skill.marketplace
-                ? t("source.marketplace", {
-                    name: skill.marketplace.name,
-                    scope: skill.marketplace.personal ? "personal" : "company",
-                  })
-                : t("groups.marketplace"),
+              source: t("source.from", {
+                name: marketplaceTitle(skill.marketplace),
+              }),
               description: skill.description,
             })
           : skill.description,
@@ -126,7 +117,7 @@ export default function CustomizeSkillsPage() {
       // In the catalog, the card names the plugin that Install adds.
       description: withPlugin
         ? t("subtitle", {
-            source: t("source.plugin", { name: item.plugin.name }),
+            source: t("source.from", { name: item.plugin.name }),
             description: item.entry.description,
           })
         : item.entry.description,
@@ -134,44 +125,42 @@ export default function CustomizeSkillsPage() {
       onOpen: () => navigation.go(href),
     };
   }
-  const installed: CatalogGroup[] = SKILL_GROUPS.map((group) => ({
-    title: groupTitle(group),
-    items: searchItems(
-      groups?.[group] ?? [],
-      query,
-      locale,
-      skillSearchText
-    ).map(
+  const search = (items: readonly SkillListItem[]) =>
+    searchItems(items, query, locale, skillSearchText);
+  const installed: CatalogGroup<CatalogCard>[] = SKILL_GROUPS.map((group) => ({
+    key: group,
+    title: catalogCopy(`groups.${group}`),
+    items: search(groups?.[group] ?? []).map(
       (item): CatalogCard =>
         item.type === "skill"
-          ? skillCard(item.skill, group)
+          ? skillCard(item.skill, group === "marketplace")
           : pluginSkillCard(item, false)
     ),
   }));
-  // Organization-wide and shared skills are both "Shared with you", the
-  // first source after All.
-  const available: CatalogGroup[] = CATALOG_GROUPS.map((source) => ({
-    title: groupTitle(source),
-    items: SKILL_GROUPS.filter(
-      (group) => (group === "organization" ? "shared" : group) === source
-    )
-      .flatMap((group) =>
-        searchItems(notInstalled?.[group] ?? [], query, locale, skillSearchText)
-      )
-      .map((item): CatalogCard => {
-        // A plugin's skill installs the whole plugin.
-        const target = item.type === "skill" ? item.skill : item.plugin;
-        return {
-          ...(item.type === "skill"
-            ? skillCard(item.skill, source)
-            : pluginSkillCard(item, true)),
-          add: {
-            label: catalogCopy("install", { name: target.name }),
-            disabled: !target.can_toggle || enablement.isPending(target.id),
-            onClick: () => void enablement.setEnabled(target, true),
-          },
-        };
-      }),
+  const available: CatalogGroup<CatalogCard>[] = (
+    notInstalled
+      ? catalogSources(
+          notInstalled,
+          (item) =>
+            (item.type === "skill" ? item.skill : item.plugin).marketplace
+        )
+      : []
+  ).map((source) => ({
+    ...source,
+    items: search(source.items).map((item): CatalogCard => {
+      // A plugin's skill installs the whole plugin.
+      const target = item.type === "skill" ? item.skill : item.plugin;
+      return {
+        ...(item.type === "skill"
+          ? skillCard(item.skill, false)
+          : pluginSkillCard(item, true)),
+        add: {
+          label: catalogCopy("install", { name: target.name }),
+          disabled: !target.can_toggle || enablement.isPending(target.id),
+          onClick: () => void enablement.setEnabled(target, true),
+        },
+      };
+    }),
   }));
   const openKind = data?.customs.find((skill) => skill.id === openId)?.kind;
 

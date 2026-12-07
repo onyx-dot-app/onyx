@@ -16746,22 +16746,12 @@
         "uploadPlugin": "上传插件",
         "marketplace": "添加市场"
       },
-      "groups": {
-        "mine": "由你创建",
-        "organization": "来自你的组织",
-        "shared": "与你共享",
-        "builtin": "内置",
-        "marketplace": "来自市场",
-        "private": "其他用户私有",
-        "plugins": "来自插件"
-      },
       "source": {
         "mine": "由你",
         "organization": "来自你的组织",
         "shared": "与你共享",
         "builtin": "内置",
-        "marketplace": "来自 {name}（{scope, select, personal {个人} other {公司}}）",
-        "plugin": "来自 {name}"
+        "from": "来自 {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {
@@ -16830,9 +16820,6 @@
         "add": "添加 {name}",
         "source": {
           "shared": "由 {owner} 共享"
-        },
-        "groups": {
-          "onyx": "Onyx"
         }
       },
       "adminSettings": "管理你所在组织的集成",
@@ -16962,6 +16949,17 @@
       "viewMore": {
         "title": "查看更多",
         "label": "查看更多：{group}"
+      },
+      "marketplace": "{name}（{scope, select, personal {个人} other {公司}}）",
+      "groups": {
+        "mine": "由你创建",
+        "organization": "来自你的组织",
+        "shared": "与你共享",
+        "builtin": "内置",
+        "marketplace": "来自市场",
+        "private": "其他用户私有",
+        "plugins": "来自插件",
+        "onyx": "Onyx"
       }
     }
   },

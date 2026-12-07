@@ -16746,22 +16746,12 @@
         "uploadPlugin": "رفع إضافة",
         "marketplace": "إضافة سوق"
       },
-      "groups": {
-        "mine": "أنشأتها أنت",
-        "organization": "من مؤسستك",
-        "shared": "تمت مشاركتها معك",
-        "builtin": "مدمجة",
-        "marketplace": "من الأسواق",
-        "private": "خاصة بمستخدمين آخرين",
-        "plugins": "من المكونات الإضافية"
-      },
       "source": {
         "mine": "بواسطتك",
         "organization": "من مؤسستك",
         "shared": "تمت مشاركتها معك",
         "builtin": "مدمجة",
-        "marketplace": "من {name} ({scope, select, personal {شخصي} other {الشركة}})",
-        "plugin": "من {name}"
+        "from": "من {name}"
       },
       "subtitle": "{source} · {description}",
       "tag": {
@@ -16830,9 +16820,6 @@
         "add": "إضافة {name}",
         "source": {
           "shared": "شاركه {owner}"
-        },
-        "groups": {
-          "onyx": "Onyx"
         }
       },
       "adminSettings": "إدارة تكاملات مؤسستك",
@@ -16962,6 +16949,17 @@
       "viewMore": {
         "title": "عرض المزيد",
         "label": "عرض المزيد: {group}"
+      },
+      "marketplace": "{name} ({scope, select, personal {شخصي} other {الشركة}})",
+      "groups": {
+        "mine": "أنشأتها أنت",
+        "organization": "من مؤسستك",
+        "shared": "تمت مشاركتها معك",
+        "builtin": "مدمجة",
+        "marketplace": "من الأسواق",
+        "private": "خاصة بمستخدمين آخرين",
+        "plugins": "من المكونات الإضافية",
+        "onyx": "Onyx"
       }
     }
   },

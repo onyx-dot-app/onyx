@@ -100,6 +100,35 @@ test("each installed card shows its kind", async () => {
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 });
 
+test("the installed view keeps every App under one kind", async () => {
+  showInstalled();
+  const installed = { status: connected, access: makeAccess({ state: "on" }) };
+  mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({
+        ...installed,
+        id: 1,
+        name: "GitHub",
+        kind: "api",
+        shape: "preset",
+      }),
+      makeMemberIntegration({
+        ...installed,
+        id: 2,
+        name: "Internal API",
+        kind: "api",
+        shape: "custom",
+      }),
+    ],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  await screen.findByRole("button", { name: "Open GitHub" });
+  const kinds = screen.getAllByRole("region");
+  expect(kinds.map((region) => region.ariaLabel)).toEqual(["App"]);
+  expect(within(kinds[0]!).getByText("Internal API")).toBeInTheDocument();
+});
+
 test("the page is the catalog, and its Installed pill opens the installed view", async () => {
   mockFetch({ "/api/integrations": integrations });
   const user = setupUser();
@@ -119,7 +148,7 @@ test("the page is the catalog, and its Installed pill opens the installed view",
   ).not.toBeInTheDocument();
   // All, then the one source as a pill and as the section heading.
   expect(screen.getByRole("button", { name: "All" })).toBeVisible();
-  expect(screen.getAllByText("Shared with you")).toHaveLength(2);
+  expect(screen.getAllByText("From your organization")).toHaveLength(2);
 
   const installedPill = screen.getByRole("link", { name: "Installed (1)" });
   expect(installedPill).toHaveAttribute(
@@ -147,7 +176,7 @@ test("with nothing installed, the catalog has no Installed pill", async () => {
 });
 
 test("under All, a source of more than nine shows eight cards and View more", async () => {
-  const shared = messages.customize.skills.groups.shared;
+  const organization = messages.customize.catalog.groups.organization;
   const many = (count: number) =>
     Array.from({ length: count }, (_, index) =>
       makeMemberIntegration({ id: index + 1, name: `Tool ${index + 1}` })
@@ -156,16 +185,16 @@ test("under All, a source of more than nine shows eight cards and View more", as
   const user = setupUser();
   const { rerender, unmount } = render(<CustomizeIntegrationsPage />);
 
-  const section = await screen.findByRole("region", { name: shared });
+  const section = await screen.findByRole("region", { name: organization });
   expect(
     within(section).getAllByRole("button", { name: /^Open Tool / })
   ).toHaveLength(8);
   await user.click(
-    within(section).getByRole("button", { name: `View more: ${shared}` })
+    within(section).getByRole("button", { name: `View more: ${organization}` })
   );
   // The source opens in the URL with all of its cards, and its pill takes
   // the focus from the View more card, which goes away.
-  expect(window.location.search).toBe("?source=Shared%20with%20you");
+  expect(window.location.search).toBe("?source=organization");
   rerender(<CustomizeIntegrationsPage />);
   expect(screen.getAllByRole("button", { name: /^Open Tool / })).toHaveLength(
     10
@@ -173,7 +202,7 @@ test("under All, a source of more than nine shows eight cards and View more", as
   expect(
     screen.queryByRole("button", { name: /^View more/ })
   ).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: shared })).toHaveFocus();
+  expect(screen.getByRole("button", { name: organization })).toHaveFocus();
   unmount();
 
   // Nine fit in full.
@@ -181,10 +210,9 @@ test("under All, a source of more than nine shows eight cards and View more", as
   mockFetch({ "/api/integrations": many(9) });
   render(<CustomizeIntegrationsPage />);
   expect(
-    within(await screen.findByRole("region", { name: shared })).getAllByRole(
-      "button",
-      { name: /^Open Tool / }
-    )
+    within(
+      await screen.findByRole("region", { name: organization })
+    ).getAllByRole("button", { name: /^Open Tool / })
   ).toHaveLength(9);
   expect(
     screen.queryByRole("button", { name: /^View more/ })
@@ -197,14 +225,14 @@ test("the open source is still open after a visit to one of its items", async ()
   window.history.replaceState(
     null,
     "",
-    "/app/customize/integrations?source=Shared%20with%20you"
+    "/app/customize/integrations?source=organization"
   );
   const { unmount } = render(<CustomizeIntegrationsPage />);
 
   const box = await screen.findByRole("button", { name: "Open Box" });
   // Only the open source shows, with no title link to open it.
   expect(
-    screen.getByRole("button", { name: "Shared with you" })
+    screen.getByRole("button", { name: "From your organization" })
   ).toHaveAttribute("data-interactive-state", "selected");
   expect(screen.queryByRole("region")).not.toBeInTheDocument();
   await user.click(box);
@@ -219,7 +247,7 @@ test("the open source is still open after a visit to one of its items", async ()
   render(<CustomizeIntegrationsPage />);
   await screen.findByRole("button", { name: "Open Box" });
   expect(
-    screen.getByRole("button", { name: "Shared with you" })
+    screen.getByRole("button", { name: "From your organization" })
   ).toHaveAttribute("data-interactive-state", "selected");
 });
 
@@ -238,6 +266,55 @@ test("with every integration installed, the catalog says so", async () => {
     screen.queryByText(messages.customize.integrations.empty.title)
   ).not.toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Installed (1)" })).toBeVisible();
+});
+
+test("the catalog groups organization-wide, shared and own integrations", async () => {
+  const available = {
+    state: "turn_on",
+    user_choice: null,
+    user_enabled: false,
+  } as const;
+  mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({
+        id: 1,
+        name: "Box",
+        status: connected,
+        access: makeAccess({ ...available, shared_with_everyone: false }),
+      }),
+      makeMemberIntegration({
+        id: 2,
+        name: "Canva",
+        status: connected,
+        access: makeAccess({ ...available, shared_with_everyone: true }),
+      }),
+      makeMemberIntegration({
+        id: 3,
+        name: "Drive",
+        status: connected,
+        access: makeAccess({
+          ...available,
+          shared_with_everyone: true,
+          is_owner: true,
+          // The server hides the owner of an organization-wide integration.
+          owner_email: null,
+        }),
+      }),
+    ],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  await screen.findByRole("button", { name: "Open Box" });
+  const sources = screen.getAllByRole("region");
+  expect(sources.map((region) => region.ariaLabel)).toEqual([
+    "From your organization",
+    "Shared with you",
+    "Created by you",
+  ]);
+  expect(within(sources[0]!).getByText("Canva")).toBeInTheDocument();
+  expect(within(sources[1]!).getByText("Box")).toBeInTheDocument();
+  // The user's own integration stays theirs when shared with everyone.
+  expect(within(sources[2]!).getByText("Drive")).toBeInTheDocument();
 });
 
 test("+ on an integration that needs no sign-in installs it in one click", async () => {

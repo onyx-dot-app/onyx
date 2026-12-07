@@ -1,15 +1,17 @@
 import { pluginSwitch, type MemberPluginEntry } from "@/lib/plugins/directory";
+import {
+  CATALOG_ORDER,
+  type CatalogSourceGroup,
+} from "@/lib/customize/catalog";
 import type { SkillStatusFilter } from "@/lib/customize/skills";
 
-export const PLUGIN_GROUPS = [
-  "mine",
-  "marketplace",
-  "organization",
-  "shared",
-  "private",
-] as const;
+type PluginGroup = Exclude<CatalogSourceGroup, "plugins" | "builtin" | "onyx">;
 
-type PluginGroup = (typeof PLUGIN_GROUPS)[number];
+/** The groups of the Plugins tab, in catalog order. */
+export const PLUGIN_GROUPS = CATALOG_ORDER.filter(
+  (group): group is PluginGroup =>
+    group !== "plugins" && group !== "builtin" && group !== "onyx"
+);
 
 type GroupedPlugins = Record<PluginGroup, MemberPluginEntry[]>;
 
