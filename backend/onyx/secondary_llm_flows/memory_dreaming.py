@@ -33,7 +33,7 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.prompts.memory_dreaming import DREAMING_SYSTEM_PROMPT, DREAMING_USER_PROMPT
-from onyx.secondary_llm_flows.models import DreamOperation, DreamPlan, DreamResult
+from onyx.secondary_llm_flows.models import DreamPlan, DreamResult
 from onyx.tools.models import MemoryArguments
 from onyx.tools.tool_implementations.memory.memory_tool import (
     MemoryToolError,
@@ -129,62 +129,6 @@ def _memory_text(files: list[Memory], max_chars: int) -> str:
     return "\n\n".join(shown) or "(The user has no memory files yet.)"
 
 
-def _single_entry(text: str | None) -> str | None:
-    """`text` as one bullet line, or None when it is not one."""
-    line = (text or "").strip()
-    if not line.startswith("- ") or "\n" in line:
-        return None
-    return line
-
-
-def _old_entries(operation: DreamOperation, text: str | None) -> list[str]:
-    """The entries `old` names, each a whole bullet line of the file.
-    Raises ValueError otherwise."""
-    old = operation.old
-    olds = [old] if isinstance(old, str) else list(old or [])
-    entries = [o.strip() for o in olds]
-    lines = (text or "").splitlines()
-    if not entries or len(set(entries)) != len(entries):
-        raise ValueError("`old` must name distinct entries")
-    for entry in entries:
-        # Headings and index structure are not entries.
-        if not entry.startswith("- ") or entry not in lines:
-            raise ValueError("`old` is not a whole bullet line of the file")
-    return entries
-
-
-def _commands(
-    operation: DreamOperation, path: str, text: str | None
-) -> list[MemoryArguments]:
-    """The memory commands for one operation. Raises ValueError."""
-    if operation.op == "add":
-        entry = _single_entry(operation.entry)
-        if entry is None:
-            raise ValueError("an add must be one bullet line")
-        return [MemoryArguments(command="append", path=path, content=entry)]
-
-    olds = _old_entries(operation, text)
-    if operation.op == "remove":
-        if len(olds) != 1:
-            raise ValueError("a remove names one entry")
-        return [MemoryArguments(command="str_replace", path=path, old_str=olds[0])]
-
-    new = _single_entry(operation.new)
-    if new is None:
-        raise ValueError(f"an {operation.op} must have one bullet line as `new`")
-    if operation.op == "update" and len(olds) != 1:
-        raise ValueError("an update names one entry")
-    if operation.op == "merge" and len(olds) < 2:
-        raise ValueError("a merge names two or more entries")
-    # The others go first, so a file near its limit has room for the merged
-    # entry; the first entry becomes the new one.
-    return [
-        MemoryArguments(command="str_replace", path=path, old_str=o) for o in olds[1:]
-    ] + [
-        MemoryArguments(command="str_replace", path=path, old_str=olds[0], new_str=new)
-    ]
-
-
 def _without_duplicate_entries(text: str) -> str:
     """`text` with each repeat of an exact bullet line removed. The memory
     tool cannot remove one copy of a line that appears twice."""
@@ -199,28 +143,41 @@ def _without_duplicate_entries(text: str) -> str:
     return "\n".join(kept)
 
 
+def _entries(text: str | None) -> list[str] | None:
+    """`text` as whole bullet entries, or None when any line is not one. A
+    dream changes only entries, never headings or the index structure."""
+    lines = (text or "").strip("\n").splitlines()
+    return lines if lines and all(line.startswith("- ") for line in lines) else None
+
+
 def _apply(
-    operation: DreamOperation, edit: MemoryEdit, read: dict[str, str | None]
+    command: MemoryArguments, edit: MemoryEdit, read: dict[str, str | None]
 ) -> str | None:
-    """Apply one operation to the dream's locked edit, all or nothing; the
-    reason it was skipped, or None."""
+    """Apply one command to the dream's locked edit; the reason it was
+    skipped, or None. `apply_memory_command` applies it all or nothing."""
     try:
-        path = normalize_memory_path(operation.path)
+        path = normalize_memory_path(command.path)
     except MemoryToolError as error:
         return str(error)
     # The plan came from the files as the dream read them. A file that a chat
     # changed since then is left for the next dream.
     if edit.hashes.get(path) != read.get(path):
         return "the file changed after the dream read it"
-    text = edit.files.get(path)
+    current = (edit.files.get(path) or "").splitlines()
+    if command.command == "append":
+        if _entries(command.content) is None:
+            return "an append must add whole `- ` entries"
+    elif command.command == "str_replace":
+        olds = _entries(command.old_str)
+        if olds is None or any(line not in current for line in olds):
+            return "`old_str` must be whole `- ` entries of the file"
+        if command.new_str and _entries(command.new_str) is None:
+            return "`new_str` must be whole `- ` entries, or empty to remove"
+    else:
+        return "a dream only appends and replaces entries"
     try:
-        for args in _commands(operation, path, text):
-            apply_memory_command(args, edit)
-    except (ValueError, MemoryToolError) as error:
-        if text is None:
-            edit.files.pop(path, None)
-        else:
-            edit.files[path] = text
+        apply_memory_command(command, edit)
+    except MemoryToolError as error:
         return str(error)
     return None
 
@@ -282,12 +239,12 @@ def dream_user_memory(
         # Before, so a change can name a line that was repeated; after, since
         # an add, update or merge can repeat a line already in the file.
         _remove_duplicate_entries(edit, read)
-        for operation in plan.operations[:MAX_DREAM_OPERATIONS]:
-            reason = _apply(operation, edit, read)
+        for command in plan.commands[:MAX_DREAM_OPERATIONS]:
+            reason = _apply(command, edit, read)
             if reason is None:
-                result.applied.append(operation)
+                result.applied.append(command)
             else:
-                result.skipped.append(f"{operation.op} {operation.path}: {reason}")
+                result.skipped.append(f"{command.command} {command.path}: {reason}")
         _remove_duplicate_entries(edit, read)
     return result
 

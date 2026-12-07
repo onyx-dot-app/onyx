@@ -29,10 +29,10 @@ MEMORY = (
 )
 
 
-def _llm(operations: list[dict[str, str | list[str]]]) -> MagicMock:
+def _llm(commands: list[dict[str, str]]) -> MagicMock:
     llm = MagicMock()
     llm.config.max_input_tokens = 200_000
-    llm.invoke.return_value.text = json.dumps({"operations": operations})
+    llm.invoke.return_value.text = json.dumps({"commands": commands})
     llm.invoke.return_value.usage = None
     return llm
 
@@ -45,47 +45,44 @@ def test_dream_adds_and_updates(user: User, db_session: Session) -> None:
     llm = _llm(
         [
             {
-                "op": "add",
+                "command": "append",
                 "path": "MEMORY.md",
-                "entry": "- Vegetarian [added: 2026-12-03]",
+                "content": "- Vegetarian [added: 2026-12-03]",
             },
             {
-                "op": "update",
+                "command": "str_replace",
                 "path": "MEMORY.md",
-                "old": "- Going to Singapore in July 2026 [added: 2026-06-01]",
-                "new": "- Went to Singapore in July 2026 [added: 2026-06-01; updated: 2026-12-03]",
-            },
-            # An update must give the new entry.
-            {
-                "op": "update",
-                "path": "MEMORY.md",
-                "old": "- Prefers short answers [added: 2026-11-01]",
-                "new": "",
-            },
-            {"op": "add", "path": "MEMORY.md", "entry": "- a\n- b"},
-            {
-                "op": "update",
-                "path": "MEMORY.md",
-                "old": "- Not in the file",
-                "new": "- x",
+                "old_str": "- Going to Singapore in July 2026 [added: 2026-06-01]",
+                "new_str": "- Went to Singapore in July 2026 [added: 2026-06-01; updated: 2026-12-03]",
             },
             {
-                "op": "add",
+                "command": "str_replace",
                 "path": "MEMORY.md",
-                "entry": "- Likes tea】【。assistant final",
+                "old_str": "- Prefers short answers [added: 2026-11-01]",
+                "new_str": "",
             },
-            {"op": "add", "path": "../escape.md", "entry": "- x"},
+            {"command": "append", "path": "MEMORY.md", "content": "- a\n- b"},
+            {
+                "command": "str_replace",
+                "path": "MEMORY.md",
+                "old_str": "- Not in the file",
+                "new_str": "- x",
+            },
+            {
+                "command": "append",
+                "path": "MEMORY.md",
+                "content": "- Likes tea】【。assistant final",
+            },
+            {"command": "append", "path": "../escape.md", "content": "- x"},
         ]
     )
-
     result = dream_user_memory(user.id, llm)
-
-    assert len(result.applied) == 2
-    assert len(result.skipped) == 5
-    assert memory_content(user.id, "MEMORY.md", db_session) == (
-        "- Prefers short answers [added: 2026-11-01]\n"
-        "- Went to Singapore in July 2026 [added: 2026-06-01; updated: 2026-12-03]\n"
-        "- Vegetarian [added: 2026-12-03]"
+    # An empty replacement removes an entry; an append may add several.
+    assert len(result.applied) == 4
+    assert len(result.skipped) == 3
+    assert (
+        memory_content(user.id, "MEMORY.md", db_session)
+        == "- Went to Singapore in July 2026 [added: 2026-06-01; updated: 2026-12-03]\n- Vegetarian [added: 2026-12-03]\n- a\n- b"
     )
     assert [f.path for f in list_memory_files(user.id, db_session)] == ["MEMORY.md"]
     prompt = llm.invoke.call_args.args[0].messages[1].content
@@ -120,9 +117,9 @@ def test_a_dream_add_of_an_existing_entry_leaves_one_copy(
         _llm(
             [
                 {
-                    "op": "add",
+                    "command": "append",
                     "path": "MEMORY.md",
-                    "entry": "- Has started learning the cello",
+                    "content": "- Has started learning the cello",
                 }
             ]
         ),
@@ -135,7 +132,7 @@ def test_a_dream_add_of_an_existing_entry_leaves_one_copy(
 
 def test_a_merge_fits_a_file_near_its_limit(user: User, db_session: Session) -> None:
     filler = "- " + "x" * (MAX_MEMORY_INDEX_CHARS - 52)
-    first, second = "- Uses bun", "- Prefers bun over npm"
+    first, second = ("- Uses bun", "- Prefers bun over npm")
     write_memory_file(
         user.id, "MEMORY.md", f"{filler}\n{first}\n{second}", None, db_session
     )
@@ -147,11 +144,17 @@ def test_a_merge_fits_a_file_near_its_limit(user: User, db_session: Session) -> 
         _llm(
             [
                 {
-                    "op": "merge",
+                    "command": "str_replace",
                     "path": "MEMORY.md",
-                    "old": [first, second],
-                    "new": merged,
-                }
+                    "old_str": second,
+                    "new_str": "",
+                },
+                {
+                    "command": "str_replace",
+                    "path": "MEMORY.md",
+                    "old_str": first,
+                    "new_str": merged,
+                },
             ]
         ),
     )
@@ -165,13 +168,7 @@ def test_dream_merges_duplicates_and_removes_stale_entries(
     write_memory_file(
         user.id,
         "MEMORY.md",
-        "# Memory\n"
-        "- Uses bun [added: 2026-10-01]\n"
-        "- Prefers bun over npm [added: 2026-11-01]\n"
-        "- Dev server on port 3001 today [added: 2026-12-02]\n"
-        "- Prefers short answers [added: 2026-11-01]\n"
-        "## Index\n"
-        "- [[pets]]: pets",
+        "# Memory\n- Uses bun [added: 2026-10-01]\n- Prefers bun over npm [added: 2026-11-01]\n- Dev server on port 3001 today [added: 2026-12-02]\n- Prefers short answers [added: 2026-11-01]\n## Index\n- [[pets]]: pets",
         None,
         db_session,
     )
@@ -181,39 +178,38 @@ def test_dream_merges_duplicates_and_removes_stale_entries(
         _llm(
             [
                 {
-                    "op": "merge",
+                    "command": "str_replace",
                     "path": "MEMORY.md",
-                    "old": [
-                        "- Uses bun [added: 2026-10-01]",
-                        "- Prefers bun over npm [added: 2026-11-01]",
-                    ],
-                    "new": "- Uses bun, not npm [added: 2026-10-01; updated: 2026-12-03]",
+                    "old_str": "- Prefers bun over npm [added: 2026-11-01]",
+                    "new_str": "",
                 },
                 {
-                    "op": "remove",
+                    "command": "str_replace",
                     "path": "MEMORY.md",
-                    "old": "- Dev server on port 3001 today [added: 2026-12-02]",
+                    "old_str": "- Uses bun [added: 2026-10-01]",
+                    "new_str": "- Uses bun, not npm [added: 2026-10-01; updated: 2026-12-03]",
                 },
-                # Headings are not entries.
-                {"op": "remove", "path": "MEMORY.md", "old": "## Index"},
-                # A merge needs two entries.
                 {
-                    "op": "merge",
+                    "command": "str_replace",
                     "path": "MEMORY.md",
-                    "old": ["- Prefers short answers [added: 2026-11-01]"],
-                    "new": "- x",
+                    "old_str": "- Dev server on port 3001 today [added: 2026-12-02]",
+                    "new_str": "",
+                },
+                {
+                    "command": "str_replace",
+                    "path": "MEMORY.md",
+                    "old_str": "## Index",
+                    "new_str": "",
                 },
             ]
         ),
     )
-    assert len(result.applied) == 2
-    assert len(result.skipped) == 2
-    assert memory_content(user.id, "MEMORY.md", db_session) == (
-        "# Memory\n"
-        "- Uses bun, not npm [added: 2026-10-01; updated: 2026-12-03]\n"
-        "- Prefers short answers [added: 2026-11-01]\n"
-        "## Index\n"
-        "- [[pets]]: pets"
+    # A heading is not an entry, so its removal is skipped.
+    assert len(result.applied) == 3
+    assert len(result.skipped) == 1
+    assert (
+        memory_content(user.id, "MEMORY.md", db_session)
+        == "# Memory\n- Uses bun, not npm [added: 2026-10-01; updated: 2026-12-03]\n- Prefers short answers [added: 2026-11-01]\n## Index\n- [[pets]]: pets"
     )
 
 
@@ -302,25 +298,31 @@ def test_a_dream_can_start_and_index_a_topic_file(
         _llm(
             [
                 {
-                    "op": "remove",
+                    "command": "str_replace",
                     "path": "MEMORY.md",
-                    "old": "- Prefers short answers [added: 2026-11-01]",
+                    "old_str": "- Prefers short answers [added: 2026-11-01]",
+                    "new_str": "",
                 },
                 {
-                    "op": "add",
+                    "command": "append",
                     "path": "pets.md",
-                    "entry": "- Betta named Rex [added: 2026-12-03]",
+                    "content": "- Betta named Rex [added: 2026-12-03]",
                 },
-                {"op": "add", "path": "MEMORY.md", "entry": "- [[pets]]: pets"},
+                {
+                    "command": "append",
+                    "path": "MEMORY.md",
+                    "content": "- [[pets]]: pets",
+                },
             ]
         ),
     )
-    # A dream can start a topic file and index it.
-    assert memory_content(user.id, "pets.md", db_session) == (
-        "- Betta named Rex [added: 2026-12-03]"
+    assert (
+        memory_content(user.id, "pets.md", db_session)
+        == "- Betta named Rex [added: 2026-12-03]"
     )
-    assert memory_content(user.id, "MEMORY.md", db_session) == (
-        "- Going to Singapore in July 2026 [added: 2026-06-01]\n- [[pets]]: pets"
+    assert (
+        memory_content(user.id, "MEMORY.md", db_session)
+        == "- Going to Singapore in July 2026 [added: 2026-06-01]\n- [[pets]]: pets"
     )
 
 
@@ -333,9 +335,10 @@ def test_a_dream_skips_a_file_a_chat_changed_after_the_dream_read_it(
     llm = _llm(
         [
             {
-                "op": "remove",
+                "command": "str_replace",
                 "path": "MEMORY.md",
-                "old": "- Prefers short answers [added: 2026-11-01]",
+                "old_str": "- Prefers short answers [added: 2026-11-01]",
+                "new_str": "",
             }
         ]
     )
@@ -351,7 +354,7 @@ def test_a_dream_skips_a_file_a_chat_changed_after_the_dream_read_it(
     result = dream_user_memory(user.id, llm)
     assert result.applied == []
     assert result.skipped == [
-        "remove MEMORY.md: the file changed after the dream read it"
+        "str_replace MEMORY.md: the file changed after the dream read it"
     ]
     assert memory_content(user.id, "MEMORY.md", db_session) == later
 
@@ -387,11 +390,17 @@ def test_a_merged_line_keeps_its_chats_and_marks_the_dream(
         _llm(
             [
                 {
-                    "op": "merge",
+                    "command": "str_replace",
                     "path": "MEMORY.md",
-                    "old": ["- Uses bun", "- Prefers bun over npm"],
-                    "new": "- Uses bun, not npm",
-                }
+                    "old_str": "- Prefers bun over npm",
+                    "new_str": "",
+                },
+                {
+                    "command": "str_replace",
+                    "path": "MEMORY.md",
+                    "old_str": "- Uses bun",
+                    "new_str": "- Uses bun, not npm",
+                },
             ]
         ),
     )

@@ -1,24 +1,16 @@
-from typing import Literal
-
 from pydantic import BaseModel
 
-
-class DreamOperation(BaseModel):
-    op: Literal["add", "update", "merge", "remove"]
-    path: str
-    entry: str | None = None
-    # update and remove: one line; merge: two or more lines.
-    old: str | list[str] | None = None
-    new: str | None = None
+from onyx.tools.models import MemoryArguments
 
 
 class DreamPlan(BaseModel):
-    operations: list[DreamOperation]
+    # Memory tool commands; a dream may only append and replace entries.
+    commands: list[MemoryArguments]
 
 
 class DreamResult(BaseModel):
-    applied: list[DreamOperation] = []
-    # Each operation that was not applied, with why.
+    applied: list[MemoryArguments] = []
+    # Each command that was not applied, with why.
     skipped: list[str] = []
     input_tokens: int = 0
     output_tokens: int = 0
