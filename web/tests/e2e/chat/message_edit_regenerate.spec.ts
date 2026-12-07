@@ -3,7 +3,6 @@ import { loginAsRandomUser } from "@tests/e2e/utils/auth";
 import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { sendMessage, switchModel } from "@tests/e2e/utils/chatActions";
 import {
-  MOCK_LLM_DEFAULT_MODEL,
   MOCK_LLM_MODELS,
   addMockLlmConversation,
   getMockLlmConversationRequests,
@@ -167,18 +166,9 @@ test.describe("Message Edit and Regenerate Tests @code-mode", () => {
     // Hover over AI message to show regenerate button
     await aiMessage.hover();
 
-    // Click regenerate button using its data-testid
+    // Regenerate with the model selected in the input bar
     const regenerateButton = aiMessage.getByTestId("AgentMessage/regenerate");
     await regenerateButton.click();
-
-    // Wait for dropdown to appear and select the default mock model
-    await page.waitForSelector('[role="dialog"]', { state: "visible" });
-
-    const defaultModelOption = page
-      .locator('[role="dialog"]')
-      .getByText(MOCK_LLM_DEFAULT_MODEL.displayName, { exact: true })
-      .first();
-    await defaultModelOption.click();
 
     // Wait for regeneration to complete by waiting for feedback buttons to appear
     // The feedback buttons (copy, like, dislike, regenerate) appear when streaming is complete

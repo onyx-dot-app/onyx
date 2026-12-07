@@ -12689,7 +12689,7 @@
           "tooltip": "回复很好"
         },
         "regenerateButton": {
-          "tooltip": "换用模型重试"
+          "tooltip": "重新生成"
         },
         "sourcesTag": {
           "label": "来源"

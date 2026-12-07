@@ -12689,7 +12689,7 @@
           "tooltip": "Bonne réponse"
         },
         "regenerateButton": {
-          "tooltip": "Réessayer avec"
+          "tooltip": "Régénérer"
         },
         "sourcesTag": {
           "label": "Sources"

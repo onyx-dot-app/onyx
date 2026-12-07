@@ -59,7 +59,7 @@ import { PublishedFileCards } from "@/sections/chat/PublishedFileCards";
 import { usePacketProcessor } from "@/lib/timeline/chat/hooks/usePacketProcessor";
 import { usePacedTurnGroups } from "@/lib/timeline/chat/hooks/usePacedTurnGroups";
 import MessageToolbar from "@/lib/timeline/chat/message/messageComponents/MessageToolbar";
-import { LlmDescriptor, LlmManager } from "@/lib/hooks";
+import { LlmManager } from "@/lib/hooks";
 import { Message } from "@/app/app/types";
 import { Text } from "@opal/components";
 import { AgentTimeline } from "@/lib/timeline/chat/AgentTimeline";
@@ -80,7 +80,7 @@ import { GALLERY_ROOT_ATTR } from "@/app/app/components/files/images/gallery";
 export type RegenerationFactory = (regenerationRequest: {
   messageId: number;
   parentMessage: Message;
-}) => (modelOverride: LlmDescriptor) => Promise<void>;
+}) => () => Promise<void>;
 
 export interface AgentMessageProps {
   rawPackets: Packet[];
@@ -93,7 +93,7 @@ export interface AgentMessageProps {
   llmManager: LlmManager | null;
   otherMessagesCanSwitchTo?: number[];
   onMessageSelection?: (nodeId: number) => void;
-  // Stable regeneration callback - takes (parentMessage) and returns a function that takes (modelOverride)
+  // Stable regeneration callback - takes (parentMessage) and returns a function that regenerates with the selected model
   onRegenerate?: RegenerationFactory;
   // Parent message needed to construct regeneration request
   parentMessage?: Message | null;
@@ -154,7 +154,7 @@ function arePropsEqual(
     prev.hideFooter === next.hideFooter &&
     prev.alwaysShowFooter === next.alwaysShowFooter &&
     prev.disableTTS === next.disableTTS
-    // Skip: chatState.regenerate, chatState.setPresentingDocument,
+    // Skip: chatState.setPresentingDocument,
     //       most of llmManager, onMessageSelection (function/object props)
   );
 }

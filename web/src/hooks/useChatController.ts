@@ -29,7 +29,7 @@ import {
 import { MinimalAgent } from "@/lib/agents/types";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { OnyxDocument } from "@/lib/search/types";
-import { LlmDescriptor, LlmManager } from "@/lib/hooks";
+import { LlmManager } from "@/lib/hooks";
 import {
   BackendMessage,
   ChatFileType,
@@ -113,7 +113,6 @@ export interface OnSubmitProps extends ComposedMessage {
   messageIdToResend?: number;
   queryOverride?: string;
   isSeededChat?: boolean;
-  modelOverride?: LlmDescriptor;
   regenerationRequest?: RegenerationRequest | null;
   // Additional context injected into the LLM call but not stored/shown in chat.
   additionalContext?: string;
@@ -368,7 +367,6 @@ export default function useChatController({
       messageIdToResend,
       queryOverride,
       isSeededChat,
-      modelOverride,
       regenerationRequest,
       additionalContext,
       selectedModels,
@@ -525,7 +523,7 @@ export default function useChatController({
       // message with it. If the user switches models and then starts a new
       // chat session, it is unexpected for that model to be used when they
       // return to this session the next day.
-      let finalLLM = modelOverride || llmManager.currentLlm;
+      const finalLLM = llmManager.currentLlm;
       updateLlmOverrideForChatSession(
         currChatSessionId,
         structureValue(
@@ -1112,20 +1110,15 @@ export default function useChatController({
             preferred: effectivePreference,
             internal_search_filters: searchFilters,
           },
-          modelProvider: isMultiModel
-            ? undefined
-            : modelOverride?.name || llmManager.currentLlm.name || undefined,
+          modelProvider: isMultiModel ? undefined : finalLLM.name || undefined,
           modelVersion: isMultiModel
             ? undefined
-            : modelOverride?.modelName ||
-              llmManager.currentLlm.modelName ||
+            : finalLLM.modelName ||
               searchParams?.get(SEARCH_PARAM_NAMES.MODEL_VERSION) ||
               undefined,
           modelConfigurationId: isMultiModel
             ? undefined
-            : modelOverride
-              ? (modelOverride.modelConfigurationId ?? undefined)
-              : (llmManager.currentLlm.modelConfigurationId ?? undefined),
+            : (finalLLM.modelConfigurationId ?? undefined),
           // Only a chosen temperature is sent, zero included. Without one the
           // backend resolves the admin default, then GEN_AI_TEMPERATURE.
           temperature: llmManager.hasTemperatureOverride

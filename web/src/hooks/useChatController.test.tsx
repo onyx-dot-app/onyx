@@ -1655,6 +1655,110 @@ test("a failed preference write drops the send and the next send retries it", as
   );
 });
 
+test("regenerating a multi-model answer sends the input bar's model", async () => {
+  jest.spyOn(console, "log").mockImplementation(() => {});
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  useChatSessionStore.getState().createSession("session", { incognito: true });
+  jest
+    .mocked(sendMessage)
+    .mockImplementationOnce(async function* () {
+      yield {
+        user_message_id: 11,
+        responses: [
+          { message_id: 12, model_name: "First" },
+          { message_id: 13, model_name: "Second" },
+        ],
+      };
+      for (const model_index of [0, 1]) {
+        yield {
+          placement: { turn_index: 0, tab_index: 0, model_index },
+          obj: { type: "stop" },
+        };
+      }
+    })
+    .mockImplementationOnce(async function* () {
+      yield { user_message_id: 11, reserved_assistant_message_id: 14 };
+      yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+    });
+  // The answer's own model is available, so only the input-bar rule picks
+  // the current model.
+  const llmManager: LlmManager = {
+    ...createLlmManager(),
+    llmProviders: [
+      {
+        id: 2,
+        name: "second-provider",
+        provider: "anthropic",
+        provider_display_name: "Anthropic",
+        model_configurations: [
+          {
+            id: 202,
+            name: "Second",
+            is_visible: true,
+            max_input_tokens: null,
+            supports_image_input: false,
+            supports_reasoning: false,
+            effectiveDisplayName: "Second",
+          },
+        ],
+      },
+    ],
+  };
+  const { result } = renderHook(() =>
+    useChatController({
+      llmManager,
+      toolConfiguration,
+      activeAgent: undefined,
+      availableAgents: [],
+      existingChatSessionId: "session",
+      searchParams: new ReadonlyURLSearchParams(),
+      resetInputBar: jest.fn(),
+      restoreInputBar: jest.fn(),
+    })
+  );
+  await act(async () =>
+    result.current.onSubmit({
+      message: "Compare answers",
+      mentions: [],
+      currentMessageFiles: [],
+      deepResearch: false,
+      selectedModels: ["First", "Second"].map((name) => ({
+        name: "provider",
+        provider: "openai",
+        modelName: name,
+        modelConfigurationId: null,
+        displayName: name,
+      })),
+    })
+  );
+  const tree = useChatSessionStore
+    .getState()
+    .sessions.get("session")!.messageTree;
+  const question = [...tree.values()].find((m) => m.messageId === 11)!;
+
+  await act(async () =>
+    result.current.onSubmit({
+      message: question.message,
+      mentions: [],
+      currentMessageFiles: [],
+      deepResearch: false,
+      messageIdToResend: 11,
+      regenerationRequest: { messageId: 13, parentMessage: question },
+    })
+  );
+
+  expect(sendMessage).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      modelProvider: "provider",
+      modelVersion: "model",
+      llmOverrides: undefined,
+    })
+  );
+});
+
 const sentTurn = { user_message_id: 11, reserved_assistant_message_id: 12 };
 
 /** How each run of the session ended, as the sidebar watcher sees it. */
