@@ -156,6 +156,7 @@ def restore_chat_agent(
             tools=tools,
             code_mode=state.code_mode,
             custom_agent_prompt=state.custom_prompt,
+            session_files_prompt=state.session_files_prompt,
             additional_context=state.request_context,
             base_system_prompt=state.base_prompt,
             context_files=state.context_files.restore(),

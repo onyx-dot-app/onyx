@@ -8,6 +8,10 @@ NUM_RETURNED_HITS = 50
 # May be less depending on model
 MAX_CHUNKS_FED_TO_CHAT = int(os.environ.get("MAX_CHUNKS_FED_TO_CHAT") or 25)
 
+# The prompt lists a chat's files up to this many; above it, it gives only
+# the count. One line costs about 20 tokens.
+SESSION_FILE_LIST_MAX_FILES = 200
+
 # Maximum number of LLM cycles (one tool-call round-trip per cycle) before the
 # agent is forced to answer: the last cycle offers no tools. Default 30 leaves
 # room for multi-step work, such as paging through a long listing, while still
