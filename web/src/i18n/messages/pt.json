@@ -15212,8 +15212,7 @@
         "title": "Atualizar memórias"
       },
       "viewAll": {
-        "description": "{count, plural, one {# arquivo} other {# arquivos}}",
-        "title": "Ver tudo"
+        "label": "Ver tudo ({count})"
       }
     },
     "personalPreferences": {

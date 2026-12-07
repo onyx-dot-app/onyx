@@ -15212,8 +15212,7 @@
         "title": "تحديث الذكريات"
       },
       "viewAll": {
-        "description": "{count, plural, one {# ملف} other {# ملفات}}",
-        "title": "عرض الكل"
+        "label": "عرض الكل ({count})"
       }
     },
     "personalPreferences": {

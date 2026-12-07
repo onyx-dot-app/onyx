@@ -15212,8 +15212,7 @@
         "title": "Update Memories"
       },
       "viewAll": {
-        "description": "{count, plural, one {# file} other {# files}}",
-        "title": "View All"
+        "label": "View All ({count})"
       }
     },
     "personalPreferences": {

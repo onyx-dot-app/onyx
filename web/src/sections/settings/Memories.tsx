@@ -6,7 +6,6 @@ import { Button, SelectCard, Text, useCreateModal } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { useTranslations } from "next-intl";
 import FileTile from "@/refresh-components/tiles/FileTile";
-import ButtonTile from "@/refresh-components/tiles/ButtonTile";
 import MemoriesModal, {
   sortMemoryFiles,
   useEditMemoryLink,
@@ -49,7 +48,6 @@ export default function Memories({ memories }: MemoriesProps) {
           border="dashed"
           padding={2}
           rounding={3}
-          // The viewer keeps the history, so a deletion can be undone.
           onClick={() => {
             setTargetPath(undefined);
             memoriesModal.toggle(true);
@@ -97,15 +95,16 @@ export default function Memories({ memories }: MemoriesProps) {
               />
             ))}
           </Section>
-          <ButtonTile
-            title={t("viewAll.title")}
-            description={t("viewAll.description", { count: files.length })}
+          <Button
+            prominence="secondary"
             icon={SvgBrain}
             onClick={() => {
               setTargetPath(undefined);
               memoriesModal.toggle(true);
             }}
-          />
+          >
+            {t("viewAll.label", { count: files.length })}
+          </Button>
         </Section>
       )}
 

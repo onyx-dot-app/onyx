@@ -15212,8 +15212,7 @@
         "title": "Erinnerungen aktualisieren"
       },
       "viewAll": {
-        "description": "{count, plural, one {# Datei} other {# Dateien}}",
-        "title": "Alle ansehen"
+        "label": "Alle anzeigen ({count})"
       }
     },
     "personalPreferences": {

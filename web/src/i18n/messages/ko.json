@@ -15212,8 +15212,7 @@
         "title": "메모리 갱신"
       },
       "viewAll": {
-        "description": "{count, plural, one {파일 #개} other {파일 #개}}",
-        "title": "모두 보기"
+        "label": "모두 보기 ({count})"
       }
     },
     "personalPreferences": {

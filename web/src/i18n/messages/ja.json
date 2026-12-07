@@ -15212,8 +15212,7 @@
         "title": "メモリを更新"
       },
       "viewAll": {
-        "description": "{count, plural, one {# 個のファイル} other {# 個のファイル}}",
-        "title": "すべて表示"
+        "label": "すべて表示 ({count})"
       }
     },
     "personalPreferences": {

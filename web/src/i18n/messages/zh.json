@@ -15212,8 +15212,7 @@
         "title": "更新记忆"
       },
       "viewAll": {
-        "description": "{count, plural, one {# 个文件} other {# 个文件}}",
-        "title": "查看全部"
+        "label": "查看全部 ({count})"
       }
     },
     "personalPreferences": {

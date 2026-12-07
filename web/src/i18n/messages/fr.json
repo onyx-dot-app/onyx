@@ -15212,8 +15212,7 @@
         "title": "Mettre à jour les souvenirs"
       },
       "viewAll": {
-        "description": "{count, plural, one {# fichier} other {# fichiers}}",
-        "title": "Tout afficher"
+        "label": "Tout afficher ({count})"
       }
     },
     "personalPreferences": {
