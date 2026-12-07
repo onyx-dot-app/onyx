@@ -498,6 +498,11 @@ class TestGetOpenRouterAvailableModels:
             LLMModelFlowType.VISION,
             LLMModelFlowType.REASONING,
         ]
+        existing_model.stored_flow_types = [
+            LLMModelFlowType.CHAT,
+            LLMModelFlowType.VISION,
+            LLMModelFlowType.REASONING,
+        ]
 
         mock_provider = MagicMock()
         mock_provider.id = 1

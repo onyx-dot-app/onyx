@@ -89,7 +89,16 @@ provider. MANAGE_LLMS bypasses the group check, never the agent check.
 **Building the client.** The factories and the public search API build the
 `LLMProviderView` from the chosen model's saved configuration only. That
 configuration applies even to a dated variant that provider listings hide.
-`ModelConfiguration.llm_model_flows` loads with `lazy="selectin"`, so every
+**Capabilities.** A model's capabilities are a fact about the model, never a
+per-row copy. `llm/capabilities.py:model_capabilities` resolves them in one
+pathway: the static catalog (voice catalog, then the vendored catalog through
+`find_model_obj`), else the facts stored on the row for a model the catalog does
+not know (discovery results, an admin's choices), else the type's default
+(`model_supports_chat`). `ModelConfiguration.llm_model_flow_types` returns
+`row_model_capabilities`, limited to what the row may hold; writers diff
+`stored_flow_types`. SQL filters use `db/llm.py:model_capability_clause`, which
+matches decision and voice capabilities by catalog name and the rest by stored
+flow. `ModelConfiguration.llm_model_flows` loads with `lazy="selectin"`, so every
 view reads flows in one query per batch of models, not one per model.
 `llm/factory.py:llm_from_provider` resolves
 `max_input_tokens` (configured value, else the model catalog) and temperature
@@ -101,11 +110,11 @@ merges the request and env headers, then the provider headers
 
 **Purpose.** `llm_provider.purpose` (`LLMProviderPurpose`: chat, decision or
 voice) is the one section of AI Providers a row serves.
-`db/llm.py:PURPOSE_FLOW_TYPES` lists the capabilities each purpose's models may
+`llm/capabilities.py:PURPOSE_FLOW_TYPES` lists the capabilities each purpose's models may
 carry: chat rows hold chat, vision, reasoning and image models; decision rows
 only DECISION models; voice rows only STT and TTS models.
-`db/llm.py:provider_purposes` lists the purposes each type can serve.
-`db/llm.py:row_flow_types` widens this for a type's merged home row
+`llm/capabilities.py:provider_purposes` lists the purposes each type can serve.
+`llm/capabilities.py:row_flow_types` widens this for a type's merged home row
 (`_MERGED_HOME_PURPOSE`: chat for OpenAI, OpenRouter and Vercel, voice for
 Zoom), which may hold every capability its type offers.
 `PUT /admin/llm/provider` saves chat and voice rows

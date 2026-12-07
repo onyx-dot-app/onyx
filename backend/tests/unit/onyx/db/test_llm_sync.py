@@ -14,6 +14,7 @@ def _make_existing_model(name: str, flow_types: list[LLMModelFlowType]) -> Magic
     model.id = 42
     model.name = name
     model.llm_model_flow_types = flow_types
+    model.stored_flow_types = flow_types
     return model
 
 

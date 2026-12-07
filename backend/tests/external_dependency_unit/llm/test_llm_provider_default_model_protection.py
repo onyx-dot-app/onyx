@@ -453,7 +453,9 @@ class TestEveryFlowDefaultIsGuarded:
         )
         assert model_config is not None
         db_session.refresh(model_config)
-        flows = set(model_config.llm_model_flow_types)
+        # The stored flow is reconciled away. Readers still see the catalog's
+        # vision for a model the catalog knows (llm/capabilities.py).
+        flows = set(model_config.stored_flow_types)
         assert LLMModelFlowType.VISION not in flows
 
         naming = fetch_role_model(db_session, ModelRole.CHAT_NAMING)
