@@ -79,8 +79,10 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
 } {
   const [state, dispatch] = useReducer(onboardingReducer, initialState);
   const { user, isAdmin } = useUser();
-  const { is_playground, isLoading: isLoadingSettings } = useSettings();
+  const { is_playground } = useSettings();
   const isPlayground = is_playground === true;
+  // Unknown until the settings arrive, also after a failed request.
+  const isLoadingSettings = is_playground === undefined;
 
   // Get provider data from ProviderContext instead of duplicating the call
   const {
