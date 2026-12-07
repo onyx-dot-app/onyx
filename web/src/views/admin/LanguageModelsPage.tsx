@@ -363,7 +363,6 @@ export default function LanguageModelsPage() {
                     />
                   </InputHorizontal>
                   <ChatNamingModelSetting disabled={!hasProviders} />
-                  <SearchSelectionModelSetting disabled={!hasProviders} />
                   <MemoryDreamingModelSetting disabled={!hasProviders} />
                   {/* Router Model: picking a router turns Auto Mode on; the
                       null row turns it off. */}
@@ -524,6 +523,35 @@ export default function LanguageModelsPage() {
             >
               <Card border="solid" rounding={4}>
                 <DefaultImageModelSetting />
+              </Card>
+            </Disabled>
+          </Section>
+
+          {/* ── Decisions: the models that decide for a feature ── */}
+          <Section
+            gap={3}
+            height="fit"
+            alignItems="stretch"
+            justifyContent="start"
+          >
+            <Content
+              font="main-content-emphasis"
+              title={t("sections.decisions.title")}
+            />
+            {/* Its select offers the chat models, so it waits on them too. */}
+            <Disabled
+              disabled={!hasProviders}
+              tooltip={markdown(
+                t("sections.chat.empty", {
+                  url: ADMIN_ROUTES.AI_PROVIDERS.path,
+                })
+              )}
+              // Above the card: it spans the page, so the side has no room.
+              tooltipSide="top"
+              tooltipAlign="follow"
+            >
+              <Card border="solid" rounding={4}>
+                <SearchSelectionModelSetting disabled={!hasProviders} />
               </Card>
             </Disabled>
           </Section>
