@@ -1,0 +1,60 @@
+"""Each memory line links to the chats that taught it."""
+
+from sqlalchemy.orm import Session
+
+from onyx.db.chat import delete_chat_session
+from onyx.db.memory import list_memory_line_sources, write_memory_file
+from onyx.db.models import User
+from onyx.tools.models import MemoryArguments
+from onyx.tools.tool_implementations.memory.memory_tool import run_memory_command
+from tests.external_dependency_unit.tools.conftest import create_chat
+
+
+def _run(user: User, chat_id: object, **args: str) -> None:
+    run_memory_command(MemoryArguments(**args), user.id, chat_id, None)  # ty: ignore[invalid-argument-type]
+
+
+def _chats(user: User, db_session: Session, line: str) -> list[str | None]:
+    db_session.expire_all()
+    entries = list_memory_line_sources(user.id, db_session).get("MEMORY.md", [])
+    entry = next((e for e in entries if e.line == line), None)
+    return [chat.title for chat in entry.chats] if entry else []
+
+
+def test_a_saved_line_links_to_its_chat(user: User, db_session: Session) -> None:
+    chat = create_chat(db_session, user.id, "I keep bees.", title="Bees")
+    _run(user, chat, command="append", path="MEMORY.md", content="- Keeps bees")
+    assert _chats(user, db_session, "- Keeps bees") == ["Bees"]
+
+
+def test_a_rewritten_line_keeps_its_sources(user: User, db_session: Session) -> None:
+    first = create_chat(db_session, user.id, "I live in Berlin.", title="Move")
+    _run(user, first, command="append", path="MEMORY.md", content="- Lives in Berlin")
+    second = create_chat(db_session, user.id, "Now Munich.", title="Update")
+    # A change to part of a line.
+    _run(
+        user,
+        second,
+        command="str_replace",
+        path="MEMORY.md",
+        old_str="Berlin",
+        new_str="Munich",
+    )
+    assert _chats(user, db_session, "- Lives in Munich") == ["Move", "Update"]
+    assert _chats(user, db_session, "- Lives in Berlin") == []
+
+
+def test_a_removed_line_and_a_deleted_chat_lose_their_links(
+    user: User, db_session: Session
+) -> None:
+    write_memory_file(user.id, "MEMORY.md", "- Start", None, db_session)
+    chat = create_chat(db_session, user.id, "Hi", title="Gone")
+    _run(user, chat, command="append", path="MEMORY.md", content="- Keeps bees")
+    _run(user, chat, command="append", path="MEMORY.md", content="- Has a cat")
+    _run(user, chat, command="str_replace", path="MEMORY.md", old_str="- Has a cat")
+    db_session.expire_all()
+    lines = [e.line for e in list_memory_line_sources(user.id, db_session)["MEMORY.md"]]
+    assert lines == ["- Keeps bees"]
+
+    delete_chat_session(user.id, chat, db_session)
+    assert _chats(user, db_session, "- Keeps bees") == []

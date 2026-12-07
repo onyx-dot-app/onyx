@@ -32,7 +32,10 @@ chat retention needs Enterprise. The settings API enforces these tiers.
   that removes entries (a file delete, or an edit that leaves fewer entries)
   waits for the user's approval ([[#memory-removals-need-approval]]).
   Settings > Chat Preferences shows the files read-only, each with its last
-  update time. There is no change history or undo. To change memory, the
+  update time, and links each line to the chats that taught it
+  (`memory_line_source`, written by `db/memory.py:MemoryEdit`: a new line
+  takes the edit's chat, a rewritten line keeps the sources of the lines it
+  replaced). There is no change history or undo. To change memory, the
   user asks the assistant; "Edit Memory" opens a new chat with a prefilled
   message.
 - **A user** asks about an earlier chat. Every signed-in user's turn has the

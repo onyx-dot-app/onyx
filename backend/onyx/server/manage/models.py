@@ -21,6 +21,7 @@ from onyx.db.enums import (
     ThemePreference,
     VectorQuantization,
 )
+from onyx.db.memory import MemoryLineSources
 from onyx.db.models import AllowedAnswerFilters, ChannelConfig, User
 from onyx.db.models import SlackBot as SlackAppModel
 from onyx.db.models import SlackChannelConfig as SlackChannelConfigModel
@@ -220,6 +221,8 @@ class MemoryFile(BaseModel):
     path: str
     content: str
     updated_at: datetime
+    # The lines whose source is known.
+    sources: list[MemoryLineSources] = Field(default_factory=list)
 
 
 class UserPersonalization(BaseModel):

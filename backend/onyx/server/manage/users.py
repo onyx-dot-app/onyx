@@ -64,7 +64,7 @@ from onyx.db.auth import get_live_users_count
 from onyx.db.engine.sql_engine import get_session, get_session_with_shared_schema
 from onyx.db.enums import AccountType, Permission
 from onyx.db.file_record import get_filerecord_by_file_id_optional
-from onyx.db.memory import list_memory_files
+from onyx.db.memory import list_memory_files, list_memory_line_sources
 from onyx.db.models import User
 from onyx.db.models import UserPreferences as UserPreferencesModel
 from onyx.db.pinned_personas import set_pinned_personas
@@ -1157,8 +1157,14 @@ def verify_user_logged_in(
             [],
         ),
     )
+    sources = list_memory_line_sources(user.id, db_session)
     memories = [
-        MemoryFile(path=f.path, content=f.memory_text, updated_at=f.updated_at)
+        MemoryFile(
+            path=f.path,
+            content=f.memory_text,
+            updated_at=f.updated_at,
+            sources=sources.get(f.path, []),
+        )
         for f in list_memory_files(user.id, db_session)
     ]
 

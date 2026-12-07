@@ -178,6 +178,7 @@ def apply_memory_command(
             elif current.endswith(f"\n{old_str}"):
                 old_str = f"\n{old_str}"
         new = current.replace(old_str, new_str)
+        edit.replacements.append((path, old_str, new_str))
         removed, added = args.old_str, new_str or None
     else:
         raise MemoryToolError(f"`{args.command}` does not change memory.")

@@ -1,3 +1,4 @@
+import datetime
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from uuid import UUID
@@ -13,7 +14,7 @@ from onyx.cache.factory import get_cache_backend
 from onyx.context.models import UserInfo, UserMemoryContext
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import SupportedLanguage
-from onyx.db.models import Memory, User, UserPreferences
+from onyx.db.models import ChatSession, Memory, MemoryLineSource, User, UserPreferences
 from onyx.server.settings.store import resolve_user_language
 from onyx.utils.logger import setup_logger
 
@@ -192,6 +193,9 @@ class MemoryEdit:
         self.revisions = {row.path: row.revision for row in rows}
         # Each changed file's new revision (None: deleted), once written.
         self.new_revisions: dict[str, int | None] = {}
+        # (path, replaced text, new text) of each replacement, so a rewritten
+        # line keeps the sources of the lines it replaced.
+        self.replacements: list[tuple[str, str, str]] = []
         self._before = dict(self.files)
 
     def _write(self, chat_session_id: UUID | None) -> None:
@@ -210,6 +214,106 @@ class MemoryEdit:
                 self.new_revisions[path] = _upsert_memory_file__no_commit(
                     self.user_id, path, after, chat_session_id, self.db_session
                 )
+        self._write_line_sources(chat_session_id)
+
+    def _write_line_sources(self, chat_session_id: UUID | None) -> None:
+        """A new line's sources are this edit's chat (none for a dream) and
+        the sources of the lines it replaced. A removed line loses its
+        sources."""
+        changed = list(self.new_revisions)
+        if not changed:
+            return
+        known: dict[tuple[str, str], set[UUID | None]] = {}
+        for row in self.db_session.scalars(
+            select(MemoryLineSource).where(
+                MemoryLineSource.user_id == self.user_id,
+                MemoryLineSource.path.in_(changed),
+            )
+        ):
+            known.setdefault((row.path, row.line), set()).add(row.chat_session_id)
+        # A replacement can cover whole lines or part of one line.
+        inherited: dict[tuple[str, str], set[UUID | None]] = {}
+        for path, old, new in self.replacements:
+            removed = _lines(self._before.get(path)) - _lines(self.files.get(path))
+            added = _lines(self.files.get(path)) - _lines(self._before.get(path))
+            sources = set().union(
+                *(
+                    known.get((path, line), set())
+                    for line in removed
+                    if old in line or line in old
+                )
+            )
+            for line in added:
+                if new and (new in line or line in new):
+                    inherited.setdefault((path, line), set()).update(sources)
+        for path in changed:
+            kept = _lines(self.files.get(path))
+            self.db_session.execute(
+                delete(MemoryLineSource).where(
+                    MemoryLineSource.user_id == self.user_id,
+                    MemoryLineSource.path == path,
+                    MemoryLineSource.line.not_in(kept),
+                )
+            )
+            for line in kept - _lines(self._before.get(path)):
+                for source in inherited.get((path, line), set()) | {chat_session_id}:
+                    self.db_session.add(
+                        MemoryLineSource(
+                            user_id=self.user_id,
+                            path=path,
+                            line=line,
+                            chat_session_id=source,
+                        )
+                    )
+
+
+def _lines(text: str | None) -> set[str]:
+    return {line for line in (text or "").splitlines() if line.strip()}
+
+
+class MemorySourceChat(BaseModel):
+    id: UUID
+    title: str | None
+
+
+class MemoryLineSources(BaseModel):
+    """Where one line of a memory file came from."""
+
+    line: str
+    # Chats that taught the line, oldest first.
+    chats: list[MemorySourceChat]
+    # The nightly dream wrote or rewrote the line.
+    dream: bool
+    added_at: datetime.datetime
+
+
+def list_memory_line_sources(
+    user_id: UUID, db_session: Session
+) -> dict[str, list[MemoryLineSources]]:
+    """Each file's lines with their sources, by path. A deleted chat is not
+    listed."""
+    rows = db_session.execute(
+        select(MemoryLineSource, ChatSession.description, ChatSession.deleted)
+        .outerjoin(ChatSession, ChatSession.id == MemoryLineSource.chat_session_id)
+        .where(MemoryLineSource.user_id == user_id)
+        .order_by(MemoryLineSource.created_at, ChatSession.time_created)
+    ).all()
+    by_line: dict[tuple[str, str], MemoryLineSources] = {}
+    for source, title, deleted in rows:
+        entry = by_line.setdefault(
+            (source.path, source.line),
+            MemoryLineSources(
+                line=source.line, chats=[], dream=False, added_at=source.created_at
+            ),
+        )
+        if source.chat_session_id is None:
+            entry.dream = True
+        elif not deleted:
+            entry.chats.append(MemorySourceChat(id=source.chat_session_id, title=title))
+    by_path: dict[str, list[MemoryLineSources]] = {}
+    for (path, _line), entry in by_line.items():
+        by_path.setdefault(path, []).append(entry)
+    return by_path
 
 
 # The first key of the advisory lock, so these locks never meet other ones.

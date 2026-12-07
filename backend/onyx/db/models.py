@@ -775,6 +775,30 @@ class Memory(Base):
     __table_args__ = (Index("uq_memory_user_id_path", "user_id", "path", unique=True),)
 
 
+class MemoryLineSource(Base):
+    """A chat that taught one line of a user's memory file. No chat means the
+    nightly dream wrote the line."""
+
+    __tablename__ = "memory_line_source"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), ForeignKey("user.id", ondelete="CASCADE"), nullable=False
+    )
+    path: Mapped[str] = mapped_column(Text, nullable=False)
+    line: Mapped[str] = mapped_column(Text, nullable=False)
+    chat_session_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_session.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (Index("ix_memory_line_source_user_path", "user_id", "path"),)
+
+
 class ApiKey(Base):
     __tablename__ = "api_key"
 
