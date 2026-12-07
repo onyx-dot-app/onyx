@@ -883,9 +883,7 @@ def deny_user_invite(email: str, tenant_id: str) -> None:
 
 
 def has_tenant_mapping(email: str, tenant_id: str) -> bool:
-    """Whether the address has an invitation to the tenant or is a member of
-    it: any mapping. A member who accepts again reaches
-    ``accept_user_invite``'s clean-up of the invited list."""
+    """True if the address is invited to the tenant or is already a member."""
     with get_catalog_session() as db_session:
         found = db_session.scalar(
             select(UserTenantMapping.tenant_id).where(
@@ -897,9 +895,10 @@ def has_tenant_mapping(email: str, tenant_id: str) -> bool:
 
 
 def get_tenant_mapping_emails(tenant_id: str) -> set[str]:
-    """The addresses with an active mapping to the tenant. An accepted invite
-    has one before its user signs in to the tenant. A mapping retired when its
-    user joined another tenant is inactive and left out."""
+    """The addresses of the tenant's members.
+
+    This includes people who accepted an invite but have not signed in yet.
+    It leaves out people who left for another tenant."""
     from onyx.configs.constants import ANONYMOUS_USER_EMAIL
 
     with get_catalog_session() as db_session:

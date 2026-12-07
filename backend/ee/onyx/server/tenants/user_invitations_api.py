@@ -111,11 +111,10 @@ def approve_user(
 
 
 def _check_team_place(email: str, tenant_id: str) -> None:
-    """On the playground, the target team's cap for a membership the caller
-    accepts. A pending invite is counted already. A membership the team no
-    longer counts, such as one retired when its user joined another team,
-    needs a free place. The team's users and invites live in the target
-    tenant, not the caller's."""
+    """Check that the team the user is joining has room for them.
+
+    Runs in the team's tenant, because that is where its users and invites
+    are stored."""
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
     try:
         with get_session_with_current_tenant() as db_session:
@@ -133,9 +132,8 @@ def accept_invite(
     Accept an invitation to join a tenant.
     """
     tenant_id = invite_request.tenant_id
-    # On the playground only an invited caller or a member reads the target
-    # team or takes its lock, so a request for another team's tenant cannot
-    # tell whether that team is full, and nothing is accepted outside the lock.
+    # On the playground, refuse a user who is not invited, before looking at
+    # the team. Otherwise anyone could find out whether a team is full.
     if IS_PLAYGROUND and not has_tenant_mapping(user.email, tenant_id):
         raise OnyxError(
             OnyxErrorCode.NOT_FOUND, "No invitation to this team was found."

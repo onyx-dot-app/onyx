@@ -696,9 +696,8 @@ def _derived_usage(
 
 
 def _team_people(db_session: Session, tenant_id: str) -> set[str]:
-    """The addresses of the tenant's users and pending invites, lowercased.
-    On multi-tenant also every address with an active mapping to the tenant,
-    which covers an accepted invite whose user has not signed in yet."""
+    """Everyone who takes a place on the team: users, pending invites, and
+    (on multi-tenant) members who have not signed in yet."""
     users = {email.lower() for email in get_live_user_emails(db_session)}
     invited = {email.lower() for email in get_invited_users()}
     mapped: set[str] = (
@@ -1059,11 +1058,9 @@ def _email_domain(email: str) -> str:
 def check_team_invites(
     db_session: Session, tenant_id: str, inviter_email: str, emails: list[str]
 ) -> None:
-    """On the playground, refuse invites that do not fit one team: an address
-    on a free-mail domain or on a domain other than the inviter's, or more
-    people than the tenant's cap, pending invites included. ``emails`` are
-    the addresses to add. Only an address the tenant does not count yet, once,
-    counts toward the cap. Refuses all of them or none."""
+    """On the playground, refuse the invites if any address is personal or
+    on another domain than the inviter's, or if the team would go over its
+    cap. Either all the invites pass or none do."""
     if not IS_PLAYGROUND or not emails:
         return
     team_domain = _email_domain(inviter_email)
@@ -1096,18 +1093,18 @@ def check_team_invites(
 
 
 _TEAM_ADMISSION_LOCK_KEY = "usage_limits:team_admission:lock"
-# Covers an invite batch's catalog and billing calls.
+# Long enough for one invite batch to finish.
 _TEAM_ADMISSION_LEASE_SECONDS = 120
 _TEAM_ADMISSION_WAIT_SECONDS = 30
 
 
 @contextmanager
 def team_admission(tenant_id: str) -> Iterator[None]:
-    """On the playground, admits one invite batch or join approval at a time
-    per tenant, from ``check_team_invites`` to the saved invites or
-    membership, so a later admission counts an earlier one. Refuses when the
-    lock stays busy. Without a reachable cache it runs unlocked, as the other
-    playground limits do."""
+    """On the playground, let only one invite, approval, accept or cancel
+    change a team at a time, so two of them cannot both take the last place.
+
+    If the lock stays busy, the request is refused. If the cache is down,
+    the request runs without the lock."""
     if not IS_PLAYGROUND:
         yield
         return
