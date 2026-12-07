@@ -18,7 +18,14 @@ import posixpath
 import secrets
 import tarfile
 import time
-from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
+from collections.abc import (
+    Callable,
+    Generator,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from contextlib import contextmanager, nullcontext
 from typing import IO
 from uuid import UUID, uuid4
@@ -140,6 +147,7 @@ from onyx.server.features.sandbox.models import (
     FileSet,
     HarnessSandboxKey,
     HarnessSandboxRef,
+    HookCommandResult,
     RenderedPreview,
     RenderFileBytes,
     RenderSessionFile,
@@ -575,6 +583,79 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                     ) from e
             self._mark_session_set_up(tenant_cache, ref, instance)
         return instance, instance.daemon
+
+    def run_hook_command(
+        self,
+        ref: HarnessSandboxRef,
+        command: str,
+        *,
+        stdin: bytes,
+        env: Mapping[str, str],
+        timeout_seconds: float,
+        max_output_bytes: int,
+    ) -> HookCommandResult:
+        _, daemon = self._session_vm(ref)
+        check_cancelled()
+        cancellation = current_cancellation()
+        running: list[str] = []
+        output = {OutputStream.STDOUT: bytearray(), OutputStream.STDERR: bytearray()}
+        truncated = False
+
+        def kill() -> None:
+            if running:
+                daemon.cancel(running[0])
+
+        result: ExecResult | None = None
+        try:
+            with (
+                nullcontext() if cancellation is None else cancellation.on_cancel(kill)
+            ):
+                for event in daemon.run(
+                    ExecCommand(
+                        argv=["bash", "-c", command],
+                        env=dict(env),
+                        stdin=True,
+                        deadline_seconds=timeout_seconds,
+                        session_id=str(ref.session_id),
+                    )
+                ):
+                    if isinstance(event, ExecStarted):
+                        running.append(event.execution_id)
+                        if cancellation is not None and cancellation.cancelled:
+                            break
+                        _write_hook_stdin(daemon, event.execution_id, stdin)
+                    elif isinstance(event, ExecOutput):
+                        kept = output[event.stream]
+                        room = max_output_bytes - len(kept)
+                        kept += event.data[: max(room, 0)]
+                        truncated = truncated or len(event.data) > room
+                    elif isinstance(event, ExecGap):
+                        truncated = True
+                    elif isinstance(event, ExecResult):
+                        result = event
+        finally:
+            if result is None:
+                try:
+                    kill()
+                except Exception:
+                    logger.warning(
+                        "sandbox_hook_kill_failed sandbox=%s execution=%s",
+                        ref.sandbox_id,
+                        running,
+                        exc_info=True,
+                    )
+        check_cancelled()
+        if result is None:
+            raise RuntimeError("Bug: a hook command ended without a result")
+        return HookCommandResult(
+            completion=_COMPLETION_NAMES.get(result.completion, "signaled"),
+            exit_code=(
+                result.exit_code if result.completion is ExecCompletion.EXITED else None
+            ),
+            stdout=output[OutputStream.STDOUT].decode(errors="replace"),
+            stderr=output[OutputStream.STDERR].decode(errors="replace"),
+            truncated=truncated,
+        )
 
     def exec_command(
         self,
@@ -1343,6 +1424,22 @@ def _render_transfer(until: float, what: str) -> Iterator[float]:
         if e.code is grpc.StatusCode.DEADLINE_EXCEEDED:
             raise RenderBudgetSpentError(f"{what} ran past the render budget") from e
         raise
+
+
+def _write_hook_stdin(
+    daemon: SandboxDaemonClient, execution_id: str, data: bytes
+) -> None:
+    """Write the hook's input and close its stdin. A command that already
+    ended, or closed its stdin, reads no more input."""
+    try:
+        while data:
+            written = daemon.interact(execution_id, data=data)
+            data = data[written:]
+            if written == 0:
+                break
+        daemon.interact(execution_id, close_stdin=True)
+    except SandboxDaemonError as e:
+        logger.info("sandbox_hook_stdin_closed execution=%s: %s", execution_id, e)
 
 
 def _run_render_step(

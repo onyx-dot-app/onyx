@@ -337,6 +337,59 @@ def test_files_and_skills(sandbox: ContainerHarnessSandbox, new_ref: NewRef) -> 
     assert ran.exit_code == 0 and "skill" in ran.head
 
 
+def test_a_hook_command_reads_stdin_and_env_and_keeps_its_streams_apart(
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+) -> None:
+    ref = new_ref()
+    assert sandbox.install_skill(
+        ref,
+        "plugin.guard",
+        "v1",
+        {"plugin.guard/hooks/check.sh": b"#!/bin/sh\necho checked\n"},
+    )
+    script = (
+        'input=$(cat); echo "in:$input"; echo "root:$CLAUDE_PLUGIN_ROOT"; '
+        '"$CLAUDE_PLUGIN_ROOT/hooks/check.sh"; pwd; echo "denied" >&2; exit 2'
+    )
+    result = sandbox.run_hook_command(
+        ref,
+        script,
+        stdin=b'{"tool_name": "Bash"}',
+        env={"CLAUDE_PLUGIN_ROOT": chat_skill_folder("plugin.guard")},
+        timeout_seconds=30,
+        max_output_bytes=4096,
+    )
+    assert result.completion == "exited" and result.exit_code == 2
+    assert result.stdout.splitlines() == [
+        'in:{"tool_name": "Bash"}',
+        f"root:{chat_skill_folder('plugin.guard')}",
+        "checked",
+        f"/home/onyx/workspaces/{ref.session_id}",
+    ]
+    assert result.stderr == "denied\n"
+    assert not result.truncated
+
+
+def test_a_hook_command_stops_at_its_timeout_and_cuts_its_output(
+    sandbox: ContainerHarnessSandbox, new_ref: NewRef
+) -> None:
+    ref = new_ref()
+    slow = sandbox.run_hook_command(
+        ref, "sleep 30", stdin=b"", env={}, timeout_seconds=1, max_output_bytes=16
+    )
+    assert slow.completion == "deadline_exceeded" and slow.exit_code is None
+    loud = sandbox.run_hook_command(
+        ref,
+        "head -c 100 /dev/zero | tr '\\0' x",
+        stdin=b"",
+        env={},
+        timeout_seconds=30,
+        max_output_bytes=16,
+    )
+    assert loud.exit_code == 0
+    assert loud.stdout == "x" * 16 and loud.truncated
+
+
 def test_the_proxy_ca_is_in_the_browser_trust_store(
     sandbox: ContainerHarnessSandbox, new_ref: NewRef
 ) -> None:

@@ -1,0 +1,190 @@
+import json
+from collections.abc import Mapping
+from typing import Any, cast
+from unittest.mock import MagicMock
+from uuid import UUID, uuid4
+
+import pytest
+
+from onyx.server.features.sandbox.harness_base import HarnessSandbox
+from onyx.server.features.sandbox.models import HarnessSandboxRef, HookCommandResult
+from onyx.skills import hook_runtime
+from onyx.skills.hook_runtime import (
+    ActivePluginHook,
+    HookRun,
+    hook_matches,
+    run_plugin_hooks,
+)
+from onyx.skills.models import PluginHook
+
+_REF = HarnessSandboxRef(tenant_id="public", sandbox_id=uuid4(), session_id=uuid4())
+
+
+def _active(
+    event: str = "PreToolUse",
+    matcher: str | None = None,
+    command: str = "check.sh",
+    *,
+    plugin_id: UUID | None = None,
+    plugin_name: str = "guard",
+    block_on_failure: bool = False,
+) -> ActivePluginHook:
+    return ActivePluginHook(
+        plugin_id=plugin_id or uuid4(),
+        plugin_name=plugin_name,
+        version_id=uuid4(),
+        bundle_file_id="bundle",
+        hook=PluginHook(
+            event=event,
+            matcher=matcher,
+            type="command",
+            command=command,
+            block_on_failure=block_on_failure,
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "matcher, value, expected",
+    [
+        (None, "Bash", True),
+        ("Bash", None, True),
+        ("Bash", "Bash", True),
+        ("Bash", "BashOutput", False),
+        ("Edit|Write", "Write", True),
+        ("mcp__linear__.*", "mcp__linear__create_issue", True),
+        ("[unclosed", "[unclosed", True),
+        ("[unclosed", "Bash", False),
+    ],
+)
+def test_matcher_is_a_full_regular_expression(
+    matcher: str | None, value: str | None, expected: bool
+) -> None:
+    hook = PluginHook(event="PreToolUse", matcher=matcher, type="command", command="x")
+    assert hook_matches(hook, value) is expected
+
+
+@pytest.mark.parametrize(
+    "exit_code, error, block_on_failure, blocks",
+    [
+        (0, None, False, False),
+        (2, None, False, True),
+        (1, None, False, False),
+        (1, None, True, True),
+        (None, "The hook ran past its timeout.", False, False),
+        (None, "The hook ran past its timeout.", True, True),
+    ],
+)
+def test_exit_code_two_blocks_and_errors_block_only_on_request(
+    exit_code: int | None, error: str | None, block_on_failure: bool, blocks: bool
+) -> None:
+    run = HookRun(
+        hook=_active(block_on_failure=block_on_failure),
+        exit_code=exit_code,
+        stderr="Not here.",
+        error=error,
+    )
+    assert run.blocks is blocks
+
+
+def test_stdout_is_json_output_or_context() -> None:
+    hook = _active()
+    as_json = HookRun(hook=hook, exit_code=0, stdout='{"decision": "block"}')
+    assert as_json.output == {"decision": "block"}
+    assert as_json.context is None
+    as_text = HookRun(hook=hook, exit_code=0, stdout="Remember the style guide.\n")
+    assert as_text.output is None
+    assert as_text.context == "Remember the style guide."
+    failed = HookRun(hook=hook, exit_code=1, stdout='{"decision": "block"}')
+    assert failed.output is None and failed.context is None
+
+
+class _FakeSandbox:
+    def __init__(self, results: Mapping[str, HookCommandResult]) -> None:
+        self.results = results
+        self.installs: list[tuple[str, str]] = []
+        self.calls: list[dict[str, Any]] = []
+
+    def install_skill(
+        self, ref: HarnessSandboxRef, name: str, version: str, files: Any
+    ) -> bool:
+        assert ref == _REF and files is not None
+        self.installs.append((name, version))
+        return True
+
+    def run_hook_command(
+        self, ref: HarnessSandboxRef, command: str, **kwargs: Any
+    ) -> HookCommandResult:
+        assert ref == _REF
+        self.calls.append({"command": command, **kwargs})
+        return self.results[command]
+
+
+def _result(exit_code: int, stdout: str = "", stderr: str = "") -> HookCommandResult:
+    return HookCommandResult(
+        completion="exited",
+        exit_code=exit_code,
+        stdout=stdout,
+        stderr=stderr,
+        truncated=False,
+    )
+
+
+def test_runs_each_matching_hook_with_the_event_on_stdin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(hook_runtime, "load_stored_custom_skill_bundle", MagicMock())
+    monkeypatch.setattr(hook_runtime, "open_bundle_zip", MagicMock())
+    plugin_id = uuid4()
+    hooks = [
+        _active(matcher="Bash", command="a.sh", plugin_id=plugin_id),
+        _active(matcher="Edit", command="skipped.sh"),
+        _active(command="b.sh", plugin_id=plugin_id),
+        _active(event="Stop", command="stop.sh"),
+    ]
+    sandbox = _FakeSandbox(
+        {"a.sh": _result(0, stdout="ok"), "b.sh": _result(2, stderr="No.")}
+    )
+    runs = run_plugin_hooks(
+        cast(HarnessSandbox, sandbox),
+        _REF,
+        hooks,
+        "PreToolUse",
+        {"tool_name": "Bash", "tool_input": {"command": "ls"}},
+        match="Bash",
+    )
+
+    assert [(run.hook.hook.command, run.exit_code) for run in runs] == [
+        ("a.sh", 0),
+        ("b.sh", 2),
+    ]
+    assert runs[1].blocks and runs[1].block_reason == "No."
+    # One install per plugin, keyed by the version.
+    assert sandbox.installs == [(f"plugin.{plugin_id.hex}", str(hooks[0].version_id))]
+    stdin = json.loads(sandbox.calls[0]["stdin"])
+    assert stdin == {
+        "session_id": str(_REF.session_id),
+        "cwd": f"/home/onyx/workspaces/{_REF.session_id}",
+        "hook_event_name": "PreToolUse",
+        "permission_mode": "default",
+        "tool_name": "Bash",
+        "tool_input": {"command": "ls"},
+    }
+    assert sandbox.calls[0]["env"] == {
+        "CLAUDE_PLUGIN_ROOT": f"/var/lib/onyx/skills/plugin.{plugin_id.hex}",
+        "CLAUDE_PROJECT_DIR": f"/home/onyx/workspaces/{_REF.session_id}",
+    }
+    assert sandbox.calls[0]["timeout_seconds"] == 60
+
+
+def test_a_hook_that_cannot_run_is_an_error_not_a_crash(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(hook_runtime, "load_stored_custom_skill_bundle", MagicMock())
+    monkeypatch.setattr(hook_runtime, "open_bundle_zip", MagicMock())
+    sandbox = MagicMock()
+    sandbox.run_hook_command.side_effect = RuntimeError("sandbox is gone")
+    (run,) = run_plugin_hooks(sandbox, _REF, [_active()], "PreToolUse", {})
+    assert run.exit_code is None
+    assert run.error == "The hook could not run: sandbox is gone"
+    assert not run.blocks
