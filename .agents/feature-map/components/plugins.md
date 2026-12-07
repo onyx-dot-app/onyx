@@ -151,7 +151,9 @@ Group or user restriction needs EE.
   `CustomizeDetailLayout` draws in `CustomizePanel` under Plugins > plugin
   (Plugins > marketplace > plugin for a synced one). It has Share, a "..." menu
   (Upload New Version through `sections/plugins/UploadPluginFlow.tsx`,
-  Delete Plugin) and Install or Uninstall in its header. When the user cannot
+  Delete Plugin) and Install or Uninstall in its header. Overview is the
+  description beside the plugin's facts (`DetailOverview`, as on the skill
+  page). When the user cannot
   change it (`pluginSwitch` blocked), Overview says why as text. A needed integration that is
   not added links an organization-wide manager to `/admin/integrations/new`
   with the owner set to the organization and `return_to` the plugin page.
@@ -229,16 +231,17 @@ Group or user restriction needs EE.
   without global manage:actions). A row opens
   `/app/customize/integrations/[id]` (`sections/customize/CustomizeIntegrationPage.tsx`)
   as a subpage under Integrations > name (`sections/customize/CustomizePanel.tsx`): the logo, name,
-  description, server URL (MCP only) and status line, one fixed control (Install, Uninstall, or a
-  Required badge, so nothing shifts) with the "..." menu, then Actions
+  server URL (MCP only) and status line, one fixed control (Install, Uninstall, or a
+  Required badge, so nothing shifts) with the "..." menu, then the description beside the
+  facts (type, sign-in, owner) in `sections/customize/CustomizeDetailLayout.tsx:DetailOverview`,
+  as on a skill or plugin page, then Actions
   (`sections/plugins/AlwaysAllowList.tsx`:
   read then write actions in cards, each with the admin's Allow, Ask or
   Blocked, as an Allow/Ask/Blocked icon toggle
   (`sections/actions/PolicyToggle.tsx`) that shows the user's own value, else
   the admin's; Allow is disabled where the user cannot save it; the Set all
   toggle shows the overall value, or none when mixed, and changes all at once;
-  admin-blocked actions are only a count) and a folded
-  Advanced (type, sign-in, owner). There are no tabs; a `?tab=` link is
+  admin-blocked actions are only a count) and the plugins that use it. There are no tabs; a `?tab=` link is
   ignored. The admin sets the
   policy only on `/admin/integrations/[id]`. A plugin that holds one skill
   opens that skill's page. When the admin lets users save it, each action that asks offers
@@ -313,8 +316,11 @@ needs with their state for the user ([[skills#plugin-upload]]). The plugin page'
 integrations available" (the list row shows the description); a `kind: plugin` page reads `GET /plugins/{id}`
 (`lib/plugins/hooks.ts:usePluginDetail`) for its Skills and Integrations tabs
 and does not redirect to the skill page. A skill row sets
-`?skill=<path>`, and the same `CustomizeDetailLayout` shows that skill's
-SKILL.md under a Plugins > plugin > skill breadcrumb, in both panels. The admin skills table leaves out
+`?skill=<path>`, and the page shows that skill under a Plugins > plugin >
+skill breadcrumb, in both panels, with the skill page's tabs read-only:
+Overview (its description beside the plugin's audience facts) and Contents
+(`?tab=contents`, its SKILL.md from `GET /plugins/{id}/skill` in
+`SkillContentsTab`, after where it changes). The admin skills table leaves out
 `kind: plugin` rows, and the skill page redirects a `kind: plugin` id here
 (`/admin/skills/<id>` to `/admin/plugins/<id>`). `sections/plugins/PluginNeedList.tsx`
 shows each need: `lib/plugins/needs.ts:liveNeedState` reads the state of the

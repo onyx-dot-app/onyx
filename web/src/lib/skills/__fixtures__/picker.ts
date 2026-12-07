@@ -14,7 +14,7 @@ export function builtinFixture(over: Partial<BuiltinSkill> = {}): BuiltinSkill {
     can_toggle: false,
     installation_policy: "AVAILABLE",
     default_installation_policy: "AVAILABLE",
-    can_delete: true,
+    can_delete: false,
     required_for_user: false,
     author_user_id: null,
     author_email: null,

@@ -10,9 +10,10 @@ export function useSkillAudience() {
   const policyCopy = useInstallationPolicyCopy();
   const format = useFormatter();
 
-  /** Who gets the skill or plugin: its owner, its sharing or its policy. */
+  /** Who gets the skill or plugin: its owner, its sharing or its policy.
+   * A built-in has no sharing; its policy applies. */
   function label(skill: Skill): string {
-    if (skill.public_permission === null)
+    if (skill.public_permission === null && skill.source === "custom")
       return skill.is_personal
         ? (skill.owner?.email ?? t("adminTable.private"))
         : t("adminTable.shared");

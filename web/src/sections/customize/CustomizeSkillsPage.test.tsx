@@ -191,6 +191,24 @@ test("shows the built-in skills that chat offers", async () => {
   expect(within(builtins).getByText("pptx")).toBeInTheDocument();
 });
 
+test("a built-in skill opens its page", async () => {
+  open([
+    {
+      name: "pptx",
+      source: null,
+      description: "Make slides",
+      short_description: null,
+      version_id: "pptx",
+      built_in_skill_id: "pptx",
+      plugin_id: null,
+    },
+  ]);
+  await setupUser().click(
+    await screen.findByRole("button", { name: "Open pptx" })
+  );
+  expect(window.location.pathname).toBe("/app/customize/skills/pptx");
+});
+
 test("a skill that is not installed opens from its catalog item", async () => {
   open([], "/app/customize/skills");
   await setupUser().click(

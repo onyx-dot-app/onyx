@@ -10,7 +10,10 @@ import { toast } from "@opal/layouts";
 import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
 import CustomizeSkillPage from "@/sections/customize/CustomizeSkillPage";
 import messages from "@/i18n/messages/en.json";
-import { customFixture } from "@/lib/skills/__fixtures__/picker";
+import {
+  builtinFixture,
+  customFixture,
+} from "@/lib/skills/__fixtures__/picker";
 import type { CustomSkill, SkillEditableDetail } from "@/lib/skills/types";
 
 const copy = messages.customize.skillPage;
@@ -205,6 +208,52 @@ test("Overview shows the audience and the group access", async () => {
   expect(screen.getByText("Required")).toBeVisible();
   expect(screen.getByText("Groups")).toBeVisible();
   expect(screen.getByText("Sales: Available")).toBeVisible();
+  // The description is on Overview; SKILL.md is on Contents.
+  expect(screen.getByText(copy.overview.description)).toBeVisible();
+  expect(
+    screen.getByText("Draft a structured report from notes.")
+  ).toBeVisible();
+  expect(screen.queryByText("Write the report.")).not.toBeInTheDocument();
+});
+
+test("a built-in skill opens read-only, with its SKILL.md on Contents", async () => {
+  window.history.replaceState(null, "", "/app/customize/skills/pptx");
+  mockFetch({
+    "/api/plugins": {
+      builtins: [builtinFixture({ id: "pptx", name: "pptx" })],
+      customs: [],
+    },
+    "/api/plugins/pptx/preview": {
+      source: "builtin",
+      id: "pptx",
+      name: "pptx",
+      description: "Build PowerPoint decks.",
+      author_email: null,
+      instructions_markdown: "# pptx\n\nMake the deck.",
+      files: [],
+    },
+  });
+  render(<CustomizeSkillPage skillId="pptx" />);
+  const user = setupUser();
+
+  expect(await screen.findByText("Build PowerPoint decks.")).toBeVisible();
+  expect(screen.getByText("Audience")).toBeVisible();
+  expect(screen.getByText("Available")).toBeVisible();
+  expect(
+    screen.queryByRole("tab", { name: copy.tabs.versions })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: copy.share })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: copy.menu })
+  ).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("tab", { name: /^Contents/ }));
+  expect(await screen.findByText("Make the deck.")).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: copy.contents.edit })
+  ).not.toBeInTheDocument();
 });
 
 test("a viewer has no Versions tab and no Share", async () => {
@@ -739,7 +788,7 @@ test("an admin who changes tabs stays on the admin skill page", async () => {
   );
 });
 
-test("a failed preview shows the error in Overview and in Contents", async () => {
+test("a failed preview shows the error in Contents", async () => {
   const viewer = detail({
     user_permission: "VIEWER",
     owner: { id: "other", email: "other@example.com" },
@@ -751,10 +800,9 @@ test("a failed preview shows the error in Overview and in Contents", async () =>
   });
   window.history.replaceState(null, "", "/app/customize/skills/custom-1");
   render(<CustomizeSkillPage skillId="custom-1" />);
-  const user = setupUser();
-
-  expect(await screen.findByText(copy.contents.loadFailed)).toBeVisible();
-  await user.click(screen.getByRole("tab", { name: /^Contents/ }));
+  await setupUser().click(
+    await screen.findByRole("tab", { name: /^Contents/ })
+  );
   expect(await screen.findByText(copy.contents.loadFailed)).toBeVisible();
 });
 

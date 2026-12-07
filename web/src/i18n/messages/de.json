@@ -15784,33 +15784,6 @@
           "configureButton": "Zugriff konfigurieren"
         }
       },
-      "preview": {
-        "closeButton": {
-          "label": "Schließen"
-        },
-        "fallbackTitle": "Skill-Vorschau",
-        "instructions": {
-          "frontmatter": "Frontmatter",
-          "source": "Quelltext anzeigen",
-          "rendered": "Formatiert anzeigen",
-          "edit": "Bearbeiten"
-        },
-        "loadError": {
-          "description": "Die Anweisungen dieses Skills konnten nicht geladen werden.",
-          "title": "Der Skill konnte nicht geladen werden"
-        },
-        "metadata": {
-          "createdBy": {
-            "label": "Erstellt von"
-          }
-        },
-        "noInstructions": {
-          "message": "Keine Anweisungen gefunden."
-        },
-        "unavailable": {
-          "title": "Skill nicht verfügbar"
-        }
-      },
       "share": {
         "backButton": {
           "label": "Zurück"
@@ -15994,9 +15967,6 @@
       "loadError": {
         "description": "Prüfen Sie die Konsole für Details und versuchen Sie, die Seite zu aktualisieren.",
         "title": "Skills konnten nicht geladen werden"
-      },
-      "preview": {
-        "unavailableFallback": "Dieser Skill ist derzeit nicht verfügbar."
       },
       "search": {
         "placeholder": "Skills suchen..."
@@ -16227,7 +16197,6 @@
         "skills": {
           "readAriaLabel": "Den Skill {name} lesen",
           "readFailed": "Dieser Skill konnte nicht gelesen werden.",
-          "noInstructions": "Dieser Skill hat keine Anweisungen.",
           "kind": "Skill",
           "sourceUploaded": "Teil von {plugin} · Hochgeladenes Plugin",
           "sourceSynced": "Teil von {plugin} · Von GitHub synchronisiert",
@@ -16920,7 +16889,6 @@
       "access": {
         "required": "Von deinem Admin vorgeschrieben"
       },
-      "advanced": "Erweitert",
       "usedBy": {
         "title": "Verwendet von {count, plural, one {# Plugin} other {# Plugins}}",
         "open": "{name} öffnen"

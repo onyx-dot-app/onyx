@@ -15784,33 +15784,6 @@
           "configureButton": "配置访问权限"
         }
       },
-      "preview": {
-        "closeButton": {
-          "label": "关闭"
-        },
-        "fallbackTitle": "技能预览",
-        "instructions": {
-          "frontmatter": "前置元数据",
-          "source": "查看源代码",
-          "rendered": "查看渲染效果",
-          "edit": "编辑"
-        },
-        "loadError": {
-          "description": "无法加载此技能的指令。",
-          "title": "加载技能失败"
-        },
-        "metadata": {
-          "createdBy": {
-            "label": "创建者"
-          }
-        },
-        "noInstructions": {
-          "message": "未找到指令。"
-        },
-        "unavailable": {
-          "title": "技能不可用"
-        }
-      },
       "share": {
         "backButton": {
           "label": "返回"
@@ -15994,9 +15967,6 @@
       "loadError": {
         "description": "请查看控制台了解详情，并尝试刷新页面。",
         "title": "加载技能失败"
-      },
-      "preview": {
-        "unavailableFallback": "此技能当前不可用。"
       },
       "search": {
         "placeholder": "搜索技能..."
@@ -16227,7 +16197,6 @@
         "skills": {
           "readAriaLabel": "阅读技能 {name}",
           "readFailed": "无法读取此技能。",
-          "noInstructions": "此技能没有说明。",
           "kind": "技能",
           "sourceUploaded": "属于 {plugin} · 已上传的插件",
           "sourceSynced": "属于 {plugin} · 从 GitHub 同步",
@@ -16920,7 +16889,6 @@
       "access": {
         "required": "管理员要求使用"
       },
-      "advanced": "高级",
       "usedBy": {
         "title": "被 {count, plural, other {# 个插件}} 使用",
         "open": "打开 {name}"

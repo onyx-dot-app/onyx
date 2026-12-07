@@ -24,13 +24,13 @@ export class CustomizeIntegrationPage {
     await this.expectLoaded();
   }
 
-  /** Waits for the integration: Advanced shows only once it loaded, not
-   * beside the fallback heading of the loading page. */
+  /** Waits for the integration: the Overview's Sign-in fact shows only once
+   * it loaded, not beside the fallback heading of the loading page. */
   async expectLoaded(): Promise<void> {
     await expect(
       this.page
         .locator("[data-main-container]")
-        .getByRole("button", { name: "Advanced", exact: true })
+        .getByText("Sign-in", { exact: true })
     ).toBeVisible();
   }
 

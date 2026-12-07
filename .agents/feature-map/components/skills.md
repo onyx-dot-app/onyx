@@ -36,8 +36,7 @@
   filter. An installed marketplace card also names its marketplace. Share and Uninstall
   are on the skill page. The Customize sidebar lists the first 10 installed
   items of the open tab, then View all
-  (`sections/customize/CustomizeSidebarContent.tsx`; Built-in is left
-  out), from the same SWR hooks as the pages, so it adds no requests. Add has Upload skill and Create a
+  (`sections/customize/CustomizeSidebarContent.tsx`), from the same SWR hooks as the pages, so it adds no requests. Add has Upload skill and Create a
   skill. Both are subpages under a Skills > Create breadcrumb
   (`sections/customize/CustomizePanel.tsx:CreatePage`, through
   `sections/customize/SkillCreatePages.tsx`): `/app/customize/skills/new`
@@ -48,14 +47,14 @@
   changes ask first. GitHub skills come in through a
   marketplace ([[#github-marketplaces]]). A row opens on
   a single click only, so the second click of a double-click on Install does
-  not open it (`sections/customize/CustomizeList.tsx:openOnSingleClick`). A custom skill
+  not open it (`sections/customize/CustomizeList.tsx:openOnSingleClick`). A skill
   opens at `/app/customize/skills/[id]` as a subpage (the `skills/(list)`
   layout keeps `CustomizeSkillsPage` mounted, and it renders the catalog or a
   subpage from the path, so search and data stay). A multi-skill plugin has no row: each skill of an installed
   plugin is a row with a plugin tag (a `BadgeButton` that opens the plugin;
   `groupSkills` returns `SkillListItem`s), and
   opens `MemberPluginDetailPage` as a subpage with `basePath` set to the
-  skill URL and `?skill=<path>`; a built-in opens a preview. A custom
+  skill URL and `?skill=<path>`. A custom
   skill's icon is a themed glyph picked from its name and description
   (`sections/customize/skillIcon.tsx`, which also owns a list item's key,
   icon, name and page for the catalog and the sidebar: `skillItemLink`). The Admin Panel lists custom skills
@@ -171,7 +170,7 @@
   plugin shows them as a Groups fact (`sections/skills/useSkillAudience.ts`),
   and Admin Skills and Admin Plugins have a group filter built from them
   (`sections/skills/GroupFilter.tsx`).
-  The Audience column shows the install setting of a published skill, else
+  The Audience column shows the install setting of a published skill or a built-in, else
   the owner's email (else "Only the owner") or "Shared with people or groups" from `public_permission`
   and the server's `is_personal`; share-detail arrays can be hidden, so empty
   arrays do not mean a skill is personal.
@@ -181,18 +180,27 @@
   show the server's text. The admin Skills page shows
   `SkillLimitUsersBanner` (`web/src/sections/skills/`) when
   `GET /plugins/users-over-limit` lists users: the first 10, then a count.
-- **Skill page.** A custom skill opens at `/app/customize/skills/[id]`
+- **Skill page.** A skill opens at `/app/customize/skills/[id]`
   (`sections/customize/CustomizeSkillPage.tsx`, a subpage under Skills;
   `/admin/skills/[id]` opens it in the admin panel): a header with the owner, the
   current and published versions, Share, a menu (Edit) and
   Install or Uninstall (`SkillInstallButton`); tabs
-  Overview, Contents and Versions (owners and editors only). Versions is a
+  Overview, Contents and Versions (owners and editors only). Overview is the
+  description beside the audience and group facts (`DetailOverview`); SKILL.md
+  is on Contents. A viewer's contents come from `GET /plugins/{id}/preview`. A
+  built-in is read-only (Overview and Contents, from the same preview route);
+  Customize lists only built-ins that chat can use, so no page shows an
+  unavailable one. A plugin's
+  skill (`MemberPluginDetailPage`, `?skill=<path>`) has the same read-only
+  Overview and Contents. Versions is a
   table; a row opens Contents at `?tab=contents&version=<id>`, and Contents has a
   version picker for owners and editors. An older version shows read-only, from
   `GET /plugins/{id}/versions/{version_id}`, with no Edit. The download button
   gets that version's stored ZIP from `GET /plugins/{id}/versions/{version_id}/bundle`
   (owners, editors and plugin managers, like the other version routes). Contents
-  (`web/src/sections/customize/SkillContentsTab.tsx`) shows the files beside a viewer; Edit, or `?edit=1`,
+  (`web/src/sections/customize/SkillContentsTab.tsx`) shows the files beside a viewer; all editing
+  inputs are one optional `edit` group, which the skill page passes only to an editor (a
+  built-in, a plugin's skill or a viewer gets the read-only tab); Edit, or `?edit=1`,
   edits SKILL.md as text (frontmatter `name` and `description`, then the
   instructions) and stages added and removed files. Save Version sends a PATCH,
   then each upload, then each removal, each with the version the step before
@@ -232,7 +240,7 @@
   shared with the Customize tab). The skill, integration and plugin pages share
   `sections/customize/CustomizeDetailLayout.tsx` (header, underline tabs, the
   breadcrumb subpage through `CustomizePanel`, and `DetailOverview`: the description beside
-  a `FactsCard`). Built-in skills keep a preview-only dialog.
+  a `FactsCard`).
 - **Access at import.** Multiple-ZIP upload accepts one set
   of sharing settings for the selection. The single-skill editor accepts
   sharing before creation. These use the same sharing checks as later edits.

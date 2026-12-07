@@ -41,7 +41,7 @@ import type {
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 import { useUser } from "@/providers/UserProvider";
-import { FactsCard } from "@/sections/customize/CustomizeDetailLayout";
+import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
 import CustomizePanel, {
   type DetailTab,
@@ -58,7 +58,6 @@ import SkillInstallButton, {
   useRequiredBadge,
 } from "@/sections/customize/SkillInstallButton";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
-import { SkillInstructionsPanel } from "@/sections/modals/SkillPreviewModal";
 
 const TABS = ["overview", "contents", "versions"] as const;
 
@@ -74,14 +73,15 @@ interface CustomizeSkillPageProps {
   from?: "customize" | "admin";
 }
 
-/** One custom skill: Overview, Contents and Versions. Edit opens the editor
- * on the same route with `?edit=1`. */
+/** One skill: Overview, Contents and, for an editor, Versions. Edit opens
+ * the editor on the same route with `?edit=1`. A built-in is read-only. */
 export default function CustomizeSkillPage({
   skillId,
   from = "customize",
 }: CustomizeSkillPageProps) {
   const t = useTranslations("customize.skillPage");
   const menuCopy = useTranslations("customize.skills.menu");
+  const sourceCopy = useTranslations("customize.catalog.groups");
   const nameInUseCopy = useNameInUseCopy();
   const skillsCrumb = useListCrumb("skills");
   const skillCopy = useTranslations("skills");
@@ -94,7 +94,9 @@ export default function CustomizeSkillPage({
   const list = useUserSkills();
   const enablement = usePluginEnablement(list.refresh);
   const deletion = usePluginDelete({ noun: "skill" });
-  const listed = list.data?.customs.find((item) => item.id === skillId);
+  const listed =
+    list.data?.customs.find((item) => item.id === skillId) ??
+    list.data?.builtins.find((item) => item.id === skillId);
   const requiredBadge = useRequiredBadge(listed);
   const isPlugin = listed?.kind === "plugin";
   const canEdit =
@@ -160,8 +162,6 @@ export default function CustomizeSkillPage({
       versionNumber: olderVersion.version_number,
       instructions: olderPreview.data.instructions_markdown,
       files: olderPreview.data.files,
-      editing: false,
-      shownVersionId: olderVersion.id,
     };
   const shownFiles = olderVersion ? (olderContents?.files ?? null) : files;
   const listHref =
@@ -268,8 +268,8 @@ export default function CustomizeSkillPage({
         {
           value: "overview",
           label: t("tabs.overview"),
-          // Overview shows who gets the skill and its SKILL.md, after a
-          // warning when another skill keeps its name.
+          // The description beside who gets the skill, after a warning
+          // when another skill keeps its name.
           content: (
             <Section gap={2} alignItems="stretch" height="auto">
               {skill.name_in_use && (
@@ -278,28 +278,13 @@ export default function CustomizeSkillPage({
                   title={nameInUseCopy(skill.name_in_use)}
                 />
               )}
-              <FactsCard facts={audience.facts(skill)} />
-              {instructions === undefined ? (
-                preview.error ? (
-                  <MessageCard
-                    variant="error"
-                    title={t("contents.loadFailed")}
-                  />
-                ) : (
-                  <IconLoader />
-                )
-              ) : (
-                <SkillInstructionsPanel
-                  instructionsMarkdown={
-                    instructions || t("overview.noDescription")
-                  }
-                  frontmatter={{
-                    name: skill.name,
-                    description: skill.description,
-                  }}
-                  onEdit={canChangeContent ? () => setEditing(true) : undefined}
-                />
-              )}
+              <DetailOverview
+                description={{
+                  label: t("overview.description"),
+                  text: skill.description || t("overview.noDescription"),
+                }}
+                facts={audience.facts(skill)}
+              />
             </Section>
           ),
         },
@@ -350,16 +335,25 @@ export default function CustomizeSkillPage({
                   versionNumber: canEdit ? skill.current_version_number : null,
                   instructions,
                   files,
-                  editing,
                 })}
-                detail={detail.data}
-                locked={locked}
-                onEditingChange={setEditing}
-                onDirtyChange={setContentsDirty}
-                confirmLeave={unsaved.requestLeave}
-                onSaved={refresh}
-                versions={versions.data}
-                onVersionChange={showVersion}
+                edit={
+                  canEdit && detail.data
+                    ? {
+                        detail: detail.data,
+                        locked,
+                        editing,
+                        onEditingChange: setEditing,
+                        onDirtyChange: setContentsDirty,
+                        confirmLeave: unsaved.requestLeave,
+                        onSaved: refresh,
+                        versions: versions.data,
+                        shownVersionId: olderContents
+                          ? requestedVersionId
+                          : null,
+                        onVersionChange: showVersion,
+                      }
+                    : undefined
+                }
               />
             ),
         },
@@ -393,7 +387,7 @@ export default function CustomizeSkillPage({
       trail={[skillsCrumb]}
       icon={skill ? skillIcon(skill) : undefined}
       title={skill?.name ?? t("title")}
-      description={meta}
+      description={skill?.source === "builtin" ? sourceCopy("builtin") : meta}
       badge={requiredBadge}
       loading={
         isPlugin ||

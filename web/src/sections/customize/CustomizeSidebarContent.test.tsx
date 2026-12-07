@@ -22,7 +22,7 @@ jest.mock("@/providers/UserProvider", () => ({
 
 afterEach(() => jest.restoreAllMocks());
 
-test("a built-in skill alone still leads to the installed view", async () => {
+test("an installed built-in skill is a row that opens its page", async () => {
   window.history.replaceState(null, "", "/app/customize/skills");
   mockFetch({
     "/api/plugins/chat-skills": [
@@ -43,10 +43,13 @@ test("a built-in skill alone still leads to the installed view", async () => {
   });
   render(<CustomizeSidebarContent />);
 
-  // The sidebar leaves built-ins out, so View all is the way to them.
+  expect(await screen.findByRole("link", { name: "pptx" })).toHaveAttribute(
+    "href",
+    "/app/customize/skills/pptx"
+  );
   expect(
-    await screen.findByRole("link", { name: /View all \(1\)/ })
-  ).toHaveAttribute("href", "/app/customize/skills/installed");
+    screen.queryByRole("link", { name: /View all/ })
+  ).not.toBeInTheDocument();
 });
 
 test("a dot marks an installed skill whose publish request waits for review", async () => {

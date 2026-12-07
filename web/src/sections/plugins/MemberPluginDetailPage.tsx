@@ -36,6 +36,7 @@ import {
   marketplacesHref,
   parsePluginPageTab,
   pluginHref,
+  pluginSkillHref,
   pluginsHref,
   skillHref,
   type PluginPagePath,
@@ -61,11 +62,11 @@ import SkillInstallButton, {
 } from "@/sections/customize/SkillInstallButton";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
-import { SkillInstructionsPanel } from "@/sections/modals/SkillPreviewModal";
 import UploadPluginFlow from "@/sections/plugins/UploadPluginFlow";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
+import SkillContentsTab from "@/sections/customize/SkillContentsTab";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import CustomizePanel, {
@@ -82,11 +83,11 @@ interface OverviewTabProps extends PluginTabProps {
   plugin: PluginDetail | null;
 }
 
-/** The header shows the description and the switch, and the tabs count the
- * skills, so the overview lists only the other facts, and why the switch is
- * disabled or the plugin is off. */
+/** The description beside the plugin's facts, with why the switch is
+ * disabled or the plugin is off. The tabs count the skills. */
 function OverviewTab({ entry, plugin }: OverviewTabProps) {
   const t = useTranslations("plugins.member.detail.overview");
+  const skillPageCopy = useTranslations("customize.skillPage.overview");
   const switchCopy = useTranslations("plugins.member.detail.switch");
   const customizeCopy = useTranslations("customize");
   const nameInUseCopy = useNameInUseCopy();
@@ -100,6 +101,10 @@ function OverviewTab({ entry, plugin }: OverviewTabProps) {
   const link = manifest?.homepage ?? manifest?.repository ?? null;
   return (
     <DetailOverview
+      description={{
+        label: skillPageCopy("description"),
+        text: entry.description || skillPageCopy("noDescription"),
+      }}
       facts={[
         blocked
           ? { label: switchCopy("title"), value: switchCopy(blocked) }
@@ -184,18 +189,19 @@ function IntegrationsTab({ plugin, onChanged }: IntegrationsTabProps) {
   );
 }
 
-interface PluginSkillInstructionsProps {
+interface PluginSkillContentsProps {
   pluginId: string;
   skill: PluginSkillSummary;
-  /** Why the skill cannot be edited here. */
-  editDisabledReason: string;
+  /** Where the skill changes: in a new upload of its plugin, or in GitHub. */
+  changeNote: string;
 }
 
-function PluginSkillInstructions({
+/** The skill page's Contents tab for one skill of a plugin, read-only. */
+function PluginSkillContents({
   pluginId,
   skill,
-  editDisabledReason,
-}: PluginSkillInstructionsProps) {
+  changeNote,
+}: PluginSkillContentsProps) {
   const t = useTranslations("plugins.member.detail.skills");
   const { data, error, isLoading } = useSWR<
     { instructions_markdown: string },
@@ -205,11 +211,18 @@ function PluginSkillInstructions({
   if (error || !data)
     return <MessageCard variant="error" title={t("readFailed")} />;
   return (
-    <SkillInstructionsPanel
-      instructionsMarkdown={data.instructions_markdown || t("noInstructions")}
-      frontmatter={{ name: skill.name, description: skill.description }}
-      editDisabledReason={editDisabledReason}
-    />
+    <Section gap={2} alignItems="stretch" height="auto">
+      <Text as="p" font="secondary-body" color="text-03">
+        {changeNote}
+      </Text>
+      <SkillContentsTab
+        name={skill.name}
+        description={skill.description}
+        versionNumber={null}
+        instructions={data.instructions_markdown}
+        files={[]}
+      />
+    </Section>
   );
 }
 
@@ -227,6 +240,8 @@ export default function MemberPluginDetailPage({
   const t = useTranslations("plugins.member.detail");
   const pageCopy = useTranslations("customize.pluginPage");
   const skillCopy = useTranslations("plugins.member.detail.skills");
+  const skillPageCopy = useTranslations("customize.skillPage");
+  const audience = useSkillAudience();
   const locale = useLocale();
   const marketplaceTitle = useMarketplaceTitle();
   const navigation = useNavigation();
@@ -303,9 +318,7 @@ export default function MemberPluginDetailPage({
                   <SkillsTab
                     plugin={plugin}
                     onOpenSkill={(target) =>
-                      navigation.go(
-                        `${base}?skill=${encodeURIComponent(target.path)}`
-                      )
+                      navigation.go(pluginSkillHref(base, target.path))
                     }
                   />
                 ),
@@ -388,6 +401,8 @@ export default function MemberPluginDetailPage({
 
   const tab = parsePluginPageTab(searchParams.get("tab"));
   const openSkillPath = searchParams.get("skill");
+  const skillTab =
+    searchParams.get("tab") === "contents" ? "contents" : "overview";
   const openSkill = openSkillPath
     ? plugin?.skills.find((candidate) => candidate.path === openSkillPath)
     : undefined;
@@ -428,6 +443,7 @@ export default function MemberPluginDetailPage({
       />
     );
 
+  // A plugin's skill has the skill page's Overview and Contents, read-only.
   if (entry && openSkill)
     return (
       <CustomizePanel
@@ -435,7 +451,6 @@ export default function MemberPluginDetailPage({
         current={{ label: openSkill.name, kind: skillCopy("kind") }}
         icon={skillIcon({ id: openSkill.path, ...openSkill })}
         title={openSkill.name}
-        description={openSkill.description}
         status={
           <Text as="p" font="secondary-body" color="text-03">
             {entry.marketplace
@@ -445,20 +460,50 @@ export default function MemberPluginDetailPage({
         }
         loading={false}
         error={false}
-      >
-        <PluginSkillInstructions
-          pluginId={pluginId}
-          skill={openSkill}
-          editDisabledReason={
-            entry.marketplace
-              ? skillCopy("editSynced", {
-                  repository:
-                    entry.marketplace.repository ?? entry.marketplace.name,
-                })
-              : skillCopy("editUploaded", { plugin: entry.name })
-          }
-        />
-      </CustomizePanel>
+        tabs={[
+          {
+            value: "overview",
+            label: skillPageCopy("tabs.overview"),
+            content: (
+              <DetailOverview
+                description={{
+                  label: skillPageCopy("overview.description"),
+                  text:
+                    openSkill.description ||
+                    skillPageCopy("overview.noDescription"),
+                }}
+                facts={audience.facts(entry.skill)}
+              />
+            ),
+          },
+          {
+            value: "contents",
+            label: skillPageCopy("tabs.contents"),
+            content: (
+              <PluginSkillContents
+                pluginId={pluginId}
+                skill={openSkill}
+                changeNote={
+                  entry.marketplace
+                    ? skillCopy("editSynced", {
+                        repository:
+                          entry.marketplace.repository ??
+                          entry.marketplace.name,
+                      })
+                    : skillCopy("editUploaded", { plugin: entry.name })
+                }
+              />
+            ),
+          },
+        ]}
+        tab={skillTab}
+        onTabChange={(next) =>
+          navigation.go(pluginSkillHref(base, openSkill.path, next), {
+            replace: true,
+            scroll: false,
+          })
+        }
+      />
     );
 
   return (
@@ -466,7 +511,6 @@ export default function MemberPluginDetailPage({
       trail={pluginTrail}
       icon={entry ? skillIcon(entry.skill) : SvgBlocks}
       title={entry?.name ?? t("title")}
-      description={entry?.description ?? undefined}
       badge={requiredBadge}
       loading={loading || skillOnlyId !== undefined}
       error={

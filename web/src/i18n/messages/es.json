@@ -15784,33 +15784,6 @@
           "configureButton": "Configurar acceso"
         }
       },
-      "preview": {
-        "closeButton": {
-          "label": "Cerrar"
-        },
-        "fallbackTitle": "Vista previa de la habilidad",
-        "instructions": {
-          "frontmatter": "Frontmatter",
-          "source": "Ver código fuente",
-          "rendered": "Ver formateado",
-          "edit": "Editar"
-        },
-        "loadError": {
-          "description": "No se pudieron cargar las instrucciones de esta habilidad.",
-          "title": "No se pudo cargar la habilidad"
-        },
-        "metadata": {
-          "createdBy": {
-            "label": "Creado por"
-          }
-        },
-        "noInstructions": {
-          "message": "No se encontraron instrucciones."
-        },
-        "unavailable": {
-          "title": "Habilidad no disponible"
-        }
-      },
       "share": {
         "backButton": {
           "label": "Atrás"
@@ -15994,9 +15967,6 @@
       "loadError": {
         "description": "Revisa la consola para más detalles e intenta actualizar la página.",
         "title": "No se pudieron cargar las habilidades"
-      },
-      "preview": {
-        "unavailableFallback": "Esta habilidad no está disponible actualmente."
       },
       "search": {
         "placeholder": "Buscar habilidades..."
@@ -16227,7 +16197,6 @@
         "skills": {
           "readAriaLabel": "Leer la habilidad {name}",
           "readFailed": "No se pudo leer esta habilidad.",
-          "noInstructions": "Esta habilidad no tiene instrucciones.",
           "kind": "Habilidad",
           "sourceUploaded": "Parte de {plugin} · Plugin subido",
           "sourceSynced": "Parte de {plugin} · Sincronizado desde GitHub",
@@ -16920,7 +16889,6 @@
       "access": {
         "required": "Obligatoria por tu administrador"
       },
-      "advanced": "Avanzado",
       "usedBy": {
         "title": "Usado por {count, plural, one {# plugin} other {# plugins}}",
         "open": "Abrir {name}"

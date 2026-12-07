@@ -57,24 +57,16 @@ interface InstalledListProps {
   tab: CustomizeTab;
   loading: boolean;
   items: InstalledItem[];
-  /** All the installed view holds, when it has more than `items`, such as
-   * built-in skills. @default items.length */
-  total?: number;
 }
 
 /** The first installed items of the open tab, then View all when there are
  * more. */
-function InstalledList({
-  tab,
-  loading,
-  items,
-  total = items.length,
-}: InstalledListProps) {
+function InstalledList({ tab, loading, items }: InstalledListProps) {
   const t = useTranslations("customize.installed");
   const pendingCopy = useTranslations("skills.modals.share.pendingReview");
   const navigation = useNavigation();
   const pathname = usePathname();
-  if (!loading && total === 0) return null;
+  if (!loading && items.length === 0) return null;
   return (
     <SidebarLayouts.Section title={t("title")}>
       {loading ? (
@@ -100,13 +92,13 @@ function InstalledList({
               {item.name}
             </SidebarTab>
           ))}
-          {total > Math.min(items.length, SIDEBAR_LIMIT) && (
+          {items.length > SIDEBAR_LIMIT && (
             <SidebarTab
               icon={SvgMoreHorizontal}
               {...navigation.linkTo(installedHref(tab))}
               selected={pathname === installedHref(tab)}
             >
-              {t("viewAll", { count: total })}
+              {t("viewAll", { count: items.length })}
             </SidebarTab>
           )}
         </>
@@ -137,24 +129,17 @@ function InstalledSkills() {
     <InstalledList
       tab="skills"
       loading={isLoading}
-      // Built-in skills are only in the installed view, where they open
-      // their preview.
-      total={items.length}
-      items={items
-        .filter(
-          (item) => item.type !== "skill" || item.skill.source !== "builtin"
-        )
-        .map(
-          (item): InstalledItem => ({
-            ...skillItemLink(item),
-            selected:
-              item.type === "skill"
-                ? pathname === skillHref(item.skill.id)
-                : pathname === skillHref(item.plugin.id) &&
-                  openSkill === item.entry.path,
-            pendingReview: item.type === "skill" && awaitsReview(item.skill),
-          })
-        )}
+      items={items.map(
+        (item): InstalledItem => ({
+          ...skillItemLink(item),
+          selected:
+            item.type === "skill"
+              ? pathname === skillHref(item.skill.id)
+              : pathname === skillHref(item.plugin.id) &&
+                openSkill === item.entry.path,
+          pendingReview: item.type === "skill" && awaitsReview(item.skill),
+        })
+      )}
     />
   );
 }

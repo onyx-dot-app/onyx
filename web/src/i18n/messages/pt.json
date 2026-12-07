@@ -15784,33 +15784,6 @@
           "configureButton": "Configurar acesso"
         }
       },
-      "preview": {
-        "closeButton": {
-          "label": "Fechar"
-        },
-        "fallbackTitle": "Pré-visualização da habilidade",
-        "instructions": {
-          "frontmatter": "Frontmatter",
-          "source": "Mostrar código-fonte",
-          "rendered": "Mostrar formatado",
-          "edit": "Editar"
-        },
-        "loadError": {
-          "description": "Não foi possível carregar as instruções desta habilidade.",
-          "title": "Falha ao carregar a habilidade"
-        },
-        "metadata": {
-          "createdBy": {
-            "label": "Criada por"
-          }
-        },
-        "noInstructions": {
-          "message": "Nenhuma instrução encontrada."
-        },
-        "unavailable": {
-          "title": "Habilidade indisponível"
-        }
-      },
       "share": {
         "backButton": {
           "label": "Voltar"
@@ -15994,9 +15967,6 @@
       "loadError": {
         "description": "Verifique o console para mais detalhes e tente atualizar a página.",
         "title": "Falha ao carregar as habilidades"
-      },
-      "preview": {
-        "unavailableFallback": "Esta habilidade está indisponível no momento."
       },
       "search": {
         "placeholder": "Pesquisar habilidades..."
@@ -16227,7 +16197,6 @@
         "skills": {
           "readAriaLabel": "Ler a habilidade {name}",
           "readFailed": "Não foi possível ler esta habilidade.",
-          "noInstructions": "Esta habilidade não tem instruções.",
           "kind": "Habilidade",
           "sourceUploaded": "Parte de {plugin} · Plugin enviado",
           "sourceSynced": "Parte de {plugin} · Sincronizado do GitHub",
@@ -16920,7 +16889,6 @@
       "access": {
         "required": "Obrigatória pelo seu administrador"
       },
-      "advanced": "Avançado",
       "usedBy": {
         "title": "Usado por {count, plural, one {# plugin} other {# plugins}}",
         "open": "Abrir {name}"

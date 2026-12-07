@@ -15784,33 +15784,6 @@
           "configureButton": "Configurer l’accès"
         }
       },
-      "preview": {
-        "closeButton": {
-          "label": "Fermer"
-        },
-        "fallbackTitle": "Aperçu de la compétence",
-        "instructions": {
-          "frontmatter": "Frontmatter",
-          "source": "Afficher la source",
-          "rendered": "Afficher le rendu",
-          "edit": "Modifier"
-        },
-        "loadError": {
-          "description": "Les instructions de cette compétence n’ont pas pu être chargées.",
-          "title": "Échec du chargement de la compétence"
-        },
-        "metadata": {
-          "createdBy": {
-            "label": "Créée par"
-          }
-        },
-        "noInstructions": {
-          "message": "Aucune instruction trouvée."
-        },
-        "unavailable": {
-          "title": "Compétence indisponible"
-        }
-      },
       "share": {
         "backButton": {
           "label": "Retour"
@@ -15994,9 +15967,6 @@
       "loadError": {
         "description": "Consultez la console pour plus de détails et essayez d'actualiser la page.",
         "title": "Échec du chargement des compétences"
-      },
-      "preview": {
-        "unavailableFallback": "Cette compétence est actuellement indisponible."
       },
       "search": {
         "placeholder": "Rechercher des compétences..."
@@ -16227,7 +16197,6 @@
         "skills": {
           "readAriaLabel": "Lire la compétence {name}",
           "readFailed": "Impossible de lire cette compétence.",
-          "noInstructions": "Cette compétence n’a pas d’instructions.",
           "kind": "Compétence",
           "sourceUploaded": "Fait partie de {plugin} · Plugin importé",
           "sourceSynced": "Fait partie de {plugin} · Synchronisé depuis GitHub",
@@ -16920,7 +16889,6 @@
       "access": {
         "required": "Imposée par votre administrateur"
       },
-      "advanced": "Avancé",
       "usedBy": {
         "title": "Utilisé par {count, plural, one {# plugin} other {# plugins}}",
         "open": "Ouvrir {name}"

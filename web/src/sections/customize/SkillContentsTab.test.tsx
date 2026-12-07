@@ -29,12 +29,17 @@ function Harness({ onSaved }: { onSaved: () => Promise<boolean> }) {
       versionNumber={1}
       instructions={detail.instructions_markdown}
       files={detail.files}
-      detail={detail}
-      editing={editing}
-      onEditingChange={setEditing}
-      onDirtyChange={() => {}}
-      confirmLeave={(leave) => leave()}
-      onSaved={onSaved}
+      edit={{
+        detail,
+        locked: false,
+        editing,
+        onEditingChange: setEditing,
+        onDirtyChange: () => {},
+        confirmLeave: (leave) => leave(),
+        onSaved,
+        shownVersionId: null,
+        onVersionChange: () => {},
+      }}
     />
   );
 }

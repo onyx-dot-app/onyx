@@ -10,6 +10,7 @@ import type { PluginNeed } from "@/lib/plugins/types";
 import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
+import messages from "@/i18n/messages/en.json";
 
 const PLUGIN_ID = "11111111-1111-4111-8111-111111111111";
 const NOT_FOUND = "This plugin is not available to you.";
@@ -314,7 +315,7 @@ test("the owner shares, uploads a new version and deletes the plugin from its pa
   ).toBe(true);
 });
 
-test("the Skills tab opens the instructions of one skill", async () => {
+test("a skill from the Skills tab opens with the skill page's Overview and Contents", async () => {
   window.history.replaceState(
     null,
     "",
@@ -347,7 +348,48 @@ test("the Skills tab opens the instructions of one skill", async () => {
     await screen.findByRole("button", { name: "Read the plan skill" })
   );
 
-  expect(await screen.findByText("Write the plan first.")).toBeInTheDocument();
+  // As on a skill page: the description on Overview, SKILL.md on Contents.
+  expect(
+    await screen.findByText(messages.customize.skillPage.overview.description)
+  ).toBeVisible();
+  expect(screen.getByText("Plan.")).toBeVisible();
+  expect(screen.getByText("Audience")).toBeVisible();
+  expect(screen.queryByText("Write the plan first.")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("tab", { name: "Contents" }));
+  expect(window.location.search).toBe("?skill=skills%2Fplan&tab=contents");
+  expect(await screen.findByText("Write the plan first.")).toBeVisible();
+  expect(
+    screen.getByText(
+      "Part of review-kit. To change it, upload a new version of review-kit."
+    )
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Edit" })
+  ).not.toBeInTheDocument();
+});
+
+test("the plugin's Overview shows its description beside its facts", async () => {
+  window.history.replaceState(null, "", `/app/customize/plugins/${PLUGIN_ID}`);
+  const plugin = customFixture({
+    id: PLUGIN_ID,
+    name: "review-kit",
+    description: "Reviews pull requests.",
+    kind: "plugin",
+    plugin: { manifest: null, skills: [], needs: [] },
+  });
+  mockFetch({
+    "/api/plugins": { builtins: [], customs: [{ ...plugin, plugin: null }] },
+    [`/api/plugins/${PLUGIN_ID}`]: plugin,
+  });
+  render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
+
+  const panel = await screen.findByRole("tabpanel");
+  expect(
+    within(panel).getByText(messages.customize.skillPage.overview.description)
+  ).toBeVisible();
+  expect(within(panel).getByText("Reviews pull requests.")).toBeVisible();
+  expect(screen.getAllByText("Reviews pull requests.")).toHaveLength(1);
 });
 
 test("a synced plugin says it changes in GitHub and hides restore and publish", async () => {

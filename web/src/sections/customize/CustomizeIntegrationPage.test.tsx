@@ -198,6 +198,35 @@ test("an integration with no access shows the reason and the owner", async () =>
   ).not.toBeInTheDocument();
 });
 
+test("Overview shows the description beside the facts, as a skill page does", async () => {
+  open(
+    makeMemberIntegration({
+      description: "Tracks issues.",
+      access: makeAccess({ owner_email: "ana@example.com" }),
+    })
+  );
+  const overview = messages.customize.skillPage.overview;
+  const description = await screen.findByText("Tracks issues.");
+  expect(description).toBeVisible();
+  expect(screen.getByText(overview.description)).toBeVisible();
+  // The facts show at once, with no Advanced fold, and the header holds no
+  // second copy of the description.
+  expect(screen.getByText(copy.overview.type)).toBeVisible();
+  expect(screen.getByText(copy.overview.owner)).toBeVisible();
+  expect(screen.getByText("ana@example.com")).toBeVisible();
+  expect(screen.getAllByText("Tracks issues.")).toHaveLength(1);
+  expect(
+    screen.queryByRole("button", { name: "Advanced" })
+  ).not.toBeInTheDocument();
+});
+
+test("an integration with no description says so", async () => {
+  open(makeMemberIntegration({ description: null }));
+  expect(
+    await screen.findByText(messages.customize.skillPage.overview.noDescription)
+  ).toBeVisible();
+});
+
 // ── Connection ───────────────────────────────────────────────────────────────
 
 test("Uninstall shows after the API key form connects", async () => {

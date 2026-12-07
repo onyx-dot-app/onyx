@@ -107,6 +107,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -133,6 +134,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -183,6 +185,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={onSaved}
@@ -242,6 +245,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -277,6 +281,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -314,6 +319,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -348,6 +354,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -392,6 +399,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -435,6 +443,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -472,6 +481,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -503,6 +513,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -527,6 +538,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -545,6 +557,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -573,6 +586,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -620,6 +634,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -663,6 +678,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -690,6 +706,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -720,6 +737,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -789,6 +807,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -820,6 +839,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -844,6 +864,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -894,6 +915,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -951,6 +973,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -1000,6 +1023,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -1045,6 +1069,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -1082,6 +1107,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -1101,6 +1127,7 @@ describe("ShareSkillModal", () => {
       <ShareSkillModal
         mode="edit"
         skillId="custom-1"
+        fallbackTitle="custom-1"
         open
         onClose={jest.fn()}
         onSaved={jest.fn()}
@@ -1134,6 +1161,7 @@ describe("ShareSkillModal", () => {
         <ShareSkillModal
           mode="edit"
           skillId="custom-1"
+          fallbackTitle="custom-1"
           open
           onClose={jest.fn()}
           onSaved={jest.fn()}

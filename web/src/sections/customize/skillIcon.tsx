@@ -220,6 +220,6 @@ export function skillItemLink(item: SkillListItem) {
         key: `${item.plugin.id}/${item.entry.path}`,
         icon: skillIcon({ id: item.entry.path, ...item.entry }),
         name: item.entry.name,
-        href: pluginSkillHref(item.plugin.id, item.entry.path),
+        href: pluginSkillHref(skillHref(item.plugin.id), item.entry.path),
       };
 }

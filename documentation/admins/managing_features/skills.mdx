@@ -27,7 +27,7 @@ See [Uploaded plugins](#uploaded-plugins). Open **Customize → Skills** in the 
 
 | Type         | Where it comes from            | What an admin can do                                                                    |
 | ------------ | ------------------------------ | --------------------------------------------------------------------------------------- |
-| **Built-in** | Shipped and maintained by Onyx | Preview its instructions and identify missing dependencies. Built-ins are not editable. |
+| **Built-in** | Shipped and maintained by Onyx | Open its page to read its instructions. Built-ins are not editable. |
 | **Custom**   | Created by an admin or user    | Edit, share, set installation policy, manage files, enable or disable, transfer ownership, or delete. |
 
 New custom Skills start private unless you configure access during creation or import. Share Skills with people, groups,
@@ -43,7 +43,8 @@ Chat uses only the Presentations built-in. The Skills list can also show other b
 Image generation, and one App Skill for each App a user has, such as Slack, Gmail or GitHub. Chat does not load them.
 It uses its own tools for search, browsing, images and Apps.
 
-An unavailable built-in remains visible to Admins with the reason it cannot be used.
+Onyx does not show a built-in Skill that is missing a dependency,
+such as Presentations on a deployment without chat sandboxes.
 Configure the missing dependency rather than uploading a custom Skill with the same slug.
 Chat offers built-in Skills only in a chat that has sandbox tools. These chats have none: a chat with several models,
 deep research, an incognito chat, a chat from Slack or Discord, and a chat of another user.
@@ -537,7 +538,7 @@ Onyx reports invalid bundles separately.
   </Accordion>
 
 <Accordion title="A built-in Skill is unavailable">
-  Open its preview to read the unavailable reason. **Presentations** needs chat sandboxes:
+  **Customize → Skills** shows only the built-in Skills that chat can use. **Presentations** needs chat sandboxes:
   ask the deployment operator to turn them on and to check that the sandbox runtime is ready. In chat,
   the Skill shows only in a chat that has sandbox tools. See [Built-in Skills](#built-in-skills).
   Built-in Skills cannot be replaced or enabled from the Skills editor.

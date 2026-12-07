@@ -15784,33 +15784,6 @@
           "configureButton": "إعداد الوصول"
         }
       },
-      "preview": {
-        "closeButton": {
-          "label": "إغلاق"
-        },
-        "fallbackTitle": "معاينة المهارة",
-        "instructions": {
-          "frontmatter": "البيانات الأمامية",
-          "source": "عرض المصدر",
-          "rendered": "عرض المنسّق",
-          "edit": "تعديل"
-        },
-        "loadError": {
-          "description": "تعذّر تحميل تعليمات هذه المهارة.",
-          "title": "فشل تحميل المهارة"
-        },
-        "metadata": {
-          "createdBy": {
-            "label": "أنشأها"
-          }
-        },
-        "noInstructions": {
-          "message": "لم يتم العثور على تعليمات."
-        },
-        "unavailable": {
-          "title": "المهارة غير متاحة"
-        }
-      },
       "share": {
         "backButton": {
           "label": "رجوع"
@@ -15994,9 +15967,6 @@
       "loadError": {
         "description": "راجع وحدة التحكم لمعرفة التفاصيل وحاول تحديث الصفحة.",
         "title": "فشل تحميل المهارات"
-      },
-      "preview": {
-        "unavailableFallback": "هذه المهارة غير متاحة حاليًا."
       },
       "search": {
         "placeholder": "البحث عن مهارات..."
@@ -16227,7 +16197,6 @@
         "skills": {
           "readAriaLabel": "قراءة المهارة {name}",
           "readFailed": "تعذّرت قراءة هذه المهارة.",
-          "noInstructions": "لا تحتوي هذه المهارة على تعليمات.",
           "kind": "مهارة",
           "sourceUploaded": "جزء من {plugin} · إضافة مرفوعة",
           "sourceSynced": "جزء من {plugin} · متزامن من GitHub",
@@ -16920,7 +16889,6 @@
       "access": {
         "required": "مطلوب من المسؤول"
       },
-      "advanced": "متقدم",
       "usedBy": {
         "title": "{count, plural, zero {لا تستخدمه أي إضافة} one {تستخدمه إضافة واحدة} two {تستخدمه إضافتان} few {تستخدمه # إضافات} many {تستخدمه # إضافة} other {تستخدمه # إضافة}}",
         "open": "فتح {name}"

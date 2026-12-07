@@ -15784,33 +15784,6 @@
           "configureButton": "액세스 설정"
         }
       },
-      "preview": {
-        "closeButton": {
-          "label": "닫기"
-        },
-        "fallbackTitle": "스킬 미리보기",
-        "instructions": {
-          "frontmatter": "프런트매터",
-          "source": "소스 보기",
-          "rendered": "렌더링 보기",
-          "edit": "편집"
-        },
-        "loadError": {
-          "description": "이 스킬의 지침을 불러올 수 없습니다.",
-          "title": "스킬을 불러오지 못했습니다"
-        },
-        "metadata": {
-          "createdBy": {
-            "label": "생성자"
-          }
-        },
-        "noInstructions": {
-          "message": "지침이 없습니다."
-        },
-        "unavailable": {
-          "title": "스킬 사용 불가"
-        }
-      },
       "share": {
         "backButton": {
           "label": "뒤로"
@@ -15994,9 +15967,6 @@
       "loadError": {
         "description": "자세한 내용은 콘솔을 확인하고 페이지를 새로고침해 보세요.",
         "title": "스킬을 불러오지 못했습니다"
-      },
-      "preview": {
-        "unavailableFallback": "이 스킬은 현재 사용할 수 없습니다."
       },
       "search": {
         "placeholder": "스킬 검색..."
@@ -16227,7 +16197,6 @@
         "skills": {
           "readAriaLabel": "{name} 스킬 읽기",
           "readFailed": "이 스킬을 읽을 수 없습니다.",
-          "noInstructions": "이 스킬에는 지침이 없습니다.",
           "kind": "스킬",
           "sourceUploaded": "{plugin}의 일부 · 업로드한 플러그인",
           "sourceSynced": "{plugin}의 일부 · GitHub에서 동기화됨",
@@ -16920,7 +16889,6 @@
       "access": {
         "required": "관리자가 필수로 지정"
       },
-      "advanced": "고급",
       "usedBy": {
         "title": "{count, plural, other {플러그인 #개}}에서 사용 중",
         "open": "{name} 열기"

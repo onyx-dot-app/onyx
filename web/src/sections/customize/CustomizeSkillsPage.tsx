@@ -37,13 +37,11 @@ import {
   type CatalogCard,
 } from "@/sections/customize/CustomizeList";
 import { skillItemLink } from "@/sections/customize/skillIcon";
-import SkillPreviewModal from "@/sections/modals/SkillPreviewModal";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import SkillReviewRequests from "@/sections/skills/SkillReviewRequests";
 
 export default function CustomizeSkillsPage() {
   const t = useTranslations("customize.skills");
-  const skillCopy = useTranslations("skills");
   const locale = useLocale();
   const navigation = useNavigation();
   const params = useParams<{ id?: string }>();
@@ -58,7 +56,6 @@ export default function CustomizeSkillsPage() {
   );
   const { data, error, isLoading, refresh } = useUserSkills();
   const [query, setQuery] = useState("");
-  const [preview, setPreview] = useState<Skill | null>(null);
 
   const chatBuiltInIds = useChatBuiltInSkillIds();
   const [turnedOn, setTurnedOn] = useState<Skill | null>(null);
@@ -83,7 +80,7 @@ export default function CustomizeSkillsPage() {
     : 0;
   const catalogCopy = useTranslations("customize.catalog");
   function skillCard(skill: Skill, withMarketplace: boolean): CatalogCard {
-    const { key, icon, name } = skillItemLink({ type: "skill", skill });
+    const { key, icon, name, href } = skillItemLink({ type: "skill", skill });
     return {
       id: key,
       icon,
@@ -102,7 +99,7 @@ export default function CustomizeSkillsPage() {
             })
           : skill.description,
       label: t("open", { name }),
-      onOpen: () => open(skill),
+      onOpen: () => navigation.go(href),
     };
   }
   function pluginSkillCard(
@@ -164,34 +161,6 @@ export default function CustomizeSkillsPage() {
   }));
   const openKind = data?.customs.find((skill) => skill.id === openId)?.kind;
 
-  function open(skill: Skill): void {
-    if (skill.source === "builtin") setPreview(skill);
-    else navigation.go(skillHref(skill.id));
-  }
-
-  const modals = (
-    <>
-      {turnedOn && (
-        <PluginTurnOnModal
-          plugin={turnedOn}
-          onClose={() => setTurnedOn(null)}
-        />
-      )}
-      <SkillPreviewModal
-        open={preview !== null}
-        skillId={preview?.id ?? null}
-        fallbackTitle={preview?.name}
-        unavailableReason={
-          preview && preview.source === "builtin" && !preview.is_available
-            ? (preview.unavailable_reason ??
-              skillCopy("page.preview.unavailableFallback"))
-            : null
-        }
-        onClose={() => setPreview(null)}
-      />
-    </>
-  );
-
   // A skill, a plugin's skill, the create pages and the installed list are
   // subpages in place of the catalog.
   if (creating) return <SkillCreatePages onImported={revalidate} />;
@@ -245,7 +214,12 @@ export default function CustomizeSkillsPage() {
       {canManageOrgSkills && !isAdmin && (
         <SkillReviewRequests onReviewed={revalidate} />
       )}
-      {modals}
+      {turnedOn && (
+        <PluginTurnOnModal
+          plugin={turnedOn}
+          onClose={() => setTurnedOn(null)}
+        />
+      )}
     </CustomizeCatalog>
   );
 }
