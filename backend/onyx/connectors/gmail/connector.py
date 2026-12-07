@@ -25,7 +25,9 @@ from onyx.connectors.gmail.collaborative_inbox import (
     GROUPS_SETTINGS_SCOPE_MISSING_MESSAGE,
     CollaborativeInboxLookup,
     get_rfc_message_id,
+    needs_groups_settings_scope,
 )
+from onyx.connectors.gmail.config import get_groups_to_index
 from onyx.connectors.google_utils.google_auth import get_google_creds
 from onyx.connectors.google_utils.google_utils import (
     PAGE_TOKEN_KEY,
@@ -635,10 +637,13 @@ class GmailConnector(
     def __init__(
         self,
         batch_size: int = INDEX_BATCH_SIZE,
+        index_collaborative_inboxes: bool = True,
         collaborative_inbox_groups: list[str] | None = None,
     ) -> None:
         self.batch_size = batch_size
-        self.collaborative_inbox_groups = collaborative_inbox_groups or []
+        self.inbox_groups_to_index = get_groups_to_index(
+            index_collaborative_inboxes, collaborative_inbox_groups
+        )
 
         self._creds: OAuthCredentials | ServiceAccountCredentials | None = None
         self._primary_admin_email: str | None = None
@@ -672,15 +677,18 @@ class GmailConnector(
     def inbox_lookup(self) -> CollaborativeInboxLookup:
         if self._inbox_lookup is None:
             self._inbox_lookup = CollaborativeInboxLookup(
-                self.creds, self.primary_admin_email, self.collaborative_inbox_groups
+                self.creds, self.primary_admin_email, self.inbox_groups_to_index
             )
         return self._inbox_lookup
 
     def validate_connector_settings(self) -> None:
-        if not self.collaborative_inbox_groups:
+        if not needs_groups_settings_scope(self.creds, self.inbox_groups_to_index):
             return
         if not self.inbox_lookup.has_settings_access():
             raise InsufficientPermissionsError(GROUPS_SETTINGS_SCOPE_MISSING_MESSAGE)
+        # Validation runs in a request, and discovery reads every group.
+        if self.inbox_groups_to_index is None:
+            return
         unusable_groups = self.inbox_lookup.get_groups_without_collaborative_inbox()
         if unusable_groups:
             raise ConnectorValidationError(
@@ -876,6 +884,7 @@ class GmailConnector(
     ) -> CheckpointOutput[GmailCheckpoint]:
         if not checkpoint.user_emails:
             checkpoint.user_emails = self._get_all_user_emails()
+            self.inbox_lookup.warn_of_listed_groups_without_delivery()
         try:
 
             def set_page_token(page_token: str | None) -> None:
@@ -1159,8 +1168,7 @@ class GmailConnector(
         """The group and the Message-ID in the id of a group document. None
         when the id does not name a group of this connector."""
         group_email, _, rfc_message_id = document_id.partition(":")
-        listed_groups = {email.lower() for email in self.collaborative_inbox_groups}
-        if group_email not in listed_groups or not rfc_message_id:
+        if not rfc_message_id or group_email not in self.inbox_lookup.group_emails:
             return None
         return group_email, rfc_message_id
 

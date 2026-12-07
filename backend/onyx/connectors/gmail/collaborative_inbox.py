@@ -1,5 +1,6 @@
 import re
 from collections.abc import Callable
+from datetime import datetime, timedelta, timezone
 from functools import cached_property
 from typing import Any
 
@@ -9,7 +10,7 @@ from google.oauth2.credentials import Credentials as OAuthCredentials
 from google.oauth2.service_account import Credentials as ServiceAccountCredentials
 from googleapiclient.errors import HttpError
 
-from onyx.connectors.gmail.models import GroupMembers, GroupRole
+from onyx.connectors.gmail.models import DiscoveredGroups, GroupMembers, GroupRole
 from onyx.connectors.google_utils.google_utils import (
     execute_paginated_retrieval,
     execute_single_retrieval,
@@ -22,6 +23,8 @@ from onyx.connectors.google_utils.resources import (
     get_impersonated_creds,
 )
 from onyx.connectors.google_utils.shared_constants import MISSING_SCOPES_ERROR_STR
+from onyx.key_value_store.factory import get_kv_store
+from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -33,6 +36,25 @@ GROUPS_SETTINGS_SCOPE_MISSING_MESSAGE = (
 )
 
 COLLABORATIVE_INBOX_FIELD = "enableCollaborativeInbox"
+# The Admin SDK alias for the calling admin's Workspace account. Unlike a domain
+# filter it covers every domain in the account.
+OWN_ACCOUNT = "my_customer"
+_GROUP_LIST_FIELDS = "nextPageToken, groups(email)"
+_DELIVERY_MEMBER_FIELDS = "nextPageToken, members(id, email, type)"
+_DELIVERY_SETTING_FIELD = "delivery_settings"
+_EACH_EMAIL_DELIVERY = "ALL_MAIL"
+# members.list does not return the delivery setting, so each member costs one
+# read. This bounds the reads for one group: past it with no answer, the group
+# counts as delivered.
+_MAX_MEMBERS_READ_FOR_DELIVERY = 50
+_MAX_UNDELIVERED_GROUPS_LOGGED = 20
+# Upper bound on the group addresses held and stored for one account. An address
+# measures about 125 bytes, so this holds the list near 12 MB.
+_MAX_DISCOVERED_GROUPS = 100_000
+_DISCOVERED_GROUPS_KV_KEY_PREFIX = "gmail_collaborative_inbox_groups:"
+# Discovery reads the settings of every group of the account, and Google allows
+# 100,000 settings reads a day by default.
+_DISCOVERED_GROUPS_MAX_AGE = timedelta(days=1)
 _GROUP_MEMBER_FIELDS = "nextPageToken, members(email, role, type)"
 _USER_MEMBER_TYPE = "USER"
 # Every user of the Workspace account, as one member.
@@ -102,6 +124,135 @@ def is_collaborative_inbox(
         settings_service, group_email, COLLABORATIVE_INBOX_FIELD
     )
     return settings is not None and has_collaborative_inbox(settings)
+
+
+def needs_groups_settings_scope(
+    creds: ServiceAccountCredentials | OAuthCredentials,
+    group_emails_to_index: list[str] | None,
+) -> bool:
+    """Whether indexing these groups needs the Groups settings scope. None
+    stands for every Collaborative Inbox group of the account."""
+    if group_emails_to_index is None:
+        # An OAuth credential cannot get the scope, so it indexes no group mail.
+        return isinstance(creds, ServiceAccountCredentials)
+    return bool(group_emails_to_index)
+
+
+def discover_collaborative_inbox_groups(
+    settings_service: GroupsSettingsService,
+    admin_service: AdminService,
+    primary_admin_email: str,
+    check_deadline: Callable[[], None] | None = None,
+) -> DiscoveredGroups:
+    """Every Collaborative Inbox group of the Workspace account, cached in the
+    key-value store. `check_deadline` runs for each group and raises to stop a
+    long read."""
+    kv_store = get_kv_store()
+    kv_key = _DISCOVERED_GROUPS_KV_KEY_PREFIX + primary_admin_email.lower()
+    try:
+        stored = DiscoveredGroups.model_validate(kv_store.load(kv_key))
+    except KvKeyNotFoundError:
+        stored = None
+    now = datetime.now(timezone.utc)
+    if stored is not None and now - stored.discovered_at < _DISCOVERED_GROUPS_MAX_AGE:
+        return stored
+
+    mailbox_domain = _get_mailbox_domain(primary_admin_email)
+    group_emails: list[str] = []
+    group_emails_without_delivery: list[str] = []
+    for group in execute_paginated_retrieval(
+        retrieval_function=admin_service.groups().list,  # ty: ignore[unresolved-attribute]
+        list_key="groups",
+        customer=OWN_ACCOUNT,
+        fields=_GROUP_LIST_FIELDS,
+    ):
+        if check_deadline is not None:
+            check_deadline()
+        group_email = group["email"].lower()
+        if not is_collaborative_inbox(settings_service, group_email):
+            continue
+        group_emails.append(group_email)
+        if len(group_emails) > _MAX_DISCOVERED_GROUPS:
+            raise RuntimeError(
+                f"The Workspace account of {primary_admin_email} has more than "
+                f"{_MAX_DISCOVERED_GROUPS} Collaborative Inbox groups"
+            )
+        if not has_member_with_each_email_delivery(
+            admin_service, group_email, mailbox_domain
+        ):
+            group_emails_without_delivery.append(group_email)
+
+    logger.info(
+        "Found %d Collaborative Inbox groups for %s",
+        len(group_emails),
+        primary_admin_email,
+    )
+    _warn_of_groups_without_delivery(group_emails_without_delivery)
+    discovered = DiscoveredGroups(group_emails=group_emails, discovered_at=now)
+    kv_store.store(kv_key, discovered.model_dump(mode="json"))
+    return discovered
+
+
+def _get_mailbox_domain(primary_admin_email: str) -> str:
+    """The domain whose mailboxes the connector reads."""
+    return primary_admin_email.split("@")[-1].lower()
+
+
+def _warn_of_groups_without_delivery(group_emails: list[str]) -> None:
+    if not group_emails:
+        return
+    logger.warning(
+        "%d Collaborative Inbox groups have no member that gets each message "
+        "by email, so their mail is not indexed: %s",
+        len(group_emails),
+        ", ".join(group_emails[:_MAX_UNDELIVERED_GROUPS_LOGGED]),
+    )
+
+
+def has_member_with_each_email_delivery(
+    admin_service: AdminService, group_email: str, mailbox_domain: str
+) -> bool:
+    """Whether a direct member in `mailbox_domain` gets each message by email,
+    so a mailbox the connector reads holds a copy. A nested group counts by its
+    own setting. True when the members read cannot decide."""
+    members_read = 0
+    for member in execute_paginated_retrieval(
+        retrieval_function=admin_service.members().list,  # ty: ignore[unresolved-attribute]
+        list_key="members",
+        groupKey=group_email,
+        fields=_DELIVERY_MEMBER_FIELDS,
+    ):
+        member_type = member.get("type")
+        # The directory gives every user of the account as one member with no
+        # delivery setting to read.
+        if member_type == _ACCOUNT_MEMBER_TYPE:
+            return True
+        member_email = member.get("email", "").lower()
+        if member_type == _USER_MEMBER_TYPE and not member_email.endswith(
+            f"@{mailbox_domain}"
+        ):
+            continue
+        if members_read == _MAX_MEMBERS_READ_FOR_DELIVERY:
+            return True
+        members_read += 1
+        try:
+            membership = next(
+                execute_single_retrieval(
+                    retrieval_function=admin_service.members().get,  # ty: ignore[unresolved-attribute]
+                    groupKey=group_email,
+                    memberKey=member["id"],
+                    fields=_DELIVERY_SETTING_FIELD,
+                )
+            )
+        except HttpError as e:
+            # A member can leave the group after the listing.
+            if e.resp.status != 404:
+                raise
+            logger.warning("%s left %s: %s", member_email, group_email, e)
+            continue
+        if membership.get(_DELIVERY_SETTING_FIELD) == _EACH_EMAIL_DELIVERY:
+            return True
+    return False
 
 
 def get_group_members(
@@ -191,13 +342,19 @@ class CollaborativeInboxLookup:
         self,
         creds: ServiceAccountCredentials | OAuthCredentials,
         primary_admin_email: str,
-        group_emails: list[str],
+        listed_group_emails: list[str] | None,
     ) -> None:
+        """`listed_group_emails` None: every Collaborative Inbox group of the
+        account, as discovery finds them."""
         self._creds = creds
         self._primary_admin_email = primary_admin_email
-        self._group_emails = frozenset(email.lower() for email in group_emails)
-        # None when the address is not a Collaborative Inbox group, or when the
-        # credential cannot read group settings.
+        self._listed_group_emails = (
+            None
+            if listed_group_emails is None
+            else frozenset(email.lower() for email in listed_group_emails)
+        )
+        # None when the address is not a Collaborative Inbox group, when the
+        # credential cannot read group settings, or when the group was deleted.
         self._members_by_group: dict[str, GroupMembers | None] = {}
 
     @cached_property
@@ -210,16 +367,43 @@ class CollaborativeInboxLookup:
             GoogleService.ADMIN, self._creds, self._primary_admin_email
         )
 
+    @cached_property
+    def group_emails(self) -> frozenset[str]:
+        if self._listed_group_emails is not None:
+            return self._listed_group_emails
+        if self._settings_service is None:
+            return frozenset()
+        return frozenset(
+            discover_collaborative_inbox_groups(
+                self._settings_service, self._admin_service, self._primary_admin_email
+            ).group_emails
+        )
+
     def has_settings_access(self) -> bool:
         return self._settings_service is not None
+
+    def warn_of_listed_groups_without_delivery(self) -> None:
+        # Discovery warns of the groups it finds.
+        if self._listed_group_emails is None:
+            return
+        mailbox_domain = _get_mailbox_domain(self._primary_admin_email)
+        _warn_of_groups_without_delivery(
+            [
+                group_email
+                for group_email in sorted(self._listed_group_emails)
+                if not has_member_with_each_email_delivery(
+                    self._admin_service, group_email, mailbox_domain
+                )
+            ]
+        )
 
     def get_group(self, message: dict[str, Any], mailbox_email: str) -> str | None:
         """The Collaborative Inbox group that delivered this copy of the
         message, when the mailbox belongs to the group. Any sender can set the
         headers, so they alone do not make a copy group mail."""
-        if not self._group_emails:
+        if not self.group_emails:
             return None
-        group_email = get_delivering_group(message, self._group_emails)
+        group_email = get_delivering_group(message, self.group_emails)
         if group_email is None:
             return None
         return group_email if self._is_member(group_email, mailbox_email) else None
@@ -227,14 +411,14 @@ class CollaborativeInboxLookup:
     def get_groups_of_member(self, mailbox_email: str) -> list[str]:
         return [
             group_email
-            for group_email in sorted(self._group_emails)
+            for group_email in sorted(self.group_emails)
             if self._is_member(group_email, mailbox_email)
         ]
 
     def get_groups_without_collaborative_inbox(self) -> list[str]:
         return [
             group_email
-            for group_email in sorted(self._group_emails)
+            for group_email in sorted(self.group_emails)
             if self._get_members(group_email) is None
         ]
 
@@ -256,8 +440,18 @@ class CollaborativeInboxLookup:
     def _read_members(self, group_email: str) -> GroupMembers | None:
         if self._settings_service is None:
             return None
-        if not is_collaborative_inbox(self._settings_service, group_email):
+        # Discovery already read the setting of the groups it found.
+        if self._listed_group_emails is not None and not is_collaborative_inbox(
+            self._settings_service, group_email
+        ):
             return None
-        return get_group_members(
-            self._admin_service, group_email, include_nested_groups=True
-        )
+        try:
+            return get_group_members(
+                self._admin_service, group_email, include_nested_groups=True
+            )
+        except HttpError as e:
+            # A group can be deleted after it was discovered or validated.
+            if e.resp.status != 404:
+                raise
+            logger.warning("%s is no longer a group: %s", group_email, e)
+            return None

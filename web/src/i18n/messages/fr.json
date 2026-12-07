@@ -3065,9 +3065,13 @@
         "gmail": {
           "description": "Configurer le connecteur Gmail",
           "fields": {
+            "index_collaborative_inboxes": {
+              "label": "Indexer les boîtes de réception collaboratives",
+              "description": "Indexe une seule fois par groupe les e-mails des groupes Google Groupes dont la boîte de réception collaborative est activée. Si les autorisations sont synchronisées avec Gmail, les personnes autorisées à voir les conversations d'un groupe peuvent trouver ses e-mails. Nécessite un compte de service disposant de l'autorisation des paramètres de groupes."
+            },
             "collaborative_inbox_groups": {
               "label": "Groupes avec boîte de réception collaborative",
-              "description": "Saisissez les adresses des groupes Google Groupes dont la boîte de réception collaborative est activée. Les e-mails de chaque groupe sont indexés une seule fois. Si les autorisations sont synchronisées avec Gmail, les personnes autorisées à voir les conversations du groupe peuvent les trouver. Nécessite un compte de service disposant de l'autorisation des paramètres des groupes."
+              "description": "Pour n'indexer que certains groupes, saisissez leurs adresses. Laissez ce champ vide pour indexer tous les groupes avec boîte de réception collaborative de votre Google Workspace."
             }
           }
         },

@@ -3,11 +3,14 @@ setting allows. A group that no longer qualifies or has an unknown setting gets
 none, and one that cannot be read fails alone."""
 
 import json
+from datetime import datetime, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import httplib2
 import pytest
+from google.oauth2.credentials import Credentials as OAuthCredentials
+from google.oauth2.service_account import Credentials as ServiceAccountCredentials
 from googleapiclient.errors import HttpError
 
 from ee.onyx.db.external_perm import ExternalUserGroup
@@ -17,6 +20,7 @@ from ee.onyx.external_permissions.models import SyncEntityFailure
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.exceptions import InsufficientPermissionsError
 from onyx.connectors.gmail.connector import GmailConnector
+from onyx.connectors.gmail.models import DiscoveredGroups
 from onyx.db.enums import SyncEntityKind
 
 _GROUP = "support@example.com"
@@ -109,16 +113,21 @@ class _Directory:
         return self.admin_service.users.return_value.list.call_count
 
     def sync(
-        self, has_settings_scope: bool = True
+        self,
+        has_settings_scope: bool = True,
+        config: dict[str, Any] | None = None,
+        creds_class: type = ServiceAccountCredentials,
     ) -> list[ExternalUserGroup | SyncEntityFailure]:
         cc_pair = MagicMock()
         cc_pair.connector.source = DocumentSource.GMAIL
-        cc_pair.connector.connector_specific_config = {
-            "collaborative_inbox_groups": list(self.settings_by_group)
-        }
+        cc_pair.connector.connector_specific_config = (
+            {"collaborative_inbox_groups": list(self.settings_by_group)}
+            if config is None
+            else config
+        )
 
         def load_credentials(connector: GmailConnector, _: dict[str, Any]) -> None:
-            connector._creds = MagicMock()
+            connector._creds = MagicMock(spec=creds_class)
             connector._primary_admin_email = "admin@example.com"
 
         with (
@@ -299,8 +308,34 @@ def test_sync_fails_without_the_settings_scope() -> None:
         directory.sync(has_settings_scope=False)
 
 
-def test_sync_makes_no_call_without_listed_groups() -> None:
+def test_sync_makes_no_call_when_the_connector_indexes_no_group() -> None:
     directory = _Directory({})
 
-    assert directory.sync() == []
+    assert directory.sync(config={"index_collaborative_inboxes": False}) == []
     directory.load_credentials.assert_not_called()
+
+
+def test_sync_without_a_list_syncs_every_discovered_group() -> None:
+    directory = _Directory({_GROUP: _settings("ALL_OWNERS_CAN_VIEW")})
+
+    with patch.object(
+        group_sync,
+        "discover_collaborative_inbox_groups",
+        return_value=DiscoveredGroups(
+            group_emails=[_GROUP], discovered_at=datetime.now(timezone.utc)
+        ),
+    ):
+        groups = directory.sync(config={})
+
+    assert groups == [ExternalUserGroup(id=_GROUP, user_emails=[_OWNER])]
+    with pytest.raises(InsufficientPermissionsError, match="apps.groups.settings"):
+        directory.sync(config={}, has_settings_scope=False)
+
+
+def test_sync_without_a_list_yields_nothing_for_an_oauth_credential() -> None:
+    directory = _Directory({})
+
+    with patch.object(group_sync, "discover_collaborative_inbox_groups") as discover:
+        assert directory.sync(config={}, creds_class=OAuthCredentials) == []
+
+    discover.assert_not_called()

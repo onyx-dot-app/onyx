@@ -5,12 +5,14 @@ mailbox outside the group."""
 import json
 from base64 import urlsafe_b64encode
 from collections.abc import Iterator
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import httplib2
 import pytest
 from google.auth.exceptions import RefreshError
+from google.oauth2.credentials import Credentials as OAuthCredentials
 from google.oauth2.service_account import Credentials as ServiceAccountCredentials
 from googleapiclient.errors import HttpError
 
@@ -26,9 +28,11 @@ from onyx.connectors.gmail import connector as gmail_connector_module
 from onyx.connectors.gmail.collaborative_inbox import (
     CollaborativeInboxLookup,
     build_groups_settings_service,
+    discover_collaborative_inbox_groups,
     get_delivering_group,
     get_group_members,
     get_rfc_message_id,
+    has_member_with_each_email_delivery,
     is_collaborative_inbox,
 )
 from onyx.connectors.gmail.config import GmailConnectorConfig
@@ -37,7 +41,7 @@ from onyx.connectors.gmail.connector import (
     thread_to_document,
     thread_to_documents,
 )
-from onyx.connectors.gmail.models import GroupMembers, GroupRole
+from onyx.connectors.gmail.models import DiscoveredGroups, GroupMembers, GroupRole
 from onyx.connectors.google_utils.resources import GoogleService
 from onyx.connectors.google_utils.shared_constants import MISSING_SCOPES_ERROR_STR
 from onyx.connectors.models import (
@@ -48,6 +52,7 @@ from onyx.connectors.models import (
 )
 from onyx.db.models import Document as DBDocument
 from onyx.indexing.indexing_pipeline import get_docs_to_update
+from onyx.key_value_store.interface import KvKeyNotFoundError
 
 _GROUP = "support@example.com"
 _OTHER_GROUP = "legal@example.com"
@@ -109,6 +114,11 @@ def group_api(monkeypatch: pytest.MonkeyPatch) -> Iterator[MagicMock]:
             collaborative_inbox, "is_collaborative_inbox", api.is_collaborative_inbox
         ),
         patch.object(collaborative_inbox, "get_group_members", api.get_group_members),
+        patch.object(
+            collaborative_inbox,
+            "has_member_with_each_email_delivery",
+            return_value=True,
+        ),
         patch.object(collaborative_inbox, "get_google_service"),
     ):
         yield api
@@ -254,7 +264,7 @@ def test_lookup_ignores_a_group_without_collaborative_inbox(
     group_api.get_group_members.assert_not_called()
 
 
-def test_lookup_makes_no_google_call_without_listed_groups(
+def test_lookup_makes_no_google_call_when_it_indexes_no_group(
     group_api: MagicMock,
 ) -> None:
     lookup = _lookup(group_emails=[])
@@ -814,10 +824,43 @@ def test_validation_fails_when_the_credential_lacks_the_settings_scope(
     with pytest.raises(InsufficientPermissionsError, match="apps.groups.settings"):
         _group_mail_connector().validate_connector_settings()
 
-    # No listed group, nothing to check: no token is requested.
+    # Every group of the account needs the scope too.
+    connector = GmailConnector()
+    connector._creds = MagicMock(spec=ServiceAccountCredentials)
+    connector._primary_admin_email = "admin@example.com"
+    with pytest.raises(InsufficientPermissionsError, match="apps.groups.settings"):
+        connector.validate_connector_settings()
+
+    # An OAuth credential cannot get the scope, so it indexes no group mail.
+    connector = GmailConnector()
+    connector._creds = MagicMock(spec=OAuthCredentials)
+    connector._primary_admin_email = "admin@example.com"
+    connector.validate_connector_settings()
+    assert connector.inbox_lookup.group_emails == frozenset()
+
+    # No group mail, nothing to check: no token is requested.
     group_api.build_groups_settings_service.reset_mock()
-    GmailConnector().validate_connector_settings()
+    connector = GmailConnector(index_collaborative_inboxes=False)
+    connector._creds = MagicMock(spec=ServiceAccountCredentials)
+    connector.validate_connector_settings()
     group_api.build_groups_settings_service.assert_not_called()
+
+
+def test_validation_reads_no_group_when_it_indexes_every_group(
+    group_api: MagicMock,
+) -> None:
+    """Validation runs in a request, and discovery reads every group."""
+    connector = GmailConnector()
+    connector._creds = MagicMock(spec=ServiceAccountCredentials)
+    connector._primary_admin_email = "admin@example.com"
+
+    with patch.object(
+        collaborative_inbox, "discover_collaborative_inbox_groups"
+    ) as discover:
+        connector.validate_connector_settings()
+
+    discover.assert_not_called()
+    group_api.is_collaborative_inbox.assert_not_called()
 
 
 def test_config_normalizes_group_addresses() -> None:
@@ -835,3 +878,324 @@ def test_config_normalizes_group_addresses() -> None:
 
     with pytest.raises(ValueError, match="Enter each group as an email address"):
         GmailConnectorConfig.model_validate({"collaborative_inbox_groups": ["support"]})
+
+
+class _FakeKvStore:
+    def __init__(self) -> None:
+        self.values: dict[str, Any] = {}
+
+    def load(self, key: str) -> Any:
+        if key not in self.values:
+            raise KvKeyNotFoundError
+        return self.values[key]
+
+    def store(self, key: str, val: Any) -> None:
+        self.values[key] = val
+
+
+def _discovered(group_emails: list[str]) -> DiscoveredGroups:
+    return DiscoveredGroups(
+        group_emails=group_emails, discovered_at=datetime.now(timezone.utc)
+    )
+
+
+def _directory_with_groups(group_emails: list[str]) -> MagicMock:
+    admin_service = MagicMock()
+    admin_service.groups.return_value.list.return_value.execute.return_value = {
+        "groups": [{"email": email} for email in group_emails]
+    }
+    return admin_service
+
+
+def test_discovery_keeps_the_collaborative_inbox_groups_for_a_day() -> None:
+    kv_store = _FakeKvStore()
+    admin_service = _directory_with_groups(["Support@Example.com", _OTHER_GROUP])
+
+    def discover() -> list[str]:
+        return discover_collaborative_inbox_groups(
+            MagicMock(), admin_service, "Admin@example.com"
+        ).group_emails
+
+    with (
+        patch.object(collaborative_inbox, "get_kv_store", return_value=kv_store),
+        patch.object(
+            collaborative_inbox,
+            "is_collaborative_inbox",
+            side_effect=lambda _, group_email: group_email == _GROUP,
+        ) as is_inbox,
+        patch.object(
+            collaborative_inbox,
+            "has_member_with_each_email_delivery",
+            return_value=True,
+        ),
+    ):
+        assert discover() == [_GROUP]
+        assert is_inbox.call_count == 2
+
+        # The stored answer serves the next run without a settings read.
+        assert discover() == [_GROUP]
+        assert is_inbox.call_count == 2
+
+        (kv_key,) = kv_store.values
+        assert kv_key.endswith(":admin@example.com")
+        stored = DiscoveredGroups.model_validate(kv_store.values[kv_key])
+        stored.discovered_at -= timedelta(days=1, seconds=1)
+        kv_store.values[kv_key] = stored.model_dump(mode="json")
+        assert discover() == [_GROUP]
+        assert is_inbox.call_count == 4
+
+
+def test_discovery_stores_nothing_past_its_group_limit() -> None:
+    kv_store = _FakeKvStore()
+
+    with (
+        patch.object(collaborative_inbox, "get_kv_store", return_value=kv_store),
+        patch.object(collaborative_inbox, "is_collaborative_inbox", return_value=True),
+        patch.object(
+            collaborative_inbox,
+            "has_member_with_each_email_delivery",
+            return_value=True,
+        ),
+        patch.object(collaborative_inbox, "_MAX_DISCOVERED_GROUPS", 1),
+        pytest.raises(RuntimeError, match="more than 1 Collaborative Inbox groups"),
+    ):
+        discover_collaborative_inbox_groups(
+            MagicMock(),
+            _directory_with_groups([_GROUP, _OTHER_GROUP]),
+            "admin@example.com",
+        )
+
+    assert kv_store.values == {}
+
+
+def test_discovery_logs_the_groups_that_deliver_to_no_mailbox() -> None:
+    with (
+        patch.object(collaborative_inbox, "get_kv_store", return_value=_FakeKvStore()),
+        patch.object(collaborative_inbox, "is_collaborative_inbox", return_value=True),
+        patch.object(
+            collaborative_inbox,
+            "has_member_with_each_email_delivery",
+            side_effect=lambda _, group_email, __: group_email == _GROUP,
+        ),
+        patch.object(collaborative_inbox.logger, "warning") as warning,
+    ):
+        discovered = discover_collaborative_inbox_groups(
+            MagicMock(),
+            _directory_with_groups([_GROUP, _OTHER_GROUP]),
+            "admin@example.com",
+        )
+
+    # A group that no mailbox gets mail from is still indexed as group mail.
+    assert discovered.group_emails == [_GROUP, _OTHER_GROUP]
+    (logged,) = warning.call_args_list
+    assert logged.args[1:] == (1, _OTHER_GROUP)
+
+
+def test_lookup_logs_the_listed_groups_that_deliver_to_no_mailbox(
+    group_api: MagicMock,  # noqa: ARG001
+) -> None:
+    with (
+        patch.object(
+            collaborative_inbox,
+            "has_member_with_each_email_delivery",
+            side_effect=lambda _, group_email, __: group_email == _GROUP,
+        ) as has_delivery,
+        patch.object(collaborative_inbox.logger, "warning") as warning,
+    ):
+        _lookup([_GROUP, _OTHER_GROUP]).warn_of_listed_groups_without_delivery()
+        (logged,) = warning.call_args_list
+        assert logged.args[1:] == (1, _OTHER_GROUP)
+
+        # Discovery warns of the groups it finds, so the lookup reads none.
+        has_delivery.reset_mock()
+        CollaborativeInboxLookup(
+            MagicMock(), "admin@example.com", None
+        ).warn_of_listed_groups_without_delivery()
+        has_delivery.assert_not_called()
+
+
+def test_validation_reads_no_delivery_setting(group_api: MagicMock) -> None:  # noqa: ARG001
+    """Validation runs in a request, and a delivery read costs a call per
+    member."""
+    with patch.object(
+        collaborative_inbox, "has_member_with_each_email_delivery"
+    ) as has_delivery:
+        _group_mail_connector([_GROUP, _OTHER_GROUP]).validate_connector_settings()
+
+    has_delivery.assert_not_called()
+
+
+def _directory_with_deliveries(
+    members: list[dict[str, str]], delivery_by_member_id: dict[str, str]
+) -> MagicMock:
+    admin_service = MagicMock()
+    admin_service.members.return_value.list.return_value.execute.return_value = {
+        "members": members
+    }
+
+    def get_member(memberKey: str, **_: Any) -> MagicMock:
+        request = MagicMock()
+        request.execute.return_value = {
+            "delivery_settings": delivery_by_member_id[memberKey]
+        }
+        return request
+
+    admin_service.members.return_value.get.side_effect = get_member
+    return admin_service
+
+
+@pytest.mark.parametrize(
+    ("members", "delivery_by_member_id", "expected"),
+    [
+        # Only a member with a mailbox that the connector reads counts.
+        (
+            [
+                {"id": "1", "email": "digest@example.com", "type": "USER"},
+                {"id": "2", "email": "partner@other.com", "type": "USER"},
+            ],
+            {"1": "DIGEST", "2": "ALL_MAIL"},
+            False,
+        ),
+        (
+            [
+                {"id": "1", "email": "none@example.com", "type": "USER"},
+                {"id": "2", "email": "Each@Example.com", "type": "USER"},
+            ],
+            {"1": "NONE", "2": "ALL_MAIL"},
+            True,
+        ),
+        # A nested group counts by its own setting.
+        (
+            [{"id": "1", "email": "tier2@example.com", "type": "GROUP"}],
+            {"1": "ALL_MAIL"},
+            True,
+        ),
+        (
+            [{"id": "1", "email": "tier2@example.com", "type": "GROUP"}],
+            {"1": "NONE"},
+            False,
+        ),
+        # Every user of the account as one member has no setting to read.
+        ([{"id": "C01", "type": "CUSTOMER"}], {}, True),
+        ([], {}, False),
+    ],
+)
+def test_delivery_needs_a_member_that_gets_each_email(
+    members: list[dict[str, str]],
+    delivery_by_member_id: dict[str, str],
+    expected: bool,
+) -> None:
+    admin_service = _directory_with_deliveries(members, delivery_by_member_id)
+
+    assert (
+        has_member_with_each_email_delivery(admin_service, _GROUP, "example.com")
+        is expected
+    )
+
+
+def test_delivery_read_skips_a_member_that_left_after_the_listing() -> None:
+    admin_service = _directory_with_deliveries(
+        [
+            {"id": "1", "email": "left@example.com", "type": "USER"},
+            {"id": "2", "email": "each@example.com", "type": "USER"},
+        ],
+        {"2": "ALL_MAIL"},
+    )
+    get_member = admin_service.members.return_value.get.side_effect
+
+    def get_member_or_404(memberKey: str, **kwargs: Any) -> MagicMock:
+        if memberKey == "1":
+            request = MagicMock()
+            request.execute.side_effect = _http_error(404)
+            return request
+        return get_member(memberKey, **kwargs)
+
+    admin_service.members.return_value.get.side_effect = get_member_or_404
+
+    assert has_member_with_each_email_delivery(admin_service, _GROUP, "example.com")
+
+
+def test_delivery_counts_as_given_when_the_members_read_cannot_decide() -> None:
+    members = [
+        {"id": str(i), "email": f"user{i}@example.com", "type": "USER"}
+        for i in range(3)
+    ]
+    admin_service = _directory_with_deliveries(
+        members, {member["id"]: "NONE" for member in members}
+    )
+
+    with patch.object(collaborative_inbox, "_MAX_MEMBERS_READ_FOR_DELIVERY", 2):
+        assert has_member_with_each_email_delivery(admin_service, _GROUP, "example.com")
+    assert admin_service.members.return_value.get.call_count == 2
+
+
+def test_discovery_stops_at_the_deadline_and_stores_nothing() -> None:
+    kv_store = _FakeKvStore()
+
+    def check_deadline() -> None:
+        raise TimeoutError("too long")
+
+    with (
+        patch.object(collaborative_inbox, "get_kv_store", return_value=kv_store),
+        pytest.raises(TimeoutError),
+    ):
+        discover_collaborative_inbox_groups(
+            MagicMock(),
+            _directory_with_groups([_GROUP]),
+            "admin@example.com",
+            check_deadline,
+        )
+
+    assert kv_store.values == {}
+
+
+def test_lookup_without_a_list_uses_every_discovered_group(
+    group_api: MagicMock,
+) -> None:
+    lookup = CollaborativeInboxLookup(MagicMock(), "admin@example.com", None)
+
+    with patch.object(
+        collaborative_inbox,
+        "discover_collaborative_inbox_groups",
+        return_value=_discovered([_GROUP]),
+    ) as discover:
+        assert lookup.get_group(_message("m1"), _MEMBER) == _GROUP
+        assert lookup.get_group(_message("m2", group=_OTHER_GROUP), _MEMBER) is None
+        assert lookup.get_groups_of_member(_MEMBER) == [_GROUP]
+
+    assert discover.call_count == 1
+    # Discovery read the setting, so the lookup does not read it again.
+    group_api.is_collaborative_inbox.assert_not_called()
+
+
+def test_lookup_drops_a_discovered_group_that_was_deleted(
+    group_api: MagicMock,
+) -> None:
+    group_api.get_group_members.side_effect = _http_error(404)
+    lookup = CollaborativeInboxLookup(MagicMock(), "admin@example.com", None)
+
+    with patch.object(
+        collaborative_inbox,
+        "discover_collaborative_inbox_groups",
+        return_value=_discovered([_GROUP]),
+    ):
+        assert lookup.get_group(_message("m1"), _MEMBER) is None
+
+
+def test_lookup_fails_when_the_members_of_a_discovered_group_are_denied(
+    group_api: MagicMock,
+) -> None:
+    """A denied member listing is not "deleted": the slim listing would list
+    no mail of the group and pruning would delete it."""
+    group_api.get_group_members.side_effect = _http_error(403)
+    lookup = CollaborativeInboxLookup(MagicMock(), "admin@example.com", None)
+
+    with (
+        patch.object(
+            collaborative_inbox,
+            "discover_collaborative_inbox_groups",
+            return_value=_discovered([_GROUP]),
+        ),
+        pytest.raises(HttpError),
+    ):
+        lookup.get_groups_of_member(_MEMBER)

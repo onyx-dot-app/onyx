@@ -15,9 +15,12 @@ from onyx.connectors.factory import build_connector_kwargs
 from onyx.connectors.gmail.collaborative_inbox import (
     COLLABORATIVE_INBOX_FIELD,
     GROUPS_SETTINGS_SCOPE_MISSING_MESSAGE,
+    OWN_ACCOUNT,
     build_groups_settings_service,
+    discover_collaborative_inbox_groups,
     get_group_members,
     has_collaborative_inbox,
+    needs_groups_settings_scope,
     read_group_settings,
 )
 from onyx.connectors.gmail.connector import GmailConnector
@@ -38,9 +41,6 @@ logger = setup_logger()
 
 _VIEW_SETTING_FIELD = "whoCanViewGroup"
 _GROUP_SETTINGS_FIELDS = f"{COLLABORATIVE_INBOX_FIELD},{_VIEW_SETTING_FIELD}"
-# The Admin SDK alias for the calling admin's Workspace account. Unlike a domain
-# filter it covers every domain in the account, as ALL_IN_DOMAIN_CAN_VIEW does.
-_OWN_ACCOUNT = "my_customer"
 # The most users the Admin SDK returns in one users.list page.
 _MAX_USERS_PER_PAGE = 500
 # Upper bound on the account's user addresses held for one sync. An address
@@ -77,7 +77,7 @@ class _AccountUsers:
         for user in execute_paginated_retrieval(
             retrieval_function=self._admin_service.users().list,  # ty: ignore[unresolved-attribute]
             list_key="users",
-            customer=_OWN_ACCOUNT,
+            customer=OWN_ACCOUNT,
             maxResults=_MAX_USERS_PER_PAGE,
             fields=USER_FIELDS,
         ):
@@ -207,11 +207,14 @@ def gmail_group_sync(
             cc_pair.connector.source, cc_pair.connector.connector_specific_config
         )
     )
-    group_emails = gmail_connector.collaborative_inbox_groups
-    if not group_emails:
+    groups_to_index = gmail_connector.inbox_groups_to_index
+    if groups_to_index == []:
         return
 
     gmail_connector.load_credentials(credential_json(cc_pair))
+    if not needs_groups_settings_scope(gmail_connector.creds, groups_to_index):
+        return
+
     settings_service = build_groups_settings_service(
         gmail_connector.creds, gmail_connector.primary_admin_email
     )
@@ -224,6 +227,16 @@ def gmail_group_sync(
 
     check_deadline = partial(
         _check_sync_deadline, time.monotonic() + PERMISSION_SYNC_TIMEOUT
+    )
+    group_emails = (
+        groups_to_index
+        if groups_to_index is not None
+        else discover_collaborative_inbox_groups(
+            settings_service,
+            admin_service,
+            gmail_connector.primary_admin_email,
+            check_deadline,
+        ).group_emails
     )
     account_users = _AccountUsers(admin_service, check_deadline)
     failed_group_count = 0

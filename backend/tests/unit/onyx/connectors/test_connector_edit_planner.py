@@ -213,6 +213,49 @@ def test_gmail_group_removed_reindexes() -> None:
     assert _kinds(plan) == [EditStepKind.FULL_REINDEX]
 
 
+@pytest.mark.parametrize(
+    ("old_config", "new_config"),
+    [
+        ({"index_collaborative_inboxes": False}, {}),
+        ({"collaborative_inbox_groups": ["a@example.com"]}, {}),
+        (
+            {"index_collaborative_inboxes": False},
+            {
+                "index_collaborative_inboxes": False,
+                "collaborative_inbox_groups": ["a@example.com"],
+            },
+        ),
+    ],
+)
+def test_gmail_more_group_mail_needs_no_step(
+    old_config: dict[str, Any], new_config: dict[str, Any]
+) -> None:
+    plan = _plan(
+        _current(DocumentSource.GMAIL, old_config),
+        connector_specific_config=new_config,
+    )
+
+    assert plan.steps == []
+
+
+@pytest.mark.parametrize(
+    ("old_config", "new_config"),
+    [
+        ({}, {"index_collaborative_inboxes": False}),
+        ({}, {"collaborative_inbox_groups": ["a@example.com"]}),
+    ],
+)
+def test_gmail_less_group_mail_reindexes(
+    old_config: dict[str, Any], new_config: dict[str, Any]
+) -> None:
+    plan = _plan(
+        _current(DocumentSource.GMAIL, old_config),
+        connector_specific_config=new_config,
+    )
+
+    assert _kinds(plan) == [EditStepKind.FULL_REINDEX]
+
+
 # Scope directions
 
 

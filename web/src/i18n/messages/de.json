@@ -3065,9 +3065,13 @@
         "gmail": {
           "description": "Gmail-Konnektor konfigurieren",
           "fields": {
+            "index_collaborative_inboxes": {
+              "label": "Gemeinsame Posteingänge indexieren",
+              "description": "Indexiert die E-Mails von Google Groups, bei denen der gemeinsame Posteingang aktiviert ist, einmal pro Gruppe. Wenn die Berechtigungen mit Gmail synchronisiert werden, sind die E-Mails einer Gruppe für alle auffindbar, die deren Unterhaltungen sehen dürfen. Erfordert ein Dienstkonto mit dem Bereich für Gruppeneinstellungen."
+            },
             "collaborative_inbox_groups": {
               "label": "Gruppen mit gemeinsamem Posteingang",
-              "description": "Geben Sie die Adressen der Google Groups ein, bei denen der gemeinsame Posteingang aktiviert ist. Die E-Mails jeder Gruppe werden einmal indexiert. Wenn die Berechtigungen mit Gmail synchronisiert werden, sind sie für alle auffindbar, die die Unterhaltungen der Gruppe sehen dürfen. Erfordert ein Dienstkonto mit dem Bereich für Gruppeneinstellungen."
+              "description": "Geben Sie Adressen ein, um nur bestimmte Gruppen zu indexieren. Lassen Sie das Feld leer, um alle Gruppen mit gemeinsamem Posteingang in Ihrem Google Workspace zu indexieren."
             }
           }
         },
