@@ -146,8 +146,10 @@ chat's attachments, the project's files and the agent's
 (`chat/files.py:list_session_files`). It is a user message, because some
 chat templates refuse a system message after the custom agent prompt. Above
 `SESSION_FILE_LIST_MAX_FILES` files or `SESSION_FILE_LIST_MAX_CHARS` of list
-it gives only their count. The FileReader accepts an attachment's user file
-ID as well as its stored file ID. Tools that take a chat session ID or a file ID get
+it gives only their count, and the turn gets the `list_files` tool
+(`tools/tool_implementations/list_files/list_files_tool.py`), which pages the
+files and filters them by a name glob and by source. The FileReader accepts an
+attachment's user file ID as well as its stored file ID. Tools that take a chat session ID or a file ID get
 their values from it. It is built once per turn, so a new file changes the
 prefix from this message on.
 Mentioned skills are recorded history. When a message is accepted, each

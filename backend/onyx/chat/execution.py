@@ -37,6 +37,7 @@ from onyx.chat.chat_processing_checker import (
 )
 from onyx.chat.emitter import Emitter
 from onyx.chat.errors import chat_error
+from onyx.chat.files import session_files_fit_in_prompt
 from onyx.chat.history_store import get_chat_history_store
 from onyx.chat.incognito import incognito_llm_request_policy
 from onyx.chat.incognito_context import incognito_session_ended
@@ -103,6 +104,7 @@ from onyx.tools.tool_constructor import (
     SearchToolConfig,
     construct_tools,
 )
+from onyx.tools.tool_implementations.list_files.list_files_tool import ListFilesTool
 from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.sandbox.browser_tools import (
@@ -1161,6 +1163,10 @@ def construct_chat_tools(
             tools.append(
                 SearchChatsTool(user.id, setup.chat_session_id, llm.config.tool_family)
             )
+        # The prompt lists the chat's files inside its budget; above it, this
+        # tool does.
+        if not session_files_fit_in_prompt(setup.session_files):
+            tools.append(ListFilesTool(setup.chat_session_id, setup.session_files))
         # Every user with a chat skill when the turn starts gets the skill
         # tools, whatever the agent's tool selection; each call reads the
         # user's current skills.

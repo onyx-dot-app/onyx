@@ -33,6 +33,7 @@ from onyx.agents.tools import InputDecision
 from onyx.cache.interface import CacheBackend
 from onyx.chat.chat_processing_checker import ChatTurnAdmission
 from onyx.chat.mention_models import Mentions, PickedSkillMessage, RecordedMention
+from onyx.configs.chat_configs import SESSION_FILE_NAME_MAX_CHARS
 from onyx.configs.constants import MessageType
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
@@ -63,6 +64,7 @@ from onyx.llm.models import (
 )
 from onyx.llm.override_models import LLMOverride
 from onyx.onyxbot.slack.models import SlackContext
+from onyx.prompts.chat_prompts import SESSION_FILE_LINE
 from onyx.server.query_and_chat.models import (
     MessageResponseIDInfo,
     MultiModelMessageResponseIDInfo,
@@ -913,6 +915,15 @@ class SessionFile(BaseModel):
     filename: str
     source: SessionFileSource
 
+    def prompt_line(self) -> str:
+        # A name with line breaks would break the one-line format.
+        filename = " ".join(self.filename.split())
+        if len(filename) > SESSION_FILE_NAME_MAX_CHARS:
+            filename = filename[: SESSION_FILE_NAME_MAX_CHARS - 1] + "…"
+        return SESSION_FILE_LINE.format(
+            file_id=self.file_id, filename=filename, source=self.source.value
+        )
+
 
 class ChatReminderContext(BaseModel):
     # The reminder to open pages after a web search, naming the tools as the
@@ -1054,6 +1065,8 @@ class ChatTurnSetup(BaseModel):
     custom_agent_prompt: str | None
     # The chat session ID and the chat's files (`build_session_files_prompt`).
     session_files_prompt: str | None
+    # When the prompt cannot list them, the turn's list_files tool does.
+    session_files: list[SessionFile]
     user_memory_context: UserMemoryContext
     use_memories: bool
     enable_memory_tool: bool
