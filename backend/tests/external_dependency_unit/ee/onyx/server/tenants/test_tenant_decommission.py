@@ -20,6 +20,7 @@ from ee.onyx.server.tenants.product_gating import update_tenant_gating
 from onyx.configs.constants import OnyxCeleryTask
 from onyx.db.engine.sql_engine import get_session_with_shared_schema
 from onyx.db.enums import ConnectorCredentialPairStatus
+from onyx.db.models import PublicBase, TenantShard, UserTenantMapping
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.settings.models import ApplicationStatus
 from shared_configs.configs import TENANT_ID_PREFIX
@@ -94,6 +95,17 @@ def _cc_pair_statuses(tenant_id: str) -> list[str]:
 @pytest.fixture
 def tenant_id() -> Generator[str, None, None]:
     """A gated tenant schema with one user mapping and no activity."""
+    # Single-tenant test databases have no catalog tables; the task writes both.
+    with get_session_with_shared_schema() as session:
+        PublicBase.metadata.create_all(
+            session.connection(),
+            tables=[
+                PublicBase.metadata.tables[f"public.{model.__tablename__}"]
+                for model in (TenantShard, UserTenantMapping)
+            ],
+            checkfirst=True,
+        )
+        session.commit()
     tenant_id = f"{TENANT_ID_PREFIX}{uuid.uuid4()}"
     _execute(f'CREATE SCHEMA "{tenant_id}"')
     for table in _TENANT_TABLES:
