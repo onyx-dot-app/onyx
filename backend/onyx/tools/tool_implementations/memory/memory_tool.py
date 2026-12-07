@@ -207,10 +207,14 @@ def _check_latest(
     edit: MemoryEdit,
     seen: SeenHashes,
     can_read: bool,
+    approved: bool,
 ) -> None:
     """Refuse a write to a file that changed after the model last saw it, so
     no chat, agent or dream overwrites a change it has not seen. The refusal
-    shows the latest text, so one retry succeeds."""
+    shows the latest text, so one retry succeeds. A removal the user approved
+    skips the version check: the user saw the exact change, and `str_replace`
+    still needs `old_str` in the current text. It also runs after a pause, in
+    a rebuilt agent that no longer holds what the model read."""
     current = edit.hashes.get(path)
     if current is None:
         return
@@ -224,7 +228,7 @@ def _check_latest(
             f"The user turned off reading memories, so you cannot see {path} "
             "and can only append new entries to it. Nothing was saved."
         )
-    if path in seen and seen[path] == current:
+    if approved or (path in seen and seen[path] == current):
         return
     seen[path] = current
     raise MemoryToolError(
@@ -241,6 +245,7 @@ def run_memory_command(
     chat_session_id: UUID | None,
     seen: SeenHashes | None,
     can_read: bool = True,
+    approved: bool = False,
 ) -> tuple[str, MemoryResult]:
     """The model's text and the step's details. Raises MemoryToolError.
     `seen` is updated with what the model reads and writes; None skips the
@@ -264,7 +269,7 @@ def run_memory_command(
 
     with edit_memory(user_id, chat_session_id) as edit:
         if seen is not None:
-            _check_latest(args, path, edit, seen, can_read)
+            _check_latest(args, path, edit, seen, can_read, approved)
         text, details = apply_memory_command(args, edit)
         check_cancelled()
     if seen is not None:
@@ -370,6 +375,8 @@ class MemoryTool(Tool):
                 self._chat_session_id,
                 context.memory_seen.by_path,
                 can_read=context.inject_memories_in_prompt,
+                # A removal runs only after the user approves it.
+                approved=self._removals == "ask" and removes_entries(args),
             )
         except MemoryToolError as error:
             return ToolResult(content=f"Error: {error}", is_error=True)

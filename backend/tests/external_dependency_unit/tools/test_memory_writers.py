@@ -3,14 +3,17 @@ user, and the nightly dream)."""
 
 import contextvars
 from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import MagicMock
 
 import pytest
 from sqlalchemy.orm import Session
 
+from onyx.agents.tools import ToolInvocation
 from onyx.db.memory import get_memory_file, memory_hash, write_memory_file
 from onyx.db.models import User
-from onyx.tools.models import MemoryArguments
+from onyx.tools.models import MemoryArguments, ToolContext
 from onyx.tools.tool_implementations.memory.memory_tool import (
+    MemoryTool,
     MemoryToolError,
     SeenHashes,
     run_memory_command,
@@ -205,3 +208,28 @@ def test_a_file_changed_and_changed_back_accepts_the_write(
     write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
     _replace(user, "- Lives in Berlin", "- Lives in Munich", chat)
     assert "Munich" in (memory_content(user.id, "MEMORY.md", db_session) or "")
+
+
+def test_an_approved_removal_runs_in_an_agent_rebuilt_after_the_pause(
+    user: User, db_session: Session
+) -> None:
+    """A removal waits for approval, and the turn resumes in a rebuilt agent
+    that holds no record of the files its model read."""
+    write_memory_file(
+        user.id, "hobbies.md", "- Keeps bees\n- Likes tea", None, db_session
+    )
+    tool = MemoryTool(tool_id=0, user_id=user.id, chat_session_id=None, removals="ask")
+
+    def run(**arguments: str) -> bool:
+        invocation = ToolInvocation(
+            call_id="call",
+            arguments={"path": "hobbies.md", **arguments},
+            cancellation=MagicMock(),
+            update=MagicMock(),
+        )
+        return tool._run(invocation, ToolContext()).is_error
+
+    # An update the user did not approve still needs a read first.
+    assert run(command="str_replace", old_str="- Likes tea", new_str="- Likes coffee")
+    assert not run(command="str_replace", old_str="- Keeps bees\n", new_str="")
+    assert memory_content(user.id, "hobbies.md", db_session) == "- Likes tea"
