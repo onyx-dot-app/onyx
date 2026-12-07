@@ -226,13 +226,19 @@ def search_past_messages(
 
 
 def recent_chat_messages(
-    user_id: UUID, since: datetime, limit: int, max_chars: int, db_session: Session
+    user_id: UUID,
+    since: datetime,
+    until: datetime,
+    limit: int,
+    max_chars: int,
+    db_session: Session,
 ) -> list[OwnChatMessage]:
-    """The newest `limit` messages in the user's own chats since `since`, each
-    cut to `max_chars`, oldest first."""
+    """The newest `limit` messages in the user's own chats from `since` to
+    `until`, each cut to `max_chars`, oldest first."""
     stmt = (
         _own_chat_messages(user_id, func.left(ChatMessage.message, max_chars))
         .where(ChatMessage.time_sent >= since)
+        .where(ChatMessage.time_sent <= until)
         .order_by(desc(ChatMessage.time_sent))
         .limit(limit)
     )

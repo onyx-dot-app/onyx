@@ -358,8 +358,8 @@ paths read it; find them with `git grep -n load_settings backend`.
   `background/celery/tasks/memory_dreaming/tasks.py:check_for_memory_dreaming` queues a
   `dream_user_memory` for each user who chatted in the last 25 hours with the
   memory tool on, while the admin's `memory_enabled` setting is on. Dreaming
-  has no switch of its own: without it, memory shrinks only when a user asks
-  a chat to remove entries. Both tasks check
+  has no switch of its own: without it, memory shrinks only when a chat's
+  memory tool removes entries, with the user's approval. Both tasks check
   the setting with `load_memory_enabled`, which fails closed; the dream also
   checks the user's memory tool again. Beat runs
   the checker hourly and a cache key (`_LAST_RUN_KEY`, 23 hours) lets one run
@@ -377,13 +377,17 @@ paths read it; find them with `git grep -n load_settings backend`.
   newest chats that fit 60,000 characters and the model's input tokens; a
   model too small for any chat is not called. It returns
   memory tool commands (`append`, and `str_replace` with an empty `new_str`
-  to remove) on whole bullet lines, applied in one locked edit through
+  to remove) on whole bullet lines. A merge is one `str_replace` whose
+  `old_str` lists entries anywhere in the file; it applies all or nothing,
+  and the merged entry keeps every entry's sources. Commands apply in one
+  locked edit through
   `apply_memory_command`, so every write check applies. Each entry it reads
   ends with `⟨added YYYY-MM-DD⟩` from its line sources; the note is stripped
   from the commands. It drops repeats of an exact bullet line, which
-  `str_replace` cannot remove, before and after its commands. It skips each
+  `str_replace` cannot remove, before and after its commands, within each
+  list (a heading or a label line starts a new one). It skips each
   command on a file whose text hash changed after it read the files, and
-  adds at most 3 entries to MEMORY.md. A selection that fails releases the
+  adds at most 3 entries to MEMORY.md, counted by entry. A selection that fails releases the
   day's key, so the next hourly check retries. As in
   Devin, it catches facts the chat missed, rewrites entries that time or a
   newer chat made wrong, merges duplicates and removes stale or transient

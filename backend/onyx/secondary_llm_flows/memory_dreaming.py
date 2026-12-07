@@ -76,6 +76,8 @@ MAX_MEMORY_CHARS = 40_000
 # Room left in the model's input for the plan it writes back.
 DREAM_OUTPUT_TOKENS = 4_000
 DREAM_LLM_TIMEOUT_S = 180
+# The share of the model's room the dream fills, since its counts use cl100k.
+TOKENIZER_MARGIN = 0.8
 
 
 def _clip(text: str, limit: int) -> str:
@@ -100,34 +102,42 @@ def _room_tokens(llm: LLM) -> int:
     """Tokens of memory and chats that fit the model's input next to the
     instructions and the answer. A small model gets less of each."""
     instructions = _tokens(DREAMING_SYSTEM_PROMPT) + _tokens(DREAMING_USER_PROMPT)
-    return max(0, llm.config.max_input_tokens - DREAM_OUTPUT_TOKENS - instructions)
+    room = llm.config.max_input_tokens - DREAM_OUTPUT_TOKENS - instructions
+    # cl100k counts for every model; another tokenizer can count more.
+    return max(0, int(room * TOKENIZER_MARGIN))
 
 
 def _chats_text(messages: list[OwnChatMessage], max_chars: int, max_tokens: int) -> str:
     """The day's chats, newest kept when they are over `max_chars` or
     `max_tokens`. A chat that runs past midnight starts a new dated block, so
     each message keeps its day."""
-    blocks: list[str] = []
+    # Each block with the dated header of its chat.
+    blocks: list[tuple[str, str]] = []
+    header = ""
     current: tuple[UUID, str] | None = None
     for message in messages:
         day = f"{message.sent_at:%Y-%m-%d}"
         if (message.chat_session_id, day) != current:
             current = (message.chat_session_id, day)
             title = message.chat_title or "Untitled chat"
-            blocks.append(f'\n## "{title}" ({day})')
+            header = f'\n## "{title}" ({day})'
+            blocks.append((header, header))
         if message.message_type == MessageType.USER:
-            blocks.append(f"user: {_clip(message.text, MAX_USER_MESSAGE_CHARS)}")
+            text = f"user: {_clip(message.text, MAX_USER_MESSAGE_CHARS)}"
         else:
-            blocks.append(
-                f"assistant: {_clip(message.text, MAX_ASSISTANT_MESSAGE_CHARS)}"
-            )
+            text = f"assistant: {_clip(message.text, MAX_ASSISTANT_MESSAGE_CHARS)}"
+        blocks.append((text, header))
     kept: list[str] = []
     chars = tokens = 0
-    for block in reversed(blocks):
+    for block, block_header in reversed(blocks):
+        # The oldest kept message keeps its header, so it keeps its day.
+        cost = block if block == block_header else f"{block_header}\n{block}"
+        if chars + len(cost) + 1 > max_chars or tokens + _tokens(cost) + 1 > max_tokens:
+            if kept and kept[-1] != block_header and block != block_header:
+                kept.append(block_header)
+            break
         chars += len(block) + 1
         tokens += _tokens(block) + 1
-        if chars > max_chars or tokens > max_tokens:
-            break
         kept.append(block)
     return "\n".join(reversed(kept)).strip()
 
@@ -189,19 +199,21 @@ def _memory_text(
 
 
 def _without_duplicate_entries(text: str) -> str:
-    """`text` with each repeat of an exact bullet line under one heading
-    removed. The memory tool cannot remove one copy of a line that appears
-    twice. The same line under another heading means something else."""
+    """`text` with each repeat of an exact bullet line in one list removed.
+    The memory tool cannot remove one copy of a line that appears twice. The
+    same line in another list, under a heading or a label such as
+    "Project B:", means something else."""
     seen: set[str] = set()
     kept: list[str] = []
     for line in text.splitlines():
-        if line.startswith("#"):
-            seen = set()
-        elif line.startswith("- ") and line in seen:
+        if not line.startswith("- "):
+            if line.strip():
+                seen = set()
+        elif line in seen:
             continue
         seen.add(line)
         kept.append(line)
-    return "\n".join(kept)
+    return "\n".join(kept) + ("\n" if text.endswith("\n") else "")
 
 
 def _entries(text: str | None) -> list[str] | None:
@@ -235,19 +247,51 @@ def _apply(
     if command.command == "append":
         if _entries(command.content) is None:
             return "an append must add whole `- ` entries"
-    elif command.command == "str_replace":
-        olds = _entries(command.old_str)
-        if olds is None or any(line not in current for line in olds):
-            return "`old_str` must be whole `- ` entries of the file"
-        if command.new_str and _entries(command.new_str) is None:
-            return "`new_str` must be whole `- ` entries, or empty to remove"
-    else:
+        try:
+            apply_memory_command(command, edit)
+        except MemoryToolError as error:
+            return str(error)
+        return None
+    if command.command != "str_replace":
         return "a dream only appends and replaces entries"
+    olds = _entries(command.old_str)
+    if olds is None or any(line not in current for line in olds):
+        return "`old_str` must be whole `- ` entries of the file"
+    new = command.new_str or ""
+    if new and _entries(new) is None:
+        return "`new_str` must be whole `- ` entries, or empty to remove"
+    # A merge names entries anywhere in the file: the others go first, so a
+    # file near its limit has room, then the first becomes `new_str`. All or
+    # nothing, and each merged entry passes its chats to the new one.
+    before, replaced = edit.files.get(path), len(edit.replacements)
+    if before is None:
+        return "`old_str` must be whole `- ` entries of the file"
     try:
-        apply_memory_command(command, edit)
+        for line in olds[1:]:
+            _replace_line(edit, path, line, "")
+        _replace_line(edit, path, olds[0], new)
     except MemoryToolError as error:
+        edit.files[path] = before
+        del edit.replacements[replaced:]
         return str(error)
+    edit.replacements[replaced:] = [(path, line, new) for line in olds]
     return None
+
+
+def _replace_line(edit: MemoryEdit, path: str, line: str, new: str) -> None:
+    """Replace the whole entry `line` through the memory tool. An entry that
+    is also part of a longer line is matched with its line break."""
+    text = edit.files.get(path) or ""
+    old = line
+    if text.count(line) > 1:
+        if f"\n{line}\n" in f"\n{text}\n" and not text.endswith(line):
+            old, new = f"{line}\n", f"{new}\n" if new else ""
+        else:
+            old, new = f"\n{line}", f"\n{new}" if new else ""
+    apply_memory_command(
+        MemoryArguments(command="str_replace", path=path, old_str=old, new_str=new),
+        edit,
+    )
 
 
 def dream_user_memory(
@@ -260,6 +304,8 @@ def dream_user_memory(
         messages = recent_chat_messages(
             user_id,
             since,
+            # Not later: the next dream reads the chats after `now`.
+            until=now,
             limit=MAX_CHAT_MESSAGES,
             # One more character than a message shows, so it is still cut.
             max_chars=MAX_USER_MESSAGE_CHARS + 1,
@@ -279,9 +325,9 @@ def dream_user_memory(
         )
     if not any(m.message_type == MessageType.USER for m in messages):
         return DreamResult()
-    chat_tokens = room - _tokens(memory)
+    chats = _chats_text(messages, MAX_CHAT_CHARS, room - _tokens(memory))
     # A dream changes memory only on the day's chats.
-    if chat_tokens <= 0:
+    if not chats:
         return DreamResult(skipped=["no room for the chats in the model's input"])
 
     today = f"{now:%Y-%m-%d}"
@@ -300,7 +346,7 @@ def dream_user_memory(
                 today,
                 since,
                 memory,
-                _chats_text(messages, MAX_CHAT_CHARS, chat_tokens),
+                chats,
             )
     finally:
         CURRENT_USER_ID_CONTEXTVAR.reset(user_token)
@@ -325,8 +371,12 @@ def dream_user_memory(
         index_appends = 0
         for command in plan.commands[:MAX_DREAM_OPERATIONS]:
             command = _without_added_notes(command)
-            to_index = command.command == "append" and _is_index(command.path)
-            if to_index and index_appends >= MAX_INDEX_APPENDS:
+            to_index = (
+                len(_entries(command.content) or [])
+                if command.command == "append" and _is_index(command.path)
+                else 0
+            )
+            if index_appends + to_index > MAX_INDEX_APPENDS:
                 reason: str | None = (
                     f"a dream adds at most {MAX_INDEX_APPENDS} entries to MEMORY.md"
                 )

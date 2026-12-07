@@ -369,11 +369,16 @@ def test_a_small_model_gets_the_newest_chats_that_fit(
     assert "Chat 39:" in prompt and "Going to Singapore" in prompt
 
 
-def test_a_merged_line_keeps_its_chats_and_marks_the_dream(
+def test_a_merge_keeps_every_entrys_chats_and_marks_the_dream(
     user: User, db_session: Session
 ) -> None:
-    chat = create_chat(db_session, user.id, "I use bun.", title="Tools")
-    for line in ("- Uses bun", "- Prefers bun over npm"):
+    bun = create_chat(db_session, user.id, "I use bun.", title="Tools")
+    tea = create_chat(db_session, user.id, "I like tea.", title="Drinks")
+    for chat, line in (
+        (bun, "- Uses bun"),
+        (tea, "- Likes tea"),
+        (bun, "- Prefers bun over npm"),
+    ):
         run_memory_command(
             MemoryArguments(command="append", path="MEMORY.md", content=line),
             user.id,
@@ -381,30 +386,80 @@ def test_a_merged_line_keeps_its_chats_and_marks_the_dream(
             None,
         )
     create_chat(db_session, user.id, "Thanks!")
-    dream_user_memory(
+    # One command merges entries that are not next to each other.
+    result = dream_user_memory(
         user.id,
         _llm(
             [
                 {
                     "command": "str_replace",
                     "path": "MEMORY.md",
-                    "old_str": "- Prefers bun over npm",
-                    "new_str": "",
-                },
+                    "old_str": "- Uses bun\n- Prefers bun over npm",
+                    "new_str": "- Uses bun, not npm",
+                }
+            ]
+        ),
+    )
+    assert len(result.applied) == 1
+    assert (
+        memory_content(user.id, "MEMORY.md", db_session)
+        == "- Uses bun, not npm\n- Likes tea"
+    )
+    db_session.expire_all()
+    entries = {
+        e.line: e for e in list_memory_line_sources(user.id, db_session)["MEMORY.md"]
+    }
+    merged = entries["- Uses bun, not npm"]
+    assert [c.title for c in merged.chats] == ["Tools"]
+    assert merged.dream
+
+
+def test_a_merge_that_fails_changes_nothing(user: User, db_session: Session) -> None:
+    text = "- Uses bun\n- Likes tea\n- Prefers bun over npm"
+    write_memory_file(user.id, "MEMORY.md", text, None, db_session)
+    create_chat(db_session, user.id, "Hi")
+    result = dream_user_memory(
+        user.id,
+        _llm(
+            [
+                {
+                    "command": "str_replace",
+                    "path": "MEMORY.md",
+                    "old_str": "- Uses bun\n- Prefers bun over npm",
+                    # Over the index's size limit.
+                    "new_str": "- " + "x" * MAX_MEMORY_INDEX_CHARS,
+                }
+            ]
+        ),
+    )
+    assert result.skipped
+    assert memory_content(user.id, "MEMORY.md", db_session) == text
+
+
+def test_an_entry_that_is_part_of_a_longer_one_updates(
+    user: User, db_session: Session
+) -> None:
+    text = "- Uses bun\n- Uses bun for tests"
+    write_memory_file(user.id, "MEMORY.md", text, None, db_session)
+    create_chat(db_session, user.id, "Hi")
+    result = dream_user_memory(
+        user.id,
+        _llm(
+            [
                 {
                     "command": "str_replace",
                     "path": "MEMORY.md",
                     "old_str": "- Uses bun",
-                    "new_str": "- Uses bun, not npm",
-                },
+                    "new_str": "- Uses bun daily",
+                }
             ]
         ),
     )
-    db_session.expire_all()
-    [entry] = list_memory_line_sources(user.id, db_session)["MEMORY.md"]
-    assert entry.line == "- Uses bun, not npm"
-    assert [c.title for c in entry.chats] == ["Tools"]
-    assert entry.dream
+    assert len(result.applied) == 1
+    assert (
+        memory_content(user.id, "MEMORY.md", db_session)
+        == "- Uses bun daily\n- Uses bun for tests"
+    )
 
 
 def test_a_dream_reads_when_each_entry_was_saved(
@@ -441,12 +496,14 @@ def test_a_dream_adds_at_most_three_entries_to_the_index(
 ) -> None:
     create_chat(db_session, user.id, "Lots of news today.")
     adds = [
-        {"command": "append", "path": "MEMORY.md", "content": f"- Fact {i}"}
-        for i in range(4)
+        {"command": "append", "path": "MEMORY.md", "content": "- Fact 0\n- Fact 1"},
+        {"command": "append", "path": "MEMORY.md", "content": "- Fact 2"},
+        # Over the limit by entries, though it is the third command.
+        {"command": "append", "path": "MEMORY.md", "content": "- Fact 3"},
     ]
     topic = {"command": "append", "path": "pets.md", "content": "- Has a cat"}
     result = dream_user_memory(user.id, _llm([*adds, topic]))
-    assert len(result.applied) == 4
+    assert len(result.applied) == 3
     assert (
         memory_content(user.id, "MEMORY.md", db_session)
         == "- Fact 0\n- Fact 1\n- Fact 2"
@@ -487,3 +544,13 @@ def test_a_model_with_no_room_for_the_chats_is_not_called(
     llm.invoke.assert_not_called()
     assert result.skipped
     assert memory_content(user.id, "MEMORY.md", db_session) == MEMORY
+
+
+def test_the_same_entry_in_two_labelled_lists_is_kept(
+    user: User, db_session: Session
+) -> None:
+    text = "## Projects\nProject A:\n- Uses Python\nProject B:\n- Uses Python\n"
+    write_memory_file(user.id, "MEMORY.md", text, None, db_session)
+    create_chat(db_session, user.id, "Hi")
+    dream_user_memory(user.id, _llm([]))
+    assert memory_content(user.id, "MEMORY.md", db_session) == text
