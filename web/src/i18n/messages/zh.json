@@ -15205,7 +15205,8 @@
       "sources": {
         "label": "来源",
         "added": "添加于 {date}",
-        "untitled": "未命名聊天"
+        "untitled": "未命名聊天",
+        "dream": "由夜间整理更新"
       }
     },
     "personalPreferences": {

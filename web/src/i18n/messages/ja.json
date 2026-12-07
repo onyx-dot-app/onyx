@@ -15205,7 +15205,8 @@
       "sources": {
         "label": "ソース",
         "added": "{date} に追加",
-        "untitled": "無題のチャット"
+        "untitled": "無題のチャット",
+        "dream": "夜間の整理で更新"
       }
     },
     "personalPreferences": {

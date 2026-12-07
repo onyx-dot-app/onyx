@@ -33,7 +33,7 @@ function LineSources({ sources, onOpenChat }: LineSourcesProps) {
       <Popover.Anchor asChild>
         <span>
           <BadgeButton
-            title={String(sources.chats.length)}
+            title={String(sources.chats.length + (sources.dream ? 1 : 0))}
             tooltip={t("label")}
             onClick={() => setOpen(!open)}
           />
@@ -59,6 +59,11 @@ function LineSources({ sources, onOpenChat }: LineSourcesProps) {
             }}
           />
         ))}
+        {sources.dream && (
+          <Text as="p" font="secondary-body" color="text-03">
+            {t("dream")}
+          </Text>
+        )}
       </Popover.Content>
     </Popover>
   );
@@ -129,7 +134,7 @@ export default function MemoryFileLines({
               <CompactMarkdown components={components}>
                 {withFileLinks(line)}
               </CompactMarkdown>
-              {sources && sources.chats.length > 0 && (
+              {sources && (sources.chats.length > 0 || sources.dream) && (
                 <LineSources sources={sources} onOpenChat={onOpenChat} />
               )}
             </Section>

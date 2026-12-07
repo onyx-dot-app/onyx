@@ -11,11 +11,14 @@ from onyx.db.enums import IncognitoRecordMode
 from onyx.db.memory import (
     MAX_MEMORY_INDEX_CHARS,
     list_memory_files,
+    list_memory_line_sources,
     write_memory_file,
 )
 from onyx.db.models import User
 from onyx.db.user_preferences import upsert_user_preferences__no_commit
 from onyx.secondary_llm_flows.memory_dreaming import dream_user_memory
+from onyx.tools.models import MemoryArguments
+from onyx.tools.tool_implementations.memory.memory_tool import run_memory_command
 from shared_configs.contextvars import get_current_user_id
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.tools.conftest import create_chat, memory_content
@@ -365,3 +368,35 @@ def test_a_small_model_gets_the_newest_chats_that_fit(
     prompt = llm.invoke.call_args.args[0].messages[1].content
     assert len(prompt) < (12_000 - 4_000) * 4
     assert "Chat 39:" in prompt and "Going to Singapore" in prompt
+
+
+def test_a_merged_line_keeps_its_chats_and_marks_the_dream(
+    user: User, db_session: Session
+) -> None:
+    chat = create_chat(db_session, user.id, "I use bun.", title="Tools")
+    for line in ("- Uses bun", "- Prefers bun over npm"):
+        run_memory_command(
+            MemoryArguments(command="append", path="MEMORY.md", content=line),
+            user.id,
+            chat,
+            None,
+        )
+    create_chat(db_session, user.id, "Thanks!")
+    dream_user_memory(
+        user.id,
+        _llm(
+            [
+                {
+                    "op": "merge",
+                    "path": "MEMORY.md",
+                    "old": ["- Uses bun", "- Prefers bun over npm"],
+                    "new": "- Uses bun, not npm",
+                }
+            ]
+        ),
+    )
+    db_session.expire_all()
+    [entry] = list_memory_line_sources(user.id, db_session)["MEMORY.md"]
+    assert entry.line == "- Uses bun, not npm"
+    assert [c.title for c in entry.chats] == ["Tools"]
+    assert entry.dream

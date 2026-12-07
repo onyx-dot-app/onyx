@@ -15205,7 +15205,8 @@
       "sources": {
         "label": "Sources",
         "added": "Added {date}",
-        "untitled": "Untitled chat"
+        "untitled": "Untitled chat",
+        "dream": "Updated by the nightly tidy-up"
       }
     },
     "personalPreferences": {

@@ -15205,7 +15205,8 @@
       "sources": {
         "label": "Sources",
         "added": "Ajouté le {date}",
-        "untitled": "Chat sans titre"
+        "untitled": "Chat sans titre",
+        "dream": "Mis à jour par le rangement nocturne"
       }
     },
     "personalPreferences": {

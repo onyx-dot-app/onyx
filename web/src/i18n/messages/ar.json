@@ -15205,7 +15205,8 @@
       "sources": {
         "label": "المصادر",
         "added": "أُضيف في {date}",
-        "untitled": "محادثة بلا عنوان"
+        "untitled": "محادثة بلا عنوان",
+        "dream": "حدّثه الترتيب الليلي"
       }
     },
     "personalPreferences": {

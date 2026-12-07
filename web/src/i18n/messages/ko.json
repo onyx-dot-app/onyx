@@ -15205,7 +15205,8 @@
       "sources": {
         "label": "출처",
         "added": "{date}에 추가됨",
-        "untitled": "제목 없는 채팅"
+        "untitled": "제목 없는 채팅",
+        "dream": "야간 정리로 업데이트됨"
       }
     },
     "personalPreferences": {
