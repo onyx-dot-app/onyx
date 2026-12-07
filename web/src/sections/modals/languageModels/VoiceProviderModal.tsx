@@ -41,11 +41,11 @@ export interface VoiceProviderModalProps extends LLMProviderFormProps {
 }
 
 /**
- * A voice provider: a row that holds only speech-to-text and text-to-speech
- * models. Azure Speech and ElevenLabs serve only voice; OpenAI (Whisper & TTS)
- * and Zoom (Zoom Scribe) are voice rows apart from their chat or decision
- * rows, with their own key. API fields first, then the display name, the
- * models and the voice settings.
+ * A voice provider. Azure Speech and ElevenLabs serve only voice. Zoom's one
+ * provider is a voice row that also holds its decision models. An older
+ * OpenAI voice row (Whisper & TTS, apart from its chat row) holds only voice
+ * models. API fields first, then the display name, the models and the voice
+ * settings.
  */
 export default function VoiceProviderModal({
   providerName,

@@ -21,19 +21,19 @@ export class AdminDecisionModelsPage {
     return this.modal.getByRole("checkbox", { name: modelName, exact: true });
   }
 
-  /** Opens the Decisions group's Zoom card: the Zoom AI Decisions provider,
-   *  apart from Zoom Scribe's voice provider. */
+  /** Opens Zoom's Add Provider card: one provider for its decision models
+   *  and Zoom Scribe. */
   async openZoomSetup(): Promise<void> {
     await this.page
-      .getByLabel("Add Zoom Zoom AI Decisions", { exact: true })
+      .getByLabel("Add Zoom Zoom AI Services", { exact: true })
       .click();
     await expect(
-      this.modal.getByText("Configure Zoom AI Decisions", { exact: true })
+      this.modal.getByText("Configure Zoom AI Services", { exact: true })
     ).toBeVisible();
     await expect(this.modal.getByLabel("API Key")).toBeVisible();
     await expect(this.modal.getByLabel("API Secret")).toBeVisible();
     await expect(this.modelCheckbox("Zoom Decisions")).toBeVisible();
-    await expect(this.modelCheckbox("Zoom Scribe Live")).toHaveCount(0);
+    await expect(this.modelCheckbox("Zoom Scribe Live")).toBeVisible();
   }
 
   async fillCredentials(apiKey: string, apiSecret: string): Promise<void> {

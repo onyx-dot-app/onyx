@@ -6182,12 +6182,6 @@
         },
         "selfHosted": {
           "title": "مستضاف ذاتيًا ومخصص"
-        },
-        "decisions": {
-          "title": "القرارات"
-        },
-        "voice": {
-          "title": "الصوت"
         }
       },
       "hideProviderGrouping": {

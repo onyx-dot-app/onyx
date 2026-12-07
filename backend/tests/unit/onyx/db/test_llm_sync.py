@@ -54,13 +54,29 @@ def test_decision_row_keeps_decision_flow() -> None:
     ) == {LLMModelFlowType.DECISION}
 
 
-def test_chat_row_never_keeps_other_sections_flows() -> None:
+def test_chat_only_type_never_keeps_other_sections_flows() -> None:
     assert _model_protocol_flows(
-        "openai",
-        "gpt-6-luna",
+        "anthropic",
+        "claude-haiku-4-5",
         {LLMModelFlowType.CHAT, LLMModelFlowType.DECISION, LLMModelFlowType.STT},
         LLMProviderPurpose.CHAT,
     ) == {LLMModelFlowType.CHAT}
+
+
+def test_merged_row_holds_every_kind_its_type_offers() -> None:
+    """OpenAI's chat row is its one provider: it keeps decision and voice
+    capabilities, and new models take theirs from the catalog."""
+    flows = {LLMModelFlowType.CHAT, LLMModelFlowType.DECISION, LLMModelFlowType.STT}
+    assert (
+        _model_protocol_flows("openai", "gpt-6-luna", flows, LLMProviderPurpose.CHAT)
+        == flows
+    )
+    assert _model_protocol_flows(
+        "openai", "whisper-1", None, LLMProviderPurpose.CHAT
+    ) == {LLMModelFlowType.STT}
+    assert _model_protocol_flows(
+        "openai", "gpt-6-luna", None, LLMProviderPurpose.CHAT
+    ) == {LLMModelFlowType.CHAT, LLMModelFlowType.DECISION}
 
 
 def test_voice_row_takes_only_voice_flows_from_the_catalog() -> None:

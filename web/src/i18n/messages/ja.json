@@ -6182,12 +6182,6 @@
         },
         "selfHosted": {
           "title": "セルフホストとカスタム"
-        },
-        "decisions": {
-          "title": "判断"
-        },
-        "voice": {
-          "title": "音声"
         }
       },
       "hideProviderGrouping": {

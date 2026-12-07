@@ -6182,12 +6182,6 @@
         },
         "selfHosted": {
           "title": "Autoalojados y personalizados"
-        },
-        "decisions": {
-          "title": "Decisiones"
-        },
-        "voice": {
-          "title": "Voz"
         }
       },
       "hideProviderGrouping": {

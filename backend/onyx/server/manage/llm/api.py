@@ -1323,10 +1323,19 @@ def put_llm_provider(
             )
         llm_provider_upsert_request.personas = list(dict.fromkeys(persona_ids))
         # Voice runs outside agents, so an agent restriction would turn voice
-        # off for everyone. The purpose the save writes, inferred if omitted.
-        if (
-            resolve_upsert_purpose(llm_provider_upsert_request, existing_provider)
-            == LLMProviderPurpose.VOICE
+        # off for everyone. The purpose the save writes, inferred if omitted;
+        # a provider that also holds selected voice models counts too.
+        if resolve_upsert_purpose(
+            llm_provider_upsert_request, existing_provider
+        ) == LLMProviderPurpose.VOICE or any(
+            model.is_visible
+            and (
+                model.supports_stt
+                or model.supports_tts
+                or voice_catalog_model(llm_provider_upsert_request.provider, model.name)
+                is not None
+            )
+            for model in llm_provider_upsert_request.model_configurations
         ):
             raise OnyxError(
                 OnyxErrorCode.VALIDATION_ERROR,

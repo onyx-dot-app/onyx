@@ -17,11 +17,11 @@ export class AdminVoiceProvidersPage {
     await this.page.goto(ADMIN_ROUTES.AI_PROVIDERS.path);
     await this.page.waitForURL(`**${ADMIN_ROUTES.AI_PROVIDERS.path}**`);
     await expect(
-      this.page.getByText("Voice", { exact: true }).first()
+      this.page.getByText("Add Provider", { exact: true }).first()
     ).toBeVisible();
   }
 
-  /** A Voice group card, by company and voice product name. */
+  /** An Add Provider card, by company and product name. */
   addCard(company: string, product: string): Locator {
     return this.page.getByLabel(`Add ${company} ${product}`, { exact: true });
   }

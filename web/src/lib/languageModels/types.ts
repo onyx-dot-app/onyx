@@ -547,6 +547,10 @@ export interface ProviderEntry {
   copyKey?: ProviderCopyKey;
   /** Links and options for the provider's voice settings. */
   voice?: VoiceSettingsEntry;
+  /** The section of the type's one provider that holds all of its models
+   *  (chat, decision and voice), for a type that serves several. Its Modal
+   *  lists them all. Mirrors the backend's `_MERGED_HOME_PURPOSE`. */
+  mergedPurpose?: LLMProviderPurpose;
   /** The modal of the type's main section: chat, or its only section. */
   Modal: React.ComponentType<LLMProviderFormProps>;
   /** The modal of a decision row, when the type serves decisions besides
