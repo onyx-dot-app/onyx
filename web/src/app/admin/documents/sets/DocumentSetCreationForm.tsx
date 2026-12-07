@@ -36,11 +36,11 @@ interface SetCreationPopupProps {
   existingDocumentSet?: DocumentSetSummary;
 }
 
-export const DocumentSetCreationForm = ({
+export function DocumentSetCreationForm({
   ccPairs,
   onClose,
   existingDocumentSet,
-}: SetCreationPopupProps) => {
+}: SetCreationPopupProps) {
   const t = useTranslations("admin.documents");
   const businessTier = useTierAtLeast(Tier.BUSINESS);
   const isUpdate = existingDocumentSet !== undefined;
@@ -282,4 +282,4 @@ export const DocumentSetCreationForm = ({
       </Formik>
     </div>
   );
-};
+}

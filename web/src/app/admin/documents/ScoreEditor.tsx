@@ -3,7 +3,7 @@ import { toast } from "@opal/layouts";
 import { updateBoost } from "./lib";
 import { EditableValue } from "@/components/EditableValue";
 
-export const ScoreSection = ({
+export function ScoreSection({
   documentId,
   initialScore,
   refresh,
@@ -13,7 +13,7 @@ export const ScoreSection = ({
   initialScore: number;
   refresh: () => void;
   consistentWidth?: boolean;
-}) => {
+}) {
   const t = useTranslations("admin.documents");
 
   const onSubmit = async (value: string) => {
@@ -41,4 +41,4 @@ export const ScoreSection = ({
       consistentWidth={consistentWidth}
     />
   );
-};
+}

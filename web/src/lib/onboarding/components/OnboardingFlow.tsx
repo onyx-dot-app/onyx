@@ -42,12 +42,12 @@ function StepContent({ step, state, actions }: StepContentProps) {
   }
 }
 
-const OnboardingFlowInner = ({
+function OnboardingFlowInner({
   handleHideOnboarding,
   handleFinishOnboarding,
   state: onboardingState,
   actions: onboardingActions,
-}: OnboardingFlowProps) => {
+}: OnboardingFlowProps) {
   const { user } = useUser();
 
   // One step shows at a time. The swap direction follows the step order.
@@ -92,7 +92,7 @@ const OnboardingFlowInner = ({
       </Presence.Swap>
     </div>
   );
-};
+}
 
 const OnboardingFlow = memo(OnboardingFlowInner);
 export default OnboardingFlow;

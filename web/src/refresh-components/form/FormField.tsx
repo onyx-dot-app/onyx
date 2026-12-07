@@ -18,7 +18,7 @@ import { Slot } from "@radix-ui/react-slot";
 import { Text } from "@opal/components";
 import { FieldMessage } from "@opal/form";
 
-export const FormFieldRoot: React.FC<FormFieldRootProps> = ({
+export function FormFieldRoot({
   id,
   name,
   state = "idle",
@@ -26,7 +26,7 @@ export const FormFieldRoot: React.FC<FormFieldRootProps> = ({
   className,
   children,
   ...props
-}) => {
+}: FormFieldRootProps) {
   const reactId = useId();
   const baseId = id ?? `field_${reactId}`;
 
@@ -53,9 +53,9 @@ export const FormFieldRoot: React.FC<FormFieldRootProps> = ({
       </div>
     </FieldContext.Provider>
   );
-};
+}
 
-export const FormFieldLabel: React.FC<LabelProps> = ({
+export function FormFieldLabel({
   leftIcon,
   rightIcon,
   optional,
@@ -64,7 +64,7 @@ export const FormFieldLabel: React.FC<LabelProps> = ({
   className,
   children,
   ...props
-}) => {
+}: LabelProps) {
   const t = useTranslations("common.formField");
   const { baseId } = useFieldContext();
   return (
@@ -98,12 +98,9 @@ export const FormFieldLabel: React.FC<LabelProps> = ({
       )}
     </label>
   );
-};
+}
 
-export const FormFieldControl: React.FC<ControlProps> = ({
-  asChild,
-  children,
-}) => {
+export function FormFieldControl({ asChild, children }: ControlProps) {
   const { baseId, state, describedByIds, required } = useFieldContext();
 
   const ariaAttributes = {
@@ -125,12 +122,12 @@ export const FormFieldControl: React.FC<ControlProps> = ({
   }
 
   return <>{children}</>;
-};
+}
 
-export const FormFieldDescription: React.FC<DescriptionProps> = ({
+export function FormFieldDescription({
   className,
   children,
-}) => {
+}: DescriptionProps) {
   const { baseId } = useFieldContext();
   const content = children;
   if (!content) return null;
@@ -141,13 +138,13 @@ export const FormFieldDescription: React.FC<DescriptionProps> = ({
       </Text>
     </div>
   );
-};
+}
 
-export const FormFieldMessage: React.FC<MessageProps> = ({
+export function FormFieldMessage({
   className,
   messages,
   render,
-}) => {
+}: MessageProps) {
   const { baseId, state } = useFieldContext();
   let tempState = state;
   let content = messages?.[tempState];
@@ -163,13 +160,13 @@ export const FormFieldMessage: React.FC<MessageProps> = ({
       </FieldMessage.Content>
     </FieldMessage>
   ) : null;
-};
+}
 
-export const FormAPIFieldMessage: React.FC<APIMessageProps> = ({
+export function FormAPIFieldMessage({
   className,
   messages,
   state = "loading",
-}) => {
+}: APIMessageProps) {
   const { baseId } = useFieldContext();
   const content = messages?.[state];
   return content ? (
@@ -179,7 +176,7 @@ export const FormAPIFieldMessage: React.FC<APIMessageProps> = ({
       </FieldMessage.Content>
     </FieldMessage>
   ) : null;
-};
+}
 
 export const FormField = Object.assign(FormFieldRoot, {
   Label: FormFieldLabel,

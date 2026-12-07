@@ -78,12 +78,12 @@ function constructCurrentPythonState(packets: PythonToolPacket[]) {
   };
 }
 
-export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
+export function PythonToolRenderer({
   packets,
   onComplete,
   renderType,
   children,
-}) => {
+}: React.ComponentProps<MessageRenderer<PythonToolPacket, {}>>) {
   const t = useTranslations("chat.messages.timeline");
   const {
     code,
@@ -178,4 +178,4 @@ export const PythonToolRenderer: MessageRenderer<PythonToolPacket, {}> = ({
       ) : null,
     },
   ]);
-};
+}

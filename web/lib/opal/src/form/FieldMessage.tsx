@@ -32,12 +32,12 @@ interface FieldMessageRootProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode;
 }
 
-const FieldMessageRoot: React.FC<FieldMessageRootProps> = ({
+function FieldMessageRoot({
   variant,
   className,
   children,
   ...props
-}) => {
+}: FieldMessageRootProps) {
   const icon = iconMap[variant];
 
   return (
@@ -51,18 +51,18 @@ const FieldMessageRoot: React.FC<FieldMessageRootProps> = ({
       {children}
     </div>
   );
-};
+}
 
 interface FieldMessageContentProps extends React.HTMLAttributes<HTMLDivElement> {
   children: React.ReactNode;
 }
 
 // The layout classes sit on a wrapper because Opal's Text takes no className.
-const FieldMessageContent: React.FC<FieldMessageContentProps> = ({
+function FieldMessageContent({
   className,
   children,
   ...props
-}) => {
+}: FieldMessageContentProps) {
   return (
     <div className={cn("ms-0.5", className)} {...props}>
       <Text as="p" color="text-03" font="secondary-body">
@@ -70,7 +70,7 @@ const FieldMessageContent: React.FC<FieldMessageContentProps> = ({
       </Text>
     </div>
   );
-};
+}
 
 export const FieldMessage = Object.assign(FieldMessageRoot, {
   Content: FieldMessageContent,

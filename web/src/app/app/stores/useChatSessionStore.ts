@@ -14,7 +14,7 @@ import {
   getLatestTurn,
   getMessageByMessageId,
   MessageTreeState,
-} from "../services/messageTree";
+} from "@/app/app/services/messageTree";
 import { useMemo } from "react";
 import {
   readPanelPreferences,

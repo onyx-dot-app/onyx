@@ -15,11 +15,11 @@ import MemoriesModal from "@/refresh-components/modals/MemoriesModal";
 import { useCreateModal } from "@opal/components";
 
 /** One memory save in the timeline: what happened to it, then its text. */
-export const MemoryToolRenderer: MessageRenderer<MemoryToolPacket, {}> = ({
+export function MemoryToolRenderer({
   packets,
   renderType,
   children,
-}) => {
+}: React.ComponentProps<MessageRenderer<MemoryToolPacket, {}>>) {
   const t = useTranslations("chat.messages.timeline");
   const memoryState = constructCurrentMemoryState(packets);
   const {
@@ -170,4 +170,4 @@ export const MemoryToolRenderer: MessageRenderer<MemoryToolPacket, {}> = ({
       content: memoryText ? memoryContent : null,
     },
   ]);
-};
+}

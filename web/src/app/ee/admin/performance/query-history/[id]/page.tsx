@@ -5,11 +5,14 @@ import { useTranslations } from "next-intl";
 import { Divider, Text } from "@opal/components";
 import Title from "@/components/ui/title";
 import { Spacer } from "@opal/components";
-import { ChatSessionSnapshot, MessageSnapshot } from "../../usage/types";
+import {
+  ChatSessionSnapshot,
+  MessageSnapshot,
+} from "@/app/ee/admin/performance/usage/types";
 import { SvgBook } from "@opal/icons";
 import { timestampToReadableDate } from "@/lib/dateUtils";
 import BackButton from "@/refresh-components/buttons/BackButton";
-import { FeedbackBadge } from "../FeedbackBadge";
+import { FeedbackBadge } from "@/app/ee/admin/performance/query-history/FeedbackBadge";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import useSWR from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";

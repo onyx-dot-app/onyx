@@ -1,6 +1,6 @@
 import { useMemo, useEffect } from "react";
 import { useOpalStrings } from "@opal/strings";
-import { SelectOption } from "../types";
+import { SelectOption } from "@opal/components/inputs/dropdowns/types";
 
 interface UseValidationProps {
   value: string;

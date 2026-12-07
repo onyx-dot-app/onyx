@@ -40,13 +40,13 @@ function InputCheckbox({
   );
 }
 
-export const ExistingSlackBotForm = ({
+export function ExistingSlackBotForm({
   existingSlackBot,
   refreshSlackBot,
 }: {
   existingSlackBot: SlackBot;
   refreshSlackBot?: () => void;
-}) => {
+}) {
   const t = useTranslations("admin.slackBots");
   const [isExpanded, setIsExpanded] = useState(false);
   const [formValues, setFormValues] = useState(existingSlackBot);
@@ -173,4 +173,4 @@ export const ExistingSlackBotForm = ({
       </div>
     </div>
   );
-};
+}

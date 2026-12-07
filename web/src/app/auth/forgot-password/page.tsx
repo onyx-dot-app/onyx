@@ -16,7 +16,7 @@ import { Spinner } from "@/components/Spinner";
 import { NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED } from "@/lib/constants";
 import { useTranslations } from "next-intl";
 
-const ForgotPasswordPage: React.FC = () => {
+function ForgotPasswordPage() {
   const t = useTranslations("auth");
   const tPlaceholders = useTranslations("common.placeholders");
   const [isWorking, setIsWorking] = useState(false);
@@ -88,6 +88,6 @@ const ForgotPasswordPage: React.FC = () => {
       </div>
     </AuthFlowContainer>
   );
-};
+}
 
 export default ForgotPasswordPage;

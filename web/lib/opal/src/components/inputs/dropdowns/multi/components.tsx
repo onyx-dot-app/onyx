@@ -17,7 +17,7 @@ import {
   flattenOptions,
   toDropdownItems,
 } from "@opal/components/inputs/dropdowns/utils";
-import type { MultiSelectFieldProps } from "../types";
+import type { MultiSelectFieldProps } from "@opal/components/inputs/dropdowns/types";
 import { useInputDisabled } from "@opal/components/inputs/disabled";
 
 // ---------------------------------------------------------------------------

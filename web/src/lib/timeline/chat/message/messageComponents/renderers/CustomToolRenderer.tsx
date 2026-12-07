@@ -139,12 +139,12 @@ function ToolFields({ fields }: ToolFieldsProps) {
   );
 }
 
-export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
+export function CustomToolRenderer({
   packets,
   onComplete,
   renderType,
   children,
-}) => {
+}: React.ComponentProps<MessageRenderer<CustomToolPacket, {}>>) {
   const t = useTranslations("chat.messages");
   const tApproval = useTranslations("common.approvalCard");
   const {
@@ -465,6 +465,6 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
       ),
     },
   ]);
-};
+}
 
 export default CustomToolRenderer;

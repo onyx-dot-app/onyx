@@ -63,7 +63,7 @@ function Main() {
         {t.rich("intro.docsPrompt.text", {
           link: (chunks) => (
             <a
-              className="text-blue-500 hover:underline"
+              className="text-action-text-link-05 hover:underline"
               href={`${DOCS_ADMINS_PATH}/getting_started/slack_bot_setup`}
               target="_blank"
               rel="noopener noreferrer"

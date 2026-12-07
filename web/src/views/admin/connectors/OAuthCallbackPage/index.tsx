@@ -142,7 +142,10 @@ function OAuthCallbackPageContent() {
               <p className="text-sm">
                 {t.rich("oauthCallback.continue.message", {
                   link: (chunks) => (
-                    <a href={redirectUrl} className="text-blue-500 underline">
+                    <a
+                      href={redirectUrl}
+                      className="text-action-text-link-05 underline"
+                    >
                       {chunks}
                     </a>
                   ),

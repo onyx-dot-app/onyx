@@ -43,7 +43,7 @@ export default function AnonymousPage({
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-background-100">
-      <div className="bg-white p-8 rounded-lg shadow-md">
+      <div className="bg-background-neutral-00 p-8 rounded-lg shadow-md">
         <h1 className="text-2xl font-bold mb-4 text-center">
           {t("anonymous.redirecting.title")}
         </h1>

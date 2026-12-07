@@ -8,10 +8,10 @@ import { useTranslations } from "next-intl";
 import { OnyxDocument } from "@/lib/search/types";
 import { buildDocumentSummaryDisplay } from "@/components/search/DocumentDisplay";
 import { InputCheckbox } from "@opal/components";
-import { updateHiddenStatus } from "../lib";
+import { updateHiddenStatus } from "@/app/admin/documents/lib";
 import { toast } from "@opal/layouts";
 import { getErrorMsg } from "@/lib/fetchUtils";
-import { ScoreSection } from "../ScoreEditor";
+import { ScoreSection } from "@/app/admin/documents/ScoreEditor";
 import { useSearchFilters } from "@/lib/searchFilters/hooks";
 import { buildFilters } from "@/lib/searchFilters/utils";
 import { DocumentUpdatedAtBadge } from "@/components/search/DocumentUpdatedAtBadge";
@@ -22,13 +22,13 @@ import { HorizontalFilters } from "@/components/filters/SourceSelector";
 import { InputTypeIn } from "@opal/components";
 import { clickOnKeyDown } from "@opal/utils";
 
-const DocumentDisplay = ({
+function DocumentDisplay({
   document,
   refresh,
 }: {
   document: OnyxDocument;
   refresh: () => void;
-}) => {
+}) {
   const t = useTranslations("admin.documents");
 
   async function toggleHidden() {
@@ -112,7 +112,7 @@ const DocumentDisplay = ({
       </p>
     </div>
   );
-};
+}
 
 export function Explorer({
   initialSearchValue,

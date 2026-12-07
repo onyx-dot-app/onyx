@@ -4,13 +4,16 @@ import { use } from "react";
 import { useTranslations } from "next-intl";
 
 import { ErrorCallout } from "@/components/ErrorCallout";
-import { refreshDocumentSets, useDocumentSets } from "../hooks";
+import {
+  refreshDocumentSets,
+  useDocumentSets,
+} from "@/app/admin/documents/sets/hooks";
 import { useConnectorStatus } from "@/lib/hooks";
 import { PageLoader } from "@opal/loaders";
 import { SettingsLayouts } from "@opal/layouts";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import CardSection from "@/components/admin/CardSection";
-import { DocumentSetCreationForm } from "../DocumentSetCreationForm";
+import { DocumentSetCreationForm } from "@/app/admin/documents/sets/DocumentSetCreationForm";
 import { useSettings } from "@/lib/settings/hooks";
 
 const route = ADMIN_ROUTES.DOCUMENT_SETS;

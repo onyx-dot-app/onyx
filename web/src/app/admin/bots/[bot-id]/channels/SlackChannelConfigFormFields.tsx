@@ -190,13 +190,16 @@ export function SlackChannelConfigFormFields({
       <div className="w-full">
         {isDefault && (
           <>
-            <Badge variant="agent" className="bg-blue-100 text-blue-800">
+            <Badge
+              variant="agent"
+              className="bg-status-info-01 text-status-info-05"
+            >
               {t("form.defaultConfig.badge")}
             </Badge>
             <p className="mt-2 text-sm">
               {t("form.defaultConfig.description")}
             </p>
-            <div className="mt-4 p-4 bg-background rounded-md border border-neutral-300">
+            <div className="mt-4 p-4 bg-background rounded-md border border-border-02">
               <CheckboxField
                 name="disabled"
                 label={t("form.disableDefault.label")}
@@ -334,7 +337,7 @@ export function SlackChannelConfigFormFields({
                       </div>
                     )}
                     <ErrorMessage
-                      className="text-red-500 text-sm mt-1"
+                      className="text-status-error-05 text-sm mt-1"
                       name="document_sets"
                       component="div"
                     />

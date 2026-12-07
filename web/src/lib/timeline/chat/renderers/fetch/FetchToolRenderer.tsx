@@ -12,7 +12,7 @@ import {
   SearchChipList,
   SourceInfo,
 } from "@/lib/timeline/components/bodies/SearchChipList";
-import { getMetadataTags } from "../search/searchStateUtils";
+import { getMetadataTags } from "@/lib/timeline/chat/renderers/search/searchStateUtils";
 import {
   constructCurrentFetchState,
   INITIAL_URLS_TO_SHOW,
@@ -51,14 +51,14 @@ const documentToSourceInfo = (doc: OnyxDocument): SourceInfo => ({
  * - HIGHLIGHT: Shows URL list with header embedded directly in content.
  *              No RunStep wrapper. Used for parallel streaming preview.
  */
-export const FetchToolRenderer: MessageRenderer<FetchToolPacket, {}> = ({
+export function FetchToolRenderer({
   packets,
   onComplete,
   animate,
   stopPacketSeen,
   renderType,
   children,
-}) => {
+}: React.ComponentProps<MessageRenderer<FetchToolPacket, {}>>) {
   const t = useTranslations("chat.messages.timeline");
   const fetchState = constructCurrentFetchState(packets);
   const { urls, documents, pendingUrls, hasStarted, failed } = fetchState;
@@ -149,4 +149,4 @@ export const FetchToolRenderer: MessageRenderer<FetchToolPacket, {}> = ({
       ),
     },
   ]);
-};
+}

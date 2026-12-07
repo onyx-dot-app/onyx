@@ -25,14 +25,12 @@ export default function EditFederatedConnectorPage(props: {
       <div className="flex justify-center w-full h-full">
         <div className="mt-12 w-full max-w-4xl mx-auto">
           <div className="flex flex-col items-center justify-center py-16">
-            <SvgLoader className="h-8 w-8 animate-spin text-blue-500 mb-4" />
+            <SvgLoader className="h-8 w-8 animate-spin text-theme-primary-05 mb-4" />
             <div className="text-center">
-              <p className="text-lg font-medium text-gray-700 mb-2">
+              <p className="text-lg font-medium text-text-04 mb-2">
                 {t("loading.title")}
               </p>
-              <p className="text-sm text-gray-500">
-                {t("loading.description")}
-              </p>
+              <p className="text-sm text-text-03">{t("loading.description")}</p>
             </div>
           </div>
         </div>
@@ -45,10 +43,10 @@ export default function EditFederatedConnectorPage(props: {
       <div className="flex justify-center w-full h-full">
         <div className="mt-12 w-full max-w-4xl mx-auto">
           <div className="text-center">
-            <h1 className="text-2xl font-bold text-red-600 mb-4">
+            <h1 className="text-2xl font-bold text-status-error-05 mb-4">
               {t("error.title")}
             </h1>
-            <p className="text-gray-600">{error}</p>
+            <p className="text-text-03">{error}</p>
           </div>
         </div>
       </div>

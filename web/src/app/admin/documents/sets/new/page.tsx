@@ -4,11 +4,11 @@ import { useNavigation } from "@opal/navigation";
 import { useTranslations } from "next-intl";
 import { SettingsLayouts } from "@opal/layouts";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import { DocumentSetCreationForm } from "../DocumentSetCreationForm";
+import { DocumentSetCreationForm } from "@/app/admin/documents/sets/DocumentSetCreationForm";
 import { useConnectorStatus } from "@/lib/hooks";
 import { PageLoader } from "@opal/loaders";
 import { ErrorCallout } from "@/components/ErrorCallout";
-import { refreshDocumentSets } from "../hooks";
+import { refreshDocumentSets } from "@/app/admin/documents/sets/hooks";
 import CardSection from "@/components/admin/CardSection";
 import { useSettings } from "@/lib/settings/hooks";
 

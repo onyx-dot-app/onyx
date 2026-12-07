@@ -370,7 +370,7 @@ export const renderMarkdown = (
     <div dir="auto">
       <ReactMarkdown
         className={cn(
-          "response-text prose dark:prose-invert font-main-content-body max-w-full",
+          "response-text prose prose-onyx font-main-content-body max-w-full",
           textSize
         )}
         components={markdownComponents}

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { TransformedStep } from "../transformers";
+import { TransformedStep } from "@/lib/timeline/chat/transformers";
 
 // =============================================================================
 // Timeline UI State Machine

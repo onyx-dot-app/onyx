@@ -22,10 +22,13 @@ import {
  * Renderer for deep research plan packets.
  * Streams the research plan content with a list icon.
  */
-export const DeepResearchPlanRenderer: MessageRenderer<
-  DeepResearchPlanPacket,
-  FullChatState
-> = ({ packets, stopPacketSeen, children }) => {
+export function DeepResearchPlanRenderer({
+  packets,
+  stopPacketSeen,
+  children,
+}: React.ComponentProps<
+  MessageRenderer<DeepResearchPlanPacket, FullChatState>
+>) {
   const t = useTranslations("chat.messages.timeline");
   const isComplete = isToolComplete(packets);
 
@@ -77,4 +80,4 @@ export const DeepResearchPlanRenderer: MessageRenderer<
       content: fullContent ? planContent : null,
     },
   ]);
-};
+}

@@ -44,7 +44,7 @@ function Main() {
     !mostDislikedDocuments
   ) {
     return (
-      <div className="text-red-600">
+      <div className="text-status-error-05">
         {t("feedback.loadError.message", {
           detail: String(mostDislikedDocumentsError || mostLikedDocumentsError),
         })}

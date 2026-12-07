@@ -1,7 +1,7 @@
 "use client";
 import { redirect, useSearchParams } from "@opal/navigation";
 import React, { useState } from "react";
-import { resetPassword } from "../forgot-password/utils";
+import { resetPassword } from "@/app/auth/forgot-password/utils";
 import AuthFlowContainer from "@/components/auth/AuthFlowContainer";
 import Title from "@/components/ui/title";
 import { Text } from "@opal/components";
@@ -17,7 +17,7 @@ import { Spinner } from "@/components/Spinner";
 import { NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED } from "@/lib/constants";
 import { useTranslations } from "next-intl";
 
-const ResetPasswordPage: React.FC = () => {
+function ResetPasswordPage() {
   const t = useTranslations("auth");
   const [isWorking, setIsWorking] = useState(false);
   const searchParams = useSearchParams();
@@ -131,6 +131,6 @@ const ResetPasswordPage: React.FC = () => {
       </div>
     </AuthFlowContainer>
   );
-};
+}
 
 export default ResetPasswordPage;

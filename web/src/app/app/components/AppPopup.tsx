@@ -1,5 +1,6 @@
 "use client";
 
+import "@/lib/timeline/chat/message/custom-code-styles.css";
 import { Modal, Text } from "@opal/components";
 import { richNodes } from "@opal/utils";
 import { useSettings } from "@/lib/settings/hooks";
@@ -18,7 +19,7 @@ import { useTranslations } from "next-intl";
 const ALL_USERS_INITIAL_POPUP_FLOW_COMPLETED =
   "allUsersInitialPopupFlowCompleted";
 
-const CustomLogoHeaderIcon = ({ className, size = 24 }: IconProps) => {
+function CustomLogoHeaderIcon({ className, size = 24 }: IconProps) {
   const t = useTranslations("chat.popup");
 
   return (
@@ -29,7 +30,7 @@ const CustomLogoHeaderIcon = ({ className, size = 24 }: IconProps) => {
       className={className}
     />
   );
-};
+}
 
 export function AppPopup() {
   const t = useTranslations("chat.popup");
@@ -87,7 +88,7 @@ export function AppPopup() {
         <Modal.Body>
           <div className="overflow-y-auto text-start">
             <ReactMarkdown
-              className="prose prose-neutral dark:prose-invert max-w-full"
+              className="prose prose-onyx max-w-full"
               components={{
                 a: ({ node, children, ...props }) => (
                   <a
@@ -156,7 +157,7 @@ export function AppPopup() {
                   <FormField.Label>
                     <ReactMarkdown
                       // [&_p]:my-0! keeps the markdown aligned with the checkbox.
-                      className="prose prose-neutral dark:prose-invert max-w-full [&_p]:my-0!"
+                      className="prose prose-onyx max-w-full [&_p]:my-0!"
                       components={{
                         a: ({ node, children, ...props }) => (
                           <a

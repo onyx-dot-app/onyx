@@ -9,7 +9,7 @@ import {
 } from "react";
 import { useTranslations } from "next-intl";
 import { Hoverable } from "@opal/core";
-import { clickOnKeyDown } from "@opal/utils";
+import { clickOnKeyDown, cn } from "@opal/utils";
 import { SvgEdit } from "@opal/icons";
 import { Button, Badge, Text, useCreateModal } from "@opal/components";
 import { Tooltip } from "@opal/components";
@@ -149,9 +149,10 @@ export default function GroupsCell({
         {/* The cell holds its own edit button, so it stays a div with button
         semantics rather than a <button> wrapping a <button>. */}
         <div
-          className={`relative flex justify-between items-center w-full min-w-0 ${
-            editable ? "cursor-pointer" : ""
-          }`}
+          className={cn(
+            "relative flex justify-between items-center w-full min-w-0",
+            editable && "cursor-pointer"
+          )}
           {...(editable
             ? {
                 role: "button" as const,

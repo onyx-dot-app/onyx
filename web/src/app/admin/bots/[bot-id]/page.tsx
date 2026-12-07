@@ -7,7 +7,7 @@ import { ErrorCallout } from "@/components/ErrorCallout";
 
 import SlackChannelConfigsTable from "./SlackChannelConfigsTable";
 import { useSlackBot, useSlackChannelConfigsByBot } from "./hooks";
-import { ExistingSlackBotForm } from "../SlackBotUpdateForm";
+import { ExistingSlackBotForm } from "@/app/admin/bots/SlackBotUpdateForm";
 import { SettingsLayouts } from "@opal/layouts";
 import { SvgSlack } from "@opal/logos";
 import { getErrorMsg } from "@/lib/error";

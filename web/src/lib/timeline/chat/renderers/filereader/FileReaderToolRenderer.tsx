@@ -54,10 +54,12 @@ function constructFileReaderState(
   };
 }
 
-export const FileReaderToolRenderer: MessageRenderer<
-  FileReaderToolPacket,
-  {}
-> = ({ packets, onComplete, renderType, children }) => {
+export function FileReaderToolRenderer({
+  packets,
+  onComplete,
+  renderType,
+  children,
+}: React.ComponentProps<MessageRenderer<FileReaderToolPacket, {}>>) {
   const t = useTranslations("chat.messages.timeline");
   const tRead = useTranslations("chat.toolCards.read");
   const state = constructFileReaderState(packets);
@@ -134,4 +136,4 @@ export const FileReaderToolRenderer: MessageRenderer<
         ) : null,
     },
   ]);
-};
+}
