@@ -277,6 +277,11 @@ class Tool(abc.ABC):
     # model's arguments. Raises ToolCallException when a hook refuses the
     # call. The model does not see what they change.
     pre_tool_use: "ToolPreToolUse | None" = None
+    # The PostToolUse plugin hooks of the turn that match this tool: the
+    # result the model reads, for a call that succeeded.
+    post_tool_use: Callable[[dict[str, JsonValue], ToolResult], ToolResult] | None = (
+        None
+    )
     # The tool's slot in the order that the model reads the tools
     # (onyx/tools/ordering.py). Every concrete tool class sets it.
     rank: ClassVar[ToolRank]
@@ -448,7 +453,16 @@ class Tool(abc.ABC):
                 observation.tool_started(kind)
             if self.counts_as_action_call:
                 count_action_call()
-            return self._run(self._prepared(invocation), context)
+            prepared = self._prepared(invocation)
+            outcome = self._run(prepared, context)
+            if (
+                self.post_tool_use is not None
+                and isinstance(outcome, ToolResult)
+                and not outcome.is_error
+            ):
+                with cancellation_scope(invocation.cancellation):
+                    return self.post_tool_use(prepared.arguments, outcome)
+            return outcome
 
         result = _invoke_tool(self.name, invocation, execute)
         if observation and isinstance(result, ToolResult) and result.is_error:

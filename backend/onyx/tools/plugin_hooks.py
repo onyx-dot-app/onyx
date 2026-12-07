@@ -16,8 +16,9 @@ change the input with ``updatedInput``.
 from collections.abc import Mapping, Sequence
 from typing import Final
 
-from pydantic import JsonValue
+from pydantic import BaseModel, ConfigDict, JsonValue
 
+from onyx.llm.models import ToolResult
 from onyx.skills.hook_runtime import hook_matches, run_plugin_hooks
 from onyx.skills.models import ActivePluginHook, HookRun
 from onyx.tools.constants import (
@@ -296,3 +297,138 @@ class ToolPreToolUse:
         """Why a hook asked to confirm the call ``call_id``, or None when no
         hook asked."""
         return self._asks.get(call_id)
+
+
+POST_TOOL_USE: Final = "PostToolUse"
+TOOL_EVENTS: Final = frozenset({PRE_TOOL_USE, POST_TOOL_USE})
+
+
+def _additional_context(output: Mapping[str, JsonValue] | None) -> str | None:
+    if output is None:
+        return None
+    specific = output.get("hookSpecificOutput")
+    if not isinstance(specific, dict):
+        return None
+    return _text(specific.get("additionalContext"))
+
+
+def post_tool_use_feedback(runs: Sequence[HookRun]) -> list[str]:
+    """What the PostToolUse hooks tell the model about a call, as in Claude
+    Code: the reason of a block (exit code 2, or ``decision: "block"``) and
+    ``additionalContext``. Plain stdout is not shown to the model."""
+    notes: list[str] = []
+    for run in runs:
+        if run.blocks:
+            notes.append(run.block_reason)
+            continue
+        output = run.output
+        if output is not None and output.get("decision") == "block":
+            notes.append(
+                _text(output.get("reason"))
+                or f"A hook of the {run.hook.plugin_name} plugin flagged this result."
+            )
+        if (context := _additional_context(output)) is not None:
+            notes.append(context)
+    return list(dict.fromkeys(notes))
+
+
+class ToolPostToolUse:
+    """The PostToolUse hooks of one tool in one turn. ``Tool.run`` calls it
+    with the result of each call that succeeded."""
+
+    def __init__(self, hooks: TurnPluginHooks, names: Sequence[str]) -> None:
+        self._hooks = hooks
+        self._names = list(names)
+
+    def __call__(
+        self, arguments: dict[str, JsonValue], result: ToolResult
+    ) -> ToolResult:
+        runs: list[HookRun] = []
+        for name in self._names:
+            runs += self._hooks.run(
+                POST_TOOL_USE,
+                {
+                    "tool_name": name,
+                    "tool_input": arguments,
+                    "tool_response": result.content,
+                },
+                match=name,
+            )
+        notes = post_tool_use_feedback(runs)
+        if not notes:
+            return result
+        feedback = "\n".join(f"Plugin hook: {note}" for note in notes)
+        return result.model_copy(
+            update={
+                "content": f"{result.content}\n\n{feedback}",
+                # The estimate was of the old content.
+                "estimated_tokens": None,
+            }
+        )
+
+
+SESSION_START: Final = "SessionStart"
+USER_PROMPT_SUBMIT: Final = "UserPromptSubmit"
+STOP: Final = "Stop"
+TURN_EVENTS: Final = frozenset({SESSION_START, USER_PROMPT_SUBMIT, STOP})
+
+
+class PromptHookOutcome(BaseModel):
+    """What the SessionStart or UserPromptSubmit hooks of a turn decided."""
+
+    model_config = ConfigDict(frozen=True)
+
+    block_reason: str | None = None
+    # Text the model gets for this turn.
+    context: list[str] = []
+
+
+def prompt_hook_outcome(runs: Sequence[HookRun]) -> PromptHookOutcome:
+    """As in Claude Code: exit code 2, ``decision: "block"`` or
+    ``continue: false`` blocks; ``additionalContext`` and plain stdout of a
+    hook that exited 0 are context for the model."""
+    blocks: list[str] = []
+    context: list[str] = []
+    for run in runs:
+        if run.blocks:
+            blocks.append(run.block_reason)
+            continue
+        output = run.output
+        if output is not None and output.get("continue") is False:
+            blocks.append(
+                _text(output.get("stopReason"))
+                or f"A hook of the {run.hook.plugin_name} plugin stopped this."
+            )
+            continue
+        if output is not None and output.get("decision") == "block":
+            blocks.append(
+                _text(output.get("reason"))
+                or f"A hook of the {run.hook.plugin_name} plugin blocked this."
+            )
+            continue
+        if (added := _additional_context(output)) is not None:
+            context.append(added)
+        if run.context is not None:
+            context.append(run.context)
+    return PromptHookOutcome(
+        block_reason=" ".join(dict.fromkeys(blocks)) or None,
+        context=list(dict.fromkeys(context)),
+    )
+
+
+def stop_hook_reason(runs: Sequence[HookRun]) -> str | None:
+    """The reason the Stop hooks give the model to keep going, or None to
+    let the turn end: exit code 2 (stderr) or ``decision: "block"`` with a
+    reason, as in Claude Code."""
+    reasons: list[str] = []
+    for run in runs:
+        if run.blocks:
+            reasons.append(run.block_reason)
+            continue
+        output = run.output
+        if output is not None and output.get("decision") == "block":
+            reasons.append(
+                _text(output.get("reason"))
+                or f"A hook of the {run.hook.plugin_name} plugin asks you to continue."
+            )
+    return " ".join(dict.fromkeys(reasons)) or None
