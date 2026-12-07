@@ -1,6 +1,7 @@
 import { defineRule } from "@oxlint/plugins";
 import type { ESTree, SourceCode } from "@oxlint/plugins";
 
+import { unwrapExpression } from "../../shared/expressions.ts";
 import { resolveVariable } from "../../shared/resolve-variable.ts";
 
 const COMPONENT_NAME = /^[A-Z][A-Za-z0-9]*$/;
@@ -42,6 +43,51 @@ function isReturnedMapCallback(
     }
   }
   return false;
+}
+
+function isJsxValue(node: ESTree.Node | null | undefined): boolean {
+  if (!node) return false;
+  const value = unwrapExpression(node);
+  switch (value.type) {
+    case "JSXElement":
+    case "JSXFragment":
+      return true;
+    case "ConditionalExpression":
+      return isJsxValue(value.consequent) || isJsxValue(value.alternate);
+    case "LogicalExpression":
+      return (
+        (value.operator !== "&&" && isJsxValue(value.left)) ||
+        isJsxValue(value.right)
+      );
+    default:
+      return false;
+  }
+}
+
+function returnsJsx(node: FunctionNode): boolean {
+  if (node.body.type !== "BlockStatement") return isJsxValue(node.body);
+  const visit = (statement: ESTree.Node | null | undefined): boolean => {
+    if (!statement) return false;
+    switch (statement.type) {
+      case "ReturnStatement":
+        return isJsxValue(statement.argument);
+      case "BlockStatement":
+        return statement.body.some(visit);
+      case "IfStatement":
+        return visit(statement.consequent) || visit(statement.alternate);
+      case "SwitchStatement":
+        return statement.cases.some((branch) => branch.consequent.some(visit));
+      case "TryStatement":
+        return (
+          visit(statement.block) ||
+          visit(statement.handler?.body) ||
+          visit(statement.finalizer)
+        );
+      default:
+        return false;
+    }
+  };
+  return node.body.body.some(visit);
 }
 
 const REACT_WRAPPERS = new Set(["memo", "forwardRef"]);
@@ -99,14 +145,18 @@ export const componentFunctionDeclarationRule = defineRule({
     const stack: { name: string | null; node: FunctionNode; jsx: boolean }[] =
       [];
     const enter = (node: FunctionNode): void => {
+      let child: ESTree.Node = node;
       let parent = node.parent;
-      if (
+      while (
         parent?.type === "CallExpression" &&
-        parent.arguments[0] === node &&
+        parent.arguments[0] === child &&
         isReactWrapper(parent.callee, context.sourceCode)
       ) {
-        parent =
-          node.type === "FunctionExpression" && node.id ? null : parent.parent;
+        child = parent;
+        parent = parent.parent;
+      }
+      if (child !== node && node.type === "FunctionExpression" && node.id) {
+        parent = null;
       }
       const name =
         node.type !== "FunctionDeclaration" &&
@@ -121,7 +171,11 @@ export const componentFunctionDeclarationRule = defineRule({
       const frame = stack.pop();
       if (!frame?.jsx) return;
       const owner = stack[stack.length - 1];
-      if (owner && isReturnedMapCallback(frame.node, owner.node)) {
+      if (
+        owner &&
+        returnsJsx(frame.node) &&
+        isReturnedMapCallback(frame.node, owner.node)
+      ) {
         owner.jsx = true;
       }
       if (frame.name) {

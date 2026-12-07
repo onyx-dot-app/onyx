@@ -17,7 +17,7 @@ This file holds what a check cannot know.
   Without `psql`, use `docker exec onyx-relational_db-1 psql -U postgres -c "<SQL>"`.
 - If `.agents-local.md` exists, read it and follow it.
 - Rebase on `origin/main` when the branch conflicts with it or is more than 3 days old. Use
-  `git merge origin/main` on a shared branch. Run `git fetch origin main` before checking
+  `git merge origin/main` on a shared branch. Run `git fetch origin +refs/heads/main:refs/remotes/origin/main` before checking
   the age or resolving conflicts with main. The configured Claude Code and Codex hooks check this.
 
 ## Checks

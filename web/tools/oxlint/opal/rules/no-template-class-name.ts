@@ -1,15 +1,17 @@
 import { defineRule } from "@oxlint/plugins";
 import type { ESTree, SourceCode } from "@oxlint/plugins";
 
+import { unwrapExpression } from "../../shared/expressions.ts";
 import { resolveConstantInitializer } from "../../shared/resolve-variable.ts";
 
 import { classNameAttribute } from "../shared/class-names.ts";
 
 function hasInterpolatedTemplate(
-  expression: ESTree.Expression,
+  wrapped: ESTree.Expression,
   sourceCode: SourceCode,
   visited = new Set<ESTree.Expression>()
 ): boolean {
+  const expression = unwrapExpression(wrapped);
   switch (expression.type) {
     case "TemplateLiteral":
       return expression.expressions.length > 0;

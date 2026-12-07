@@ -66,6 +66,19 @@ build ships EE code (`fetch_versioned_implementation`). Every app sets
 `background/celery/apps/app_base.py:TenantAwareTask` as its task class, and all
 workers use thread pools.
 
+| Worker | Role |
+| --- | --- |
+| `primary` | Connector management and deletion, document-index sync, pruning checks, LLM model updates, user file sync |
+| `docfetching` | Fetches documents from connectors and sends docprocessing tasks; watchdog for stuck connectors |
+| `docconversion` | Turns stub batches from a listing into document batches, then sends docprocessing tasks |
+| `docprocessing` | Indexing pipeline: upsert documents to Postgres, chunk, embed through the model server, write chunks to the document index, update metadata |
+| `light` | Metadata sync, permissions upsert, checkpoint and index-attempt cleanup |
+| `heavy` | Pruning, document permissions sync, external group sync, CSV generation |
+| `monitoring` | Health monitoring and metrics collection |
+| `user_file_processing` | User file indexing and project sync |
+| `scheduled_tasks` | Runs user-scheduled tasks |
+| `beat` | Periodic task scheduler (`DynamicTenantScheduler`) |
+
 **Where Celery does not run.** The Helm chart with `vectorDB.enabled` off and
 the Lite compose overlay start no Celery. There, a poller in the API server runs
 user-file recovery and a few periodic tasks
