@@ -163,7 +163,7 @@ describe("CustomToolRenderer", () => {
     expect(screen.getByText(shown)).toBeInTheDocument();
   });
 
-  test("shows the files of a result next to its data, with images inline", async () => {
+  test("shows the files of a result next to its data, with images inline", () => {
     renderPackets([
       {
         placement,
@@ -190,7 +190,6 @@ describe("CustomToolRenderer", () => {
       },
       { placement, obj: { type: PacketType.SECTION_END } },
     ] as CustomToolPacket[]);
-    await waitForHighlightedCode("json");
 
     expect(screen.getByText("Q2 sales")).toBeInTheDocument();
     expect(screen.getByText("q2.pdf")).toBeInTheDocument();
