@@ -294,6 +294,11 @@ def _mock_chat_preparation(
         "onyx.chat.process_message.get_memories",
         lambda *_args: UserMemoryContext(user_info=UserInfo()),
     )
+    # The chat's memory snapshot lives in the cache; a unit test has none.
+    monkeypatch.setattr(
+        "onyx.chat.process_message.keep_chat_memory_prompt",
+        lambda _chat_session_id, memory: memory,
+    )
     monkeypatch.setattr(
         "onyx.chat.process_message.get_default_base_system_prompt",
         lambda *_args: "System",

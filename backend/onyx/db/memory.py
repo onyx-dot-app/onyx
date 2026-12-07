@@ -241,9 +241,7 @@ class MemoryEdit:
         for path, old, new in self.replacements:
             removed = _lines(self._before.get(path)) - _lines(self.files.get(path))
             added = _lines(self.files.get(path)) - _lines(self._before.get(path))
-            replaced = [
-                (path, line) for line in removed if old in line or line in old
-            ]
+            replaced = [(path, line) for line in removed if old in line or line in old]
             sources = set().union(*(known.get(key, set()) for key in replaced))
             dates = [first_added[key] for key in replaced if key in first_added]
             for line in added:
