@@ -156,7 +156,10 @@ once (`POST /company-lookup`). The EE hook `fetch_company_info` asks the control
 plane's `/company-info` with a 5 s timeout and returns None on any failure, so
 the web asks for the industry instead. Writers and GET hold a lock and read
 Postgres, so an unlocked cache refill cannot bring back an older record; the
-lookup has its own lock, so it runs once without blocking answers. `use_case_for` in
+lookup has its own lock, so it runs once without blocking answers. The web asks the
+questions in a full-screen dialog over `/app`
+(`web/src/sections/playground-onboarding/PlaygroundOnboardingGate.tsx`), only
+for the creator and until the step is `done`. `use_case_for` in
 `onyx/server/features/suggested_questions/store.py` reads the record.
 
 **Two Alembic trees.** `backend/alembic/` migrates the tenant tables
