@@ -328,7 +328,6 @@ const ChatUI = React.memo(
                   overriddenModel: llmManager.currentLlm?.modelName,
                 }}
                 llmManager={llmManager}
-                onRegenerate={createRegenerator}
                 parentMessage={message}
                 otherMessagesCanSwitchTo={
                   parentMessage?.childrenNodeIds ?? EMPTY_CHILDREN_IDS

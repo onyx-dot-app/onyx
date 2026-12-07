@@ -733,14 +733,91 @@ test("reloaded regenerations show as versions of one answer", async () => {
   render(<ChatUI {...props} />);
   await act(async () => {});
 
+  const answer = screen.getByTestId("onyx-ai-message");
   expect(screen.getAllByTestId("onyx-ai-message")).toHaveLength(1);
   expect(screen.getByText("Second version")).toBeVisible();
   expect(screen.queryByText("First version")).toBeNull();
   expect(
-    within(screen.getByTestId("onyx-ai-message")).getByTestId(
-      "MessageSwitcher/container"
-    )
+    within(answer).getByTestId("MessageSwitcher/container")
   ).toHaveTextContent("2/2");
+  expect(within(answer).getByTestId("AgentMessage/regenerate")).toBeTruthy();
+});
+
+test("multi-model panels offer no regenerate; a single answer does", async () => {
+  const answer = (
+    nodeId: number,
+    parentNodeId: number,
+    text: string,
+    modelDisplayName?: string
+  ): Message => ({
+    nodeId,
+    messageId: nodeId,
+    type: "assistant",
+    message: text,
+    files: [],
+    toolCall: null,
+    parentNodeId,
+    modelDisplayName,
+    isMultiModelResponse: modelDisplayName !== undefined,
+    packets: [
+      {
+        placement: { turn_index: 0 },
+        obj: {
+          type: "message_start",
+          id: `answer-${nodeId}`,
+          final_documents: [],
+          content: text,
+        },
+      },
+      { placement: { turn_index: 0 }, obj: { type: "section_end" } },
+      { placement: { turn_index: 0 }, obj: { type: "stop" } },
+    ],
+  });
+  const tree = new Map<number, Message>([
+    [1, { ...question, childrenNodeIds: [2, 3], latestChildNodeId: 3 }],
+    [2, answer(2, 1, "Answer A", "Model A")],
+    [
+      3,
+      {
+        ...answer(3, 1, "Answer B", "Model B"),
+        childrenNodeIds: [4],
+        latestChildNodeId: 4,
+      },
+    ],
+    [
+      4,
+      {
+        ...question,
+        nodeId: 4,
+        messageId: 4,
+        parentNodeId: 3,
+        childrenNodeIds: [5],
+        latestChildNodeId: 5,
+      },
+    ],
+    [5, answer(5, 4, "Answer C")],
+  ]);
+  useChatSessionStore
+    .getState()
+    .updateSessionData("session", { messageTree: tree });
+  render(<ChatUI {...props} />);
+  await act(async () => {});
+
+  const answerOf = (text: string) =>
+    screen
+      .getByText(text)
+      .closest<HTMLElement>('[data-testid="onyx-ai-message"]')!;
+  for (const text of ["Answer A", "Answer B"]) {
+    expect(
+      within(answerOf(text)).getByTestId("AgentMessage/toolbar")
+    ).toBeTruthy();
+    expect(
+      within(answerOf(text)).queryByTestId("AgentMessage/regenerate")
+    ).toBeNull();
+  }
+  expect(
+    within(answerOf("Answer C")).getByTestId("AgentMessage/regenerate")
+  ).toBeTruthy();
 });
 
 test("a regeneration under a multi-model turn shows as another panel", async () => {
