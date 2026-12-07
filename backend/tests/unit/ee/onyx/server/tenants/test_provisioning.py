@@ -52,7 +52,7 @@ def _run_configure(
             return_value=None,
         ),
         patch(f"{_PROVISIONING_MODULE}.upsert_llm_provider") as upsert_mock,
-        patch(f"{_PROVISIONING_MODULE}.update_default_model"),
+        patch(f"{_PROVISIONING_MODULE}.set_role_model"),
         patch(
             f"{_PROVISIONING_MODULE}.create_default_image_gen_config_from_api_key"
         ) as image_gen_mock,
@@ -108,7 +108,7 @@ def test_playground_creates_vertex_and_uses_the_playground_default() -> None:
             return_value=None,
         ),
         patch(f"{_PROVISIONING_MODULE}.upsert_llm_provider") as upsert_mock,
-        patch(f"{_PROVISIONING_MODULE}.update_default_model") as default_mock,
+        patch(f"{_PROVISIONING_MODULE}.set_role_model") as default_mock,
         patch(
             f"{_PROVISIONING_MODULE}._build_model_configuration_upsert_requests",
             return_value=[],
@@ -121,7 +121,7 @@ def test_playground_creates_vertex_and_uses_the_playground_default() -> None:
 
     created = [call.args[0].provider for call in upsert_mock.call_args_list]
     assert created == ["anthropic", "vertex_ai"]
-    assert default_mock.call_args.kwargs["model"] == "playground-default"
+    assert default_mock.call_args.kwargs["model_name"] == "playground-default"
 
 
 def test_playground_shows_only_the_models_its_price_rule_offers() -> None:
@@ -180,7 +180,7 @@ def test_vertex_is_created_wherever_its_credentials_are_set(
             return_value=None,
         ),
         patch(f"{_PROVISIONING_MODULE}.upsert_llm_provider") as upsert_mock,
-        patch(f"{_PROVISIONING_MODULE}.update_default_model"),
+        patch(f"{_PROVISIONING_MODULE}.set_role_model"),
         patch(
             f"{_PROVISIONING_MODULE}._build_model_configuration_upsert_requests",
             return_value=[],
@@ -260,7 +260,7 @@ def test_playground_shows_only_the_openrouter_models_its_price_rule_offers() -> 
             return_value=None,
         ),
         patch(f"{_PROVISIONING_MODULE}.upsert_llm_provider") as upsert_mock,
-        patch(f"{_PROVISIONING_MODULE}.update_default_model"),
+        patch(f"{_PROVISIONING_MODULE}.set_role_model"),
     ):
         upsert_mock.return_value = MagicMock(id=1)
         from ee.onyx.server.tenants.provisioning import configure_default_api_keys
@@ -302,7 +302,7 @@ def test_a_provider_without_a_playground_default_does_not_set_the_chat_default()
             return_value=None,
         ),
         patch(f"{_PROVISIONING_MODULE}.upsert_llm_provider") as upsert_mock,
-        patch(f"{_PROVISIONING_MODULE}.update_default_model") as default_mock,
+        patch(f"{_PROVISIONING_MODULE}.set_role_model") as default_mock,
         patch(
             f"{_PROVISIONING_MODULE}._build_model_configuration_upsert_requests",
             return_value=[],
@@ -316,4 +316,4 @@ def test_a_provider_without_a_playground_default_does_not_set_the_chat_default()
     assert upsert_mock.call_count == 2
     default_mock.assert_called_once()
     assert default_mock.call_args.kwargs["provider_id"] == 2
-    assert default_mock.call_args.kwargs["model"] == "glm-cheap"
+    assert default_mock.call_args.kwargs["model_name"] == "glm-cheap"

@@ -4,10 +4,10 @@ import { createContext, memo, useContext, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   STEP_CONFIG,
-  STEP_NAVIGATION,
-  TOTAL_STEPS,
+  prevStepIn,
   stepNumber,
   stepProgress,
+  totalSteps,
 } from "@/lib/onboarding/constants";
 import {
   OnboardingActions,
@@ -50,8 +50,9 @@ function OnboardingHeader({
 }: OnboardingHeaderProps) {
   const t = useTranslations("onboarding");
   const tCommon = useTranslations("common");
-  const progress = stepProgress(onboardingState.currentStep);
-  const currentNumber = stepNumber(onboardingState.currentStep);
+  const { steps, currentStep } = onboardingState;
+  const progress = stepProgress(steps, currentStep);
+  const currentNumber = stepNumber(steps, currentStep);
   const isPostStep = onboardingState.currentStep === OnboardingStep.PostStep;
   // The main button reads Next on every step but the post-step.
   const stepButtonText = isPostStep
@@ -75,8 +76,7 @@ function OnboardingHeader({
     );
     setLastStep(onboardingState.currentStep);
   }
-  const hasPreviousStep =
-    STEP_NAVIGATION[onboardingState.currentStep].prev !== undefined;
+  const hasPreviousStep = prevStepIn(steps, currentStep) !== undefined;
 
   function handleButtonClick() {
     if (isPostStep) handleFinishOnboarding();
@@ -128,7 +128,7 @@ function OnboardingHeader({
               <Text as="p" font="main-ui-body" color="text-03">
                 {t("header.progress.label", {
                   current: counterNumber,
-                  total: TOTAL_STEPS,
+                  total: totalSteps(steps),
                 })}
               </Text>
             </Presence>

@@ -12,14 +12,12 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import LLMModelFlowType
+from onyx.db.enums import LLMModelFlowType, ModelRole
 from onyx.db.llm import (
-    fetch_default_model,
     fetch_existing_llm_provider,
+    fetch_role_model,
     remove_llm_provider,
-    update_default_contextual_model,
-    update_default_model,
-    update_default_pointer_model,
+    set_role_model,
     update_default_vision_provider,
     upsert_llm_provider,
 )
@@ -85,11 +83,11 @@ class TestDefaultModelProtection:
     ) -> None:
         """Removing the default text model from a provider should raise ValueError."""
         provider = _create_test_provider(db_session, provider_name)
-        update_default_model(
-            provider_id=provider.id,
-            model="gpt-6-sol",
+        set_role_model(
             db_session=db_session,
-            flow_type=LLMModelFlowType.CHAT,
+            role=ModelRole.CHAT,
+            provider_id=provider.id,
+            model_name="gpt-6-sol",
         )
 
         # Try to update the provider without the default model
@@ -117,11 +115,11 @@ class TestDefaultModelProtection:
     ) -> None:
         """Setting is_visible=False on the default text model should raise ValueError."""
         provider = _create_test_provider(db_session, provider_name)
-        update_default_model(
-            provider_id=provider.id,
-            model="gpt-6-sol",
+        set_role_model(
             db_session=db_session,
-            flow_type=LLMModelFlowType.CHAT,
+            role=ModelRole.CHAT,
+            provider_id=provider.id,
+            model_name="gpt-6-sol",
         )
 
         # Try to hide the default model
@@ -153,11 +151,11 @@ class TestDefaultModelProtection:
         """Removing the default vision model from a provider should raise ValueError."""
         provider = _create_test_provider(db_session, provider_name)
         # Set gpt-6-sol as both the text and vision default
-        update_default_model(
-            provider_id=provider.id,
-            model="gpt-6-sol",
+        set_role_model(
             db_session=db_session,
-            flow_type=LLMModelFlowType.CHAT,
+            role=ModelRole.CHAT,
+            provider_id=provider.id,
+            model_name="gpt-6-sol",
         )
         update_default_vision_provider(provider.id, "gpt-6-sol", db_session)
 
@@ -186,11 +184,11 @@ class TestDefaultModelProtection:
     ) -> None:
         """Removing a non-default model should succeed."""
         provider = _create_test_provider(db_session, provider_name)
-        update_default_model(
-            provider_id=provider.id,
-            model="gpt-6-sol",
+        set_role_model(
             db_session=db_session,
-            flow_type=LLMModelFlowType.CHAT,
+            role=ModelRole.CHAT,
+            provider_id=provider.id,
+            model_name="gpt-6-sol",
         )
 
         # Remove gpt-6-luna (not default) — should succeed
@@ -221,11 +219,11 @@ class TestDefaultModelProtection:
     ) -> None:
         """Hiding a non-default model should succeed."""
         provider = _create_test_provider(db_session, provider_name)
-        update_default_model(
-            provider_id=provider.id,
-            model="gpt-6-sol",
+        set_role_model(
             db_session=db_session,
-            flow_type=LLMModelFlowType.CHAT,
+            role=ModelRole.CHAT,
+            provider_id=provider.id,
+            model_name="gpt-6-sol",
         )
 
         # Hide gpt-6-luna (not default) — should succeed
@@ -256,16 +254,14 @@ class TestDefaultModelProtection:
 
 
 class TestPointerFlowDefaultsSurviveAProviderUpdate:
-    """CONTEXTUAL_RAG, CHAT_NAMING and CRAFT are pointer flows: each is set by
-    its own endpoint and implied by no supports_* field, so none is ever in
-    supported_flows. Reconciling against that list deleted the row, and the
-    default it carries went with it.
+    """The CHAT_NAMING and CRAFT roles are set by their own endpoints and
+    implied by no supports_* field. An ordinary provider edit must not clear them.
     """
 
     def _update_provider(
         self, db_session: Session, provider_id: int, name: str
     ) -> None:
-        """An ordinary edit that names no pointer flow, as the admin UI sends."""
+        """An ordinary edit that names no role, as the admin UI sends."""
         upsert_llm_provider(
             LLMProviderUpsertRequest(
                 id=provider_id,
@@ -284,53 +280,6 @@ class TestPointerFlowDefaultsSurviveAProviderUpdate:
             ),
             db_session=db_session,
         )
-
-    def test_craft_default_survives(
-        self,
-        db_session: Session,
-        provider_name: str,
-    ) -> None:
-        provider = _create_test_provider(db_session, provider_name)
-        update_default_pointer_model(
-            provider_id=provider.id,
-            model_name="gpt-6-luna",
-            db_session=db_session,
-            flow_type=LLMModelFlowType.CRAFT,
-        )
-        assert fetch_default_model(db_session, LLMModelFlowType.CRAFT) is not None
-
-        self._update_provider(db_session, provider.id, provider_name)
-
-        default_craft = fetch_default_model(db_session, LLMModelFlowType.CRAFT)
-        assert default_craft is not None
-        assert default_craft.name == "gpt-6-luna"
-
-    def test_contextual_rag_default_survives(
-        self,
-        db_session: Session,
-        provider_name: str,
-    ) -> None:
-        provider = _create_test_provider(db_session, provider_name)
-        model_config = next(
-            mc for mc in provider.model_configurations if mc.name == "gpt-6-luna"
-        )
-        update_default_contextual_model(
-            db_session=db_session,
-            enable_contextual_rag=True,
-            model_configuration_id=model_config.id,
-        )
-        db_session.commit()
-        assert (
-            fetch_default_model(db_session, LLMModelFlowType.CONTEXTUAL_RAG) is not None
-        )
-
-        self._update_provider(db_session, provider.id, provider_name)
-
-        default_contextual = fetch_default_model(
-            db_session, LLMModelFlowType.CONTEXTUAL_RAG
-        )
-        assert default_contextual is not None
-        assert default_contextual.name == "gpt-6-luna"
 
     def _hide_mini(self, db_session: Session, provider_id: int, name: str) -> None:
         upsert_llm_provider(
@@ -352,59 +301,23 @@ class TestPointerFlowDefaultsSurviveAProviderUpdate:
             db_session=db_session,
         )
 
-    def test_a_stored_craft_default_does_not_block_hiding(
-        self,
-        db_session: Session,
-        provider_name: str,
-    ) -> None:
-        """Nothing reads the Craft default any more and no setting clears it,
-        so it must not hold a model visible."""
-        provider = _create_test_provider(db_session, provider_name)
-        update_default_pointer_model(
-            provider_id=provider.id,
-            model_name="gpt-6-luna",
-            db_session=db_session,
-            flow_type=LLMModelFlowType.CRAFT,
-        )
-
-        self._hide_mini(db_session, provider.id, provider_name)
-
-    def test_hiding_the_contextual_rag_default_is_refused(
-        self,
-        db_session: Session,
-        provider_name: str,
-    ) -> None:
-        provider = _create_test_provider(db_session, provider_name)
-        model_config = next(
-            mc for mc in provider.model_configurations if mc.name == "gpt-6-luna"
-        )
-        update_default_contextual_model(
-            db_session=db_session,
-            enable_contextual_rag=True,
-            model_configuration_id=model_config.id,
-        )
-        db_session.commit()
-
-        with pytest.raises(ValueError, match="Cannot hide the default model"):
-            self._hide_mini(db_session, provider.id, provider_name)
-
     def test_chat_naming_default_survives(
         self,
         db_session: Session,
         provider_name: str,
     ) -> None:
         provider = _create_test_provider(db_session, provider_name)
-        update_default_pointer_model(
+        set_role_model(
+            db_session=db_session,
+            role=ModelRole.CHAT_NAMING,
             provider_id=provider.id,
             model_name="gpt-6-luna",
-            db_session=db_session,
-            flow_type=LLMModelFlowType.CHAT_NAMING,
         )
-        assert fetch_default_model(db_session, LLMModelFlowType.CHAT_NAMING) is not None
+        assert fetch_role_model(db_session, ModelRole.CHAT_NAMING) is not None
 
         self._update_provider(db_session, provider.id, provider_name)
 
-        default_naming = fetch_default_model(db_session, LLMModelFlowType.CHAT_NAMING)
+        default_naming = fetch_role_model(db_session, ModelRole.CHAT_NAMING)
         assert default_naming is not None
         assert default_naming.name == "gpt-6-luna"
 
@@ -440,15 +353,15 @@ class TestEveryFlowDefaultIsGuarded:
         """The existing vision test puts both defaults on one model, so the chat
         check alone caught it. Here only the vision default is at stake."""
         provider = _create_test_provider(db_session, provider_name)
-        update_default_model(
-            provider_id=provider.id,
-            model="gpt-6-luna",
+        set_role_model(
             db_session=db_session,
-            flow_type=LLMModelFlowType.CHAT,
+            role=ModelRole.CHAT,
+            provider_id=provider.id,
+            model_name="gpt-6-luna",
         )
         update_default_vision_provider(provider.id, "gpt-6-sol", db_session)
 
-        with pytest.raises(ValueError, match="default for: vision"):
+        with pytest.raises(ValueError, match="default for: image_processing"):
             self._upsert(
                 db_session,
                 provider.id,
@@ -463,30 +376,6 @@ class TestEveryFlowDefaultIsGuarded:
                 ],
             )
 
-    def test_a_stored_craft_default_does_not_block_removal(
-        self,
-        db_session: Session,
-        provider_name: str,
-    ) -> None:
-        provider = _create_test_provider(db_session, provider_name)
-        update_default_pointer_model(
-            provider_id=provider.id,
-            model_name="gpt-6-luna",
-            db_session=db_session,
-            flow_type=LLMModelFlowType.CRAFT,
-        )
-
-        self._upsert(
-            db_session,
-            provider.id,
-            provider_name,
-            [
-                ModelConfigurationUpsertRequest(
-                    name="gpt-6-sol", is_visible=True, supports_image_input=True
-                )
-            ],
-        )
-
     def test_already_hidden_default_does_not_block_an_edit(
         self,
         db_session: Session,
@@ -496,11 +385,11 @@ class TestEveryFlowDefaultIsGuarded:
         default can already sit on a hidden model. The form then re-sends that stored visibility, and an
         unrelated edit — an API key rotation — must not be refused for it."""
         provider = _create_test_provider(db_session, provider_name)
-        update_default_model(
-            provider_id=provider.id,
-            model="gpt-6-luna",
+        set_role_model(
             db_session=db_session,
-            flow_type=LLMModelFlowType.CHAT,
+            role=ModelRole.CHAT,
+            provider_id=provider.id,
+            model_name="gpt-6-luna",
         )
         update_default_vision_provider(provider.id, "gpt-6-sol", db_session)
 
@@ -528,7 +417,7 @@ class TestEveryFlowDefaultIsGuarded:
             ],
         )
 
-        default_vision = fetch_default_model(db_session, LLMModelFlowType.VISION)
+        default_vision = fetch_role_model(db_session, ModelRole.IMAGE_PROCESSING)
         assert default_vision is not None
         assert default_vision.name == "gpt-6-sol"
 
@@ -537,14 +426,14 @@ class TestEveryFlowDefaultIsGuarded:
         db_session: Session,
         provider_name: str,
     ) -> None:
-        """Dropping a capability must still reconcile its flow away; only the
-        pointer flows are exempt."""
+        """Dropping a capability the held role does not need must still
+        reconcile its flow away."""
         provider = _create_test_provider(db_session, provider_name)
-        update_default_pointer_model(
+        set_role_model(
+            db_session=db_session,
+            role=ModelRole.CHAT_NAMING,
             provider_id=provider.id,
             model_name="gpt-6-sol",
-            db_session=db_session,
-            flow_type=LLMModelFlowType.CRAFT,
         )
 
         self._upsert(
@@ -571,16 +460,15 @@ class TestEveryFlowDefaultIsGuarded:
         db_session.refresh(model_config)
         flows = set(model_config.llm_model_flow_types)
         assert LLMModelFlowType.VISION not in flows
-        assert LLMModelFlowType.CRAFT in flows
 
-        default_craft = fetch_default_model(db_session, LLMModelFlowType.CRAFT)
-        assert default_craft is not None
-        assert default_craft.name == "gpt-6-sol"
+        naming = fetch_role_model(db_session, ModelRole.CHAT_NAMING)
+        assert naming is not None
+        assert naming.name == "gpt-6-sol"
 
 
 class TestCapabilityChangesCannotEraseADefault:
-    """A default lives on the LLMModelFlow row, so dropping the capability that
-    row represents deletes the default along with it."""
+    """A role needs capabilities, so dropping one its model needs would leave
+    the role on a model that cannot service it."""
 
     def test_cannot_disable_image_input_on_the_vision_default(
         self,
@@ -590,7 +478,10 @@ class TestCapabilityChangesCannotEraseADefault:
         provider = _create_test_provider(db_session, provider_name)
         update_default_vision_provider(provider.id, "gpt-6-sol", db_session)
 
-        with pytest.raises(ValueError, match=r"Cannot disable vision support"):
+        with pytest.raises(
+            ValueError,
+            match=r"Cannot remove the capabilities that the image_processing role needs",
+        ):
             upsert_llm_provider(
                 LLMProviderUpsertRequest(
                     id=provider.id,
@@ -612,7 +503,7 @@ class TestCapabilityChangesCannotEraseADefault:
                 db_session=db_session,
             )
 
-        assert fetch_default_model(db_session, LLMModelFlowType.VISION) is not None
+        assert fetch_role_model(db_session, ModelRole.IMAGE_PROCESSING) is not None
 
     def test_omitting_image_support_keeps_the_stored_capability(
         self,
@@ -620,7 +511,7 @@ class TestCapabilityChangesCannotEraseADefault:
         provider_name: str,
     ) -> None:
         """supports_image_input is optional. An omitted one used to read as false
-        and silently drop the vision flow, taking the default with it."""
+        and silently drop the vision flow the image processing role needs."""
         provider = _create_test_provider(db_session, provider_name)
         update_default_vision_provider(provider.id, "gpt-6-sol", db_session)
 
@@ -640,7 +531,7 @@ class TestCapabilityChangesCannotEraseADefault:
             db_session=db_session,
         )
 
-        default_vision = fetch_default_model(db_session, LLMModelFlowType.VISION)
+        default_vision = fetch_role_model(db_session, ModelRole.IMAGE_PROCESSING)
         assert default_vision is not None
         assert default_vision.name == "gpt-6-sol"
 
@@ -649,19 +540,21 @@ class TestCapabilityChangesCannotEraseADefault:
         db_session: Session,
         provider_name: str,
     ) -> None:
-        """The chat default is commonly the vision default too. Keying the lookup
-        by model id kept only the first flow found, so the vision default went
-        unguarded and the reconciliation deleted it."""
+        """The chat default is commonly the image processing default too. Every
+        role the model holds must be checked, not only the first found."""
         provider = _create_test_provider(db_session, provider_name)
-        update_default_model(
-            provider_id=provider.id,
-            model="gpt-6-sol",
+        set_role_model(
             db_session=db_session,
-            flow_type=LLMModelFlowType.CHAT,
+            role=ModelRole.CHAT,
+            provider_id=provider.id,
+            model_name="gpt-6-sol",
         )
         update_default_vision_provider(provider.id, "gpt-6-sol", db_session)
 
-        with pytest.raises(ValueError, match=r"Cannot disable vision support"):
+        with pytest.raises(
+            ValueError,
+            match=r"Cannot remove the capabilities that the image_processing role needs",
+        ):
             upsert_llm_provider(
                 LLMProviderUpsertRequest(
                     id=provider.id,

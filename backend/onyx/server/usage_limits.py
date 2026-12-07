@@ -37,6 +37,7 @@ from onyx.configs.constants import (
     MilestoneRecordType,
 )
 from onyx.db import usage as tenant_usage_db
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ProcessingMode
 from onyx.db.models import User
 from onyx.db.usage import (
@@ -76,22 +77,34 @@ from shared_configs.configs import (
     USAGE_LIMIT_CHUNKS_INDEXED_PLAYGROUND,
     USAGE_LIMIT_CHUNKS_INDEXED_TRIAL,
     USAGE_LIMIT_CONNECTORS_PLAYGROUND,
+    USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND,
     USAGE_LIMIT_DEEP_RESEARCH_RUNS_PER_USER_PLAYGROUND,
     USAGE_LIMIT_IMAGE_GENERATIONS_PER_USER_PLAYGROUND,
     USAGE_LIMIT_LLM_COST_CENTS_PAID,
     USAGE_LIMIT_LLM_COST_CENTS_PLAYGROUND,
     USAGE_LIMIT_LLM_COST_CENTS_TRIAL,
+    USAGE_LIMIT_MCP_SERVERS_PLAYGROUND,
     USAGE_LIMIT_MESSAGES_PER_USER_PLAYGROUND,
     USAGE_LIMIT_NON_STREAMING_CALLS_PAID,
     USAGE_LIMIT_NON_STREAMING_CALLS_TRIAL,
+    USAGE_LIMIT_STORAGE_MB_PLAYGROUND,
     USAGE_LIMIT_WINDOW_SECONDS,
     USAGE_LIMITS_ENABLED,
 )
 
 logger = setup_logger()
 
+_BYTES_PER_MB = 1024 * 1024
+_BYTES_PER_GB = 1024 * _BYTES_PER_MB
+
 # Special value meaning "no limit" (unlimited)
 NO_LIMIT = -1
+
+
+def _megabytes_as_bytes(megabytes: int) -> int:
+    """A limit set in MB, in bytes; NO_LIMIT stays NO_LIMIT."""
+    return NO_LIMIT if megabytes == NO_LIMIT else megabytes * _BYTES_PER_MB
+
 
 # Collect all Onyx-managed default API keys for comparison
 _ONYX_MANAGED_API_KEYS: set[str] = set()
@@ -209,6 +222,16 @@ PLAYGROUND = LimitPolicy(
         # What the tenant has set up, counted from the rows that exist.
         UsageType.CONNECTORS: Allowance(
             limit=USAGE_LIMIT_CONNECTORS_PLAYGROUND, measure=LimitMeasure.DERIVED
+        ),
+        UsageType.MCP_SERVERS: Allowance(
+            limit=USAGE_LIMIT_MCP_SERVERS_PLAYGROUND, measure=LimitMeasure.DERIVED
+        ),
+        UsageType.CUSTOM_APIS: Allowance(
+            limit=USAGE_LIMIT_CUSTOM_APIS_PLAYGROUND, measure=LimitMeasure.DERIVED
+        ),
+        UsageType.STORAGE_BYTES: Allowance(
+            limit=_megabytes_as_bytes(USAGE_LIMIT_STORAGE_MB_PLAYGROUND),
+            measure=LimitMeasure.DERIVED,
         ),
     },
 )
@@ -647,6 +670,12 @@ def _derived_usage(
         return tenant_usage_db.count_deep_research_runs(db_session, user_id)
     if usage_type == UsageType.CONNECTORS:
         return tenant_usage_db.count_connectors(db_session)
+    if usage_type == UsageType.STORAGE_BYTES:
+        return tenant_usage_db.count_stored_upload_bytes(db_session)
+    if usage_type == UsageType.MCP_SERVERS:
+        return tenant_usage_db.count_mcp_servers(db_session)
+    if usage_type == UsageType.CUSTOM_APIS:
+        return tenant_usage_db.count_custom_apis(db_session)
     raise NotImplementedError(f"No derived count for {usage_type.value}")
 
 
@@ -728,6 +757,23 @@ def _playground_refusal_detail(
         return (
             f"Your team has reached the playground's limit of {int(e.limit)} "
             "connectors. Remove one, or talk to sales to raise it."
+        )
+    if usage_type == UsageType.MCP_SERVERS:
+        return (
+            f"Your team has reached the playground's limit of {int(e.limit)} "
+            "MCP servers. Your own Onyx has no such limit. Remove one, or talk to "
+            "sales to raise it."
+        )
+    if usage_type == UsageType.CUSTOM_APIS:
+        return (
+            f"Your team has reached the playground's limit of {int(e.limit)} "
+            "custom APIs. Your own Onyx has no such limit. Remove one, or talk to "
+            "sales to raise it."
+        )
+    if usage_type == UsageType.STORAGE_BYTES:
+        return (
+            f"Your team has used the playground's {e.limit / _BYTES_PER_GB:g} GB "
+            "of file storage. Delete files, or talk to sales to raise it."
         )
     return (
         f"You have reached the playground's {usage_type.value.replace('_', ' ')} "
@@ -930,3 +976,39 @@ def refuse_usage(
     if allowance is None:
         raise RuntimeError(f"{policy.name.value} does not limit {usage_type.value}")
     _raise_refusal(usage_type, allowance, policy, tenant_id, user_id, e)
+
+
+def check_storage_limit(tenant_id: str, pending_bytes: int) -> None:
+    """On the playground, refuse an upload that would take the tenant's stored
+    uploads past its storage limit, before anything is saved. The check takes
+    no lock, so an upload never waits for another: uploads at the same moment
+    can each pass and together end over the limit by up to the sum of their
+    sizes, which the limit accepts."""
+    if not IS_PLAYGROUND:
+        return
+    with get_session_with_current_tenant() as db_session:
+        check_usage_and_raise(
+            db_session=db_session,
+            usage_type=UsageType.STORAGE_BYTES,
+            tenant_id=tenant_id,
+            pending_amount=pending_bytes,
+        )
+
+
+def check_integration_cap(
+    db_session: Session, tenant_id: str, usage_type: UsageType
+) -> None:
+    """On the playground, refuse the MCP server or custom API an admin has
+    just added, flushed but not committed, when it takes the tenant past its
+    cap. Takes the tenant's integration lock in ``db_session``'s transaction
+    and counts there, the new row included, so the caller must commit in the
+    same transaction: two admins adding the last one at once count one after
+    the other."""
+    if not IS_PLAYGROUND:
+        return
+    tenant_usage_db.lock_tenant_integrations(db_session, tenant_id)
+    check_usage_and_raise(
+        db_session=db_session,
+        usage_type=usage_type,
+        tenant_id=tenant_id,
+    )

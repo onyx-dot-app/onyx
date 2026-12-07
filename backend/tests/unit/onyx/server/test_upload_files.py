@@ -115,6 +115,12 @@ def test_upload_multiple_zips_rejected_when_unzip_false(
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True)
+def _on_the_playground(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The size checks run on the playground only."""
+    monkeypatch.setattr("onyx.server.documents.connector.IS_PLAYGROUND", True)
+
+
 def _zip_of(members: dict[str, bytes]) -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
@@ -209,3 +215,127 @@ def test_the_zip_metadata_file_counts_too(mock_get_store: MagicMock) -> None:
 
     assert ".onyx_metadata.json" in raised.value.detail
     mock_get_store.return_value.save_file.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# The playground's storage limit
+# ---------------------------------------------------------------------------
+
+
+@patch("onyx.server.documents.connector.check_storage_limit")
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_the_upload_is_checked_for_the_bytes_it_stores(
+    mock_get_store: MagicMock, check: MagicMock
+) -> None:
+    """With unzip, the files inside the zip; the zip itself is not stored."""
+    mock_get_store.return_value.save_file.return_value = "id"
+    upload = _make_upload_file(
+        _zip_of({"a.txt": b"x" * 10, "b.txt": b"y" * 5}),
+        "bundle.zip",
+        "application/zip",
+    )
+    plain = _make_upload_file(b"z" * 7, "c.txt", "text/plain")
+
+    upload_files([upload, plain], FileOrigin.CONNECTOR)
+
+    assert check.call_args.args[1] == 10 + 5 + 7
+
+
+@patch("onyx.server.documents.connector.check_storage_limit")
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_the_zip_metadata_file_is_not_charged(
+    mock_get_store: MagicMock, check: MagicMock
+) -> None:
+    """The storage count does not see it, so the check leaves it out."""
+    mock_get_store.return_value.save_file.return_value = "id"
+    upload = _make_upload_file(
+        _zip_of({".onyx_metadata.json": b"[" + b" " * 28 + b"]", "a.txt": b"x" * 10}),
+        "bundle.zip",
+        "application/zip",
+    )
+
+    upload_files([upload], FileOrigin.CONNECTOR)
+
+    assert check.call_args.args[1] == 10
+
+
+@patch("onyx.server.documents.connector.check_storage_limit")
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_a_plain_file_named_like_the_metadata_is_charged(
+    mock_get_store: MagicMock, check: MagicMock
+) -> None:
+    """Only the metadata entry inside a zip goes uncharged."""
+    mock_get_store.return_value.save_file.return_value = "id"
+    upload = _make_upload_file(b"x" * 10, ".onyx_metadata.json", "application/json")
+
+    upload_files([upload], FileOrigin.CONNECTOR_FILE_UPLOAD)
+
+    assert check.call_args.args[1] == 10
+
+
+@patch("onyx.server.documents.connector.check_storage_limit")
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_a_repeated_zip_entry_name_is_charged_as_extracted(
+    mock_get_store: MagicMock, check: MagicMock
+) -> None:
+    """Extraction saves the last entry of a repeated name each time the name
+    is listed, so the check charges that."""
+    saved: list[int] = []
+    mock_get_store.return_value.save_file.side_effect = lambda **kwargs: (
+        saved.append(len(kwargs["content"].getvalue())) or "id"
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("a.txt", b"x")
+        zf.writestr("a.txt", b"y" * 100)
+    upload = _make_upload_file(buf.getvalue(), "bundle.zip", "application/zip")
+
+    upload_files([upload], FileOrigin.CONNECTOR)
+
+    assert check.call_args.args[1] == sum(saved) == 200
+
+
+@patch(
+    "onyx.server.documents.connector.check_storage_limit",
+    side_effect=OnyxError(OnyxErrorCode.RATE_LIMITED, "full"),
+)
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_a_refused_upload_saves_nothing(
+    mock_get_store: MagicMock,
+    _check: MagicMock,
+) -> None:
+    upload = _make_upload_file(b"x", "a.txt", "text/plain")
+
+    with pytest.raises(OnyxError):
+        upload_files([upload], FileOrigin.USER_FILE)
+
+    mock_get_store.return_value.save_file.assert_not_called()
+
+
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_a_failed_upload_deletes_what_it_saved(mock_get_store: MagicMock) -> None:
+    """The caller never learns the ids of a failed upload's files, and they
+    would count toward the storage limit."""
+    store = mock_get_store.return_value
+    store.save_file.side_effect = ["id-a", RuntimeError("store down")]
+    upload = _make_upload_file(
+        _zip_of({"a.txt": b"x", "b.txt": b"y"}), "bundle.zip", "application/zip"
+    )
+
+    with pytest.raises(RuntimeError):
+        upload_files([upload], FileOrigin.CONNECTOR)
+
+    store.delete_file.assert_called_once_with("id-a", error_on_missing=False)
+
+
+@patch("onyx.server.documents.connector.IS_PLAYGROUND", False)
+@patch("onyx.server.documents.connector.check_storage_limit")
+@patch("onyx.server.documents.connector.get_default_file_store")
+def test_off_the_playground_no_size_is_checked(
+    mock_get_store: MagicMock, check: MagicMock
+) -> None:
+    mock_get_store.return_value.save_file.return_value = "id"
+    upload = _make_upload_file(b"x" * 11, "large.txt", "text/plain")
+
+    assert upload_files([upload], FileOrigin.CONNECTOR).file_paths == ["id"]
+    check.assert_not_called()

@@ -54,7 +54,10 @@ import {
   MENTION_TRIGGER,
   placeMentions,
 } from "@/lib/chat/mentions";
-import { cn } from "@opal/utils";
+import { cn, markdown } from "@opal/utils";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { usePermissionAuthority } from "@/lib/permissions/hooks";
+import { Permission } from "@/lib/types";
 import { firstStrongTextDir } from "@/lib/rehypeDirection";
 import { Disabled } from "@opal/core";
 import { useUser } from "@/providers/UserProvider";
@@ -268,6 +271,7 @@ const AppInputBar = React.memo(
     const responseStopped = useCurrentResponseStopped();
     const canStopGeneration = responding && !responseStopped;
     const tReadiness = useTranslations("chat.readiness");
+    const tAdminModels = useTranslations("admin.languageModels");
     const queuedMessages = queue.messages;
     // Typing during an edit's withdrawal would collide with the returned text.
     const [editWithdrawalSession, setEditWithdrawalSession] = useState<
@@ -391,6 +395,21 @@ const AppInputBar = React.memo(
     const isSearchMode =
       (isNewSession && appMode === "search") || isSearchActive;
     const combinedSettingsData = useSettings();
+    // Without a model the composer is locked; its tooltip says who can fix it.
+    const providerAuthority = usePermissionAuthority(Permission.MANAGE_LLMS);
+    const noModels =
+      !llmManager.isLoadingProviders && !llmManager.hasAnyProvider;
+    // Always given, so the lock's tooltip stays mounted and a change of
+    // state never remounts the composer; it shows only without models.
+    const lockedTooltip =
+      providerAuthority.isGlobalHolder || providerAuthority.isScopedManager
+        ? markdown(
+            // The same reason Default Models' Chat section gives.
+            tAdminModels("sections.chat.empty", {
+              url: ADMIN_ROUTES.AI_PROVIDERS.path,
+            })
+          )
+        : t("appInputBar.noModels.askAdminTooltip");
 
     const activePlaceholder =
       queuedMessages.length > 0 && !message
@@ -1125,7 +1144,7 @@ const AppInputBar = React.memo(
           "@container/composer-controls relative flex justify-between items-center w-full",
           isSearchMode
             ? "opacity-0 p-0 h-0 overflow-hidden pointer-events-none"
-            : "opacity-100 p-1 h-11 pointer-events-auto",
+            : "opacity-100 p-1 h-11",
           "transition-all duration-150"
         )}
       >
@@ -1502,7 +1521,13 @@ const AppInputBar = React.memo(
             </Text>
           </Section>
         )}
-        <Disabled disabled={disabled} allowClick>
+        <Disabled
+          disabled={disabled}
+          tooltip={lockedTooltip}
+          tooltipHidden={!noModels}
+          tooltipSide="top"
+          tooltipAlign="follow"
+        >
           <div
             ref={containerRef}
             id="onyx-chat-input"
