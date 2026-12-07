@@ -96,12 +96,19 @@ def plugin_root(hook: ActivePluginHook) -> str:
     return chat_skill_folder(plugin_root_folder(hook))
 
 
-def _is_json(text: str) -> bool:
+_TOO_DEEP: Final = "too_deep"
+
+
+def _json_status(text: str) -> str | None:
+    """None when ``text`` parses as JSON, else why not: ``too_deep`` for
+    nesting past Python's recursion limit, ``invalid`` otherwise."""
     try:
         json.loads(text)
+    except RecursionError:
+        return _TOO_DEEP
     except ValueError:
-        return False
-    return True
+        return "invalid"
+    return None
 
 
 def _install_plugin(
@@ -162,12 +169,14 @@ def _run_one(
             else f"The hook ended with {result.completion}."
         )
     )
-    if (
-        error is None
-        and result.truncated
-        and result.stdout.lstrip().startswith("{")
-        and not _is_json(result.stdout)
-    ):
+    status = (
+        _json_status(result.stdout)
+        if error is None and result.stdout.lstrip().startswith("{")
+        else None
+    )
+    if status == _TOO_DEEP:
+        error = "The hook's JSON output is nested too deeply."
+    elif status is not None and result.truncated:
         # Cut JSON is neither output nor context. The flag also covers stderr,
         # so JSON that still parses was not cut.
         error = (

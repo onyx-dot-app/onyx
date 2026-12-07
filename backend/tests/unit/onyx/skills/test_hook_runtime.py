@@ -242,3 +242,19 @@ def test_json_output_counts_when_only_stderr_was_cut(
     )
     assert run.error is None
     assert run.output == json.loads(decision)
+
+
+def test_deeply_nested_json_is_an_error_not_a_crash(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(hook_runtime, "load_stored_custom_skill_bundle", MagicMock())
+    monkeypatch.setattr(hook_runtime, "open_bundle_zip", MagicMock())
+    deep = '{"a":' * 20_000 + "1" + "}" * 20_000
+    sandbox = _FakeSandbox({"check.sh": _result(0, stdout=deep)})
+    (run,) = run_plugin_hooks(
+        cast(HarnessSandbox, sandbox), _REF, [_active()], "PreToolUse", {}
+    )
+    assert run.error == "The hook's JSON output is nested too deeply."
+    assert run.output is None and run.context is None
+    # Reading a run built elsewhere does not raise either.
+    assert run.model_copy(update={"error": None}).output is None

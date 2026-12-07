@@ -287,7 +287,7 @@ class HookRun(BaseModel):
             return None
         try:
             value = json.loads(self.stdout)
-        except ValueError:
+        except (ValueError, RecursionError):
             return None
         return value if isinstance(value, dict) else None
 

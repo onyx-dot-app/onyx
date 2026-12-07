@@ -976,7 +976,7 @@ the app from the same rule
     `active_plugin_hooks` takes the supported hooks of the plugins that are
     on for the user, at the version the user runs (turning a plugin on runs
     all its hooks, as in Claude Code), and `run_plugin_hooks` installs each
-    plugin's files read-only as the `plugin.<id>` skill folder
+    plugin's files read-only as the `plugin.<id>.<version>` skill folder
     (`CLAUDE_PLUGIN_ROOT`) and runs the matching hooks at once through
     `HarnessSandbox.run_hook_command`. It refuses a plugin with no skill,
     command, supported hook or MCP server. A zip
