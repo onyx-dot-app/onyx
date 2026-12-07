@@ -11655,7 +11655,10 @@
           "waitHint": "Warten Sie, bis die Antwort fertig ist.",
           "ctrlKey": "Strg"
         },
-        "questionAttachmentsHint": "Antworten auf die Fragen des Agenten können keine Dateien enthalten. Entfernen Sie die Dateien, um zu antworten."
+        "questionAttachmentsHint": "Antworten auf die Fragen des Agenten können keine Dateien enthalten. Entfernen Sie die Dateien, um zu antworten.",
+        "noModels": {
+          "askAdminTooltip": "Der Chat ist noch nicht bereit. Bitte deinen Admin, ein KI-Modell zu verbinden, dann kann es losgehen."
+        }
       },
       "baseInputBar": {
         "input": {

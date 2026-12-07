@@ -11655,7 +11655,10 @@
           "waitHint": "Wait for the response to finish.",
           "ctrlKey": "Ctrl"
         },
-        "questionAttachmentsHint": "Answers to the agent's questions can't include files. Remove the files to answer."
+        "questionAttachmentsHint": "Answers to the agent's questions can't include files. Remove the files to answer.",
+        "noModels": {
+          "askAdminTooltip": "Chat isn't ready yet. Ask your admin to connect an AI model, and you're good to go."
+        }
       },
       "baseInputBar": {
         "input": {

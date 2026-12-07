@@ -11655,7 +11655,10 @@
           "waitHint": "応答が終わるまでお待ちください。",
           "ctrlKey": "Ctrl"
         },
-        "questionAttachmentsHint": "エージェントの質問への回答にはファイルを含められません。回答するにはファイルを削除してください。"
+        "questionAttachmentsHint": "エージェントの質問への回答にはファイルを含められません。回答するにはファイルを削除してください。",
+        "noModels": {
+          "askAdminTooltip": "チャットはまだ準備ができていません。管理者に AI モデルの接続を依頼すれば、すぐに使い始められます。"
+        }
       },
       "baseInputBar": {
         "input": {

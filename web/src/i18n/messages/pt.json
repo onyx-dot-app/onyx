@@ -11655,7 +11655,10 @@
           "waitHint": "Aguarde a resposta terminar.",
           "ctrlKey": "Ctrl"
         },
-        "questionAttachmentsHint": "As respostas às perguntas do agente não podem incluir arquivos. Remova os arquivos para responder."
+        "questionAttachmentsHint": "As respostas às perguntas do agente não podem incluir arquivos. Remova os arquivos para responder.",
+        "noModels": {
+          "askAdminTooltip": "O chat ainda não está pronto. Peça ao seu administrador para conectar um modelo de IA e você poderá começar."
+        }
       },
       "baseInputBar": {
         "input": {

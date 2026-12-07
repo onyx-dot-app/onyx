@@ -11655,7 +11655,10 @@
           "waitHint": "응답이 끝날 때까지 기다리세요.",
           "ctrlKey": "Ctrl"
         },
-        "questionAttachmentsHint": "에이전트의 질문에 대한 답변에는 파일을 포함할 수 없습니다. 답변하려면 파일을 제거하세요."
+        "questionAttachmentsHint": "에이전트의 질문에 대한 답변에는 파일을 포함할 수 없습니다. 답변하려면 파일을 제거하세요.",
+        "noModels": {
+          "askAdminTooltip": "채팅이 아직 준비되지 않았습니다. 관리자에게 AI 모델 연결을 요청하면 바로 시작할 수 있습니다."
+        }
       },
       "baseInputBar": {
         "input": {

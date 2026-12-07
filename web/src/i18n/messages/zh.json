@@ -11655,7 +11655,10 @@
           "waitHint": "请等待回复完成。",
           "ctrlKey": "Ctrl"
         },
-        "questionAttachmentsHint": "回答智能体的问题时不能包含文件。请移除文件后再回答。"
+        "questionAttachmentsHint": "回答智能体的问题时不能包含文件。请移除文件后再回答。",
+        "noModels": {
+          "askAdminTooltip": "聊天尚未就绪。请让管理员连接一个 AI 模型，然后即可开始使用。"
+        }
       },
       "baseInputBar": {
         "input": {
