@@ -578,16 +578,16 @@ def test_playground_sync_replaces_an_openrouter_chat_default_it_no_longer_offers
     provider = _create_provisioned_openrouter(
         db_session, provider_name, {"z-ai/glm-cheap": True, "z-ai/glm-pricey": True}
     )
-    update_default_model(
+    set_role_model(
         db_session=db_session,
+        role=ModelRole.CHAT,
         provider_id=provider.id,
-        model="z-ai/glm-pricey",
-        flow_type=LLMModelFlowType.CHAT,
+        model_name="z-ai/glm-pricey",
     )
 
     _sync_on_playground([], {"z-ai/glm-cheap"}, "z-ai/glm-cheap")
 
-    default_model = fetch_default_model(db_session, LLMModelFlowType.CHAT)
+    default_model = fetch_role_model(db_session, ModelRole.CHAT)
     assert default_model is not None
     assert default_model.llm_provider_id == provider.id
     assert default_model.name == "z-ai/glm-cheap"
