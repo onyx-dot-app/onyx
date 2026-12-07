@@ -176,10 +176,7 @@ describe("ChatPreferencesPage", () => {
     );
   });
 
-  test.each([
-    [/^Memory /, "memory_enabled"],
-    [/^Search Past Chats /, "search_past_chats_enabled"],
-  ])(
+  test.each([[/^Memory /, "memory_enabled"]])(
     "the %s switch turns its feature off for everyone",
     async (name, field) => {
       const user = setupUser();

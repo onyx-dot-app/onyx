@@ -1450,10 +1450,6 @@
       "memory": {
         "title": "Memory",
         "description": "Let the agent remember facts about each user across chats. Users can see their memory in their settings."
-      },
-      "searchPastChats": {
-        "title": "Search Past Chats",
-        "description": "Let the agent search each user's own earlier chats when they ask about their past. It works without memory."
       }
     },
     "connector": {

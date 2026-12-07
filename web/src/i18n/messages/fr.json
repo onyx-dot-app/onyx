@@ -1450,10 +1450,6 @@
       "memory": {
         "title": "Mémoire",
         "description": "Permet à l'agent de retenir des informations sur chaque utilisateur d'un chat à l'autre. Les utilisateurs voient leur mémoire dans leurs paramètres."
-      },
-      "searchPastChats": {
-        "title": "Rechercher dans les anciens chats",
-        "description": "Permet à l'agent de rechercher dans les anciens chats de chaque utilisateur quand il pose une question sur son passé. Cela fonctionne sans la mémoire."
       }
     },
     "connector": {

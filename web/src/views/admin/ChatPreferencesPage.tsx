@@ -421,18 +421,6 @@ export default function ChatPreferencesPage() {
                 />
               </InputHorizontal>
               <InputHorizontal
-                title={t("searchPastChats.title")}
-                description={t("searchPastChats.description")}
-                withLabel
-              >
-                <InputSwitch
-                  checked={s.search_past_chats_enabled ?? true}
-                  onCheckedChange={(checked) => {
-                    void saveSettings({ search_past_chats_enabled: checked });
-                  }}
-                />
-              </InputHorizontal>
-              <InputHorizontal
                 title={t("autoScroll.title")}
                 description={t("autoScroll.description")}
                 withLabel
