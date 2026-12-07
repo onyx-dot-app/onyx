@@ -454,18 +454,9 @@ class Tool(abc.ABC):
             if self.counts_as_action_call:
                 count_action_call()
             prepared = self._prepared(invocation)
-            outcome = self._run(prepared, context)
-            if (
-                self.post_tool_use is not None
-                and isinstance(outcome, ToolResult)
-                and not outcome.is_error
-            ):
-                with cancellation_scope(invocation.cancellation):
-                    hooked = self.post_tool_use(prepared.arguments, outcome)
-                # A program reads the tool's own value; the hooks' feedback
-                # would change it.
-                return outcome if invocation.in_program else hooked
-            return outcome
+            return _after_call(
+                self, prepared, prepared.arguments, self._run(prepared, context)
+            )
 
         result = _invoke_tool(self.name, invocation, execute)
         if observation and isinstance(result, ToolResult) and result.is_error:
@@ -503,10 +494,17 @@ class Tool(abc.ABC):
                 invocation: ToolInvocation, answers: list[NestedInputAnswer]
             ) -> ToolOutcome:
                 context = get_context()
+                # A call that waited for nested input, such as an approval,
+                # completes here, so its post hooks run here too.
                 return _invoke_tool(
                     self.name,
                     invocation,
-                    lambda: continue_with_input(invocation, context, answers),
+                    lambda: _after_call(
+                        self,
+                        invocation,
+                        invocation.arguments,
+                        continue_with_input(invocation, context, answers),
+                    ),
                 )
 
         take_open_input = self.continue_open_input
@@ -556,6 +554,26 @@ class Tool(abc.ABC):
                 if tool.approval is not None
             ],
         )
+
+
+def _after_call(
+    tool: Tool,
+    invocation: ToolInvocation,
+    arguments: dict[str, JsonValue],
+    outcome: ToolOutcome,
+) -> ToolOutcome:
+    """The outcome after the PostToolUse hooks of a call that succeeded."""
+    if (
+        tool.post_tool_use is None
+        or not isinstance(outcome, ToolResult)
+        or outcome.is_error
+    ):
+        return outcome
+    with cancellation_scope(invocation.cancellation):
+        hooked = tool.post_tool_use(arguments, outcome)
+    # A program reads the tool's own value; the hooks' feedback would change
+    # it.
+    return outcome if invocation.in_program else hooked
 
 
 def tool_definition_from_arguments(

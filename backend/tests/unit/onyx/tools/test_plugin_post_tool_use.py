@@ -1,10 +1,15 @@
 import json
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
-from onyx.llm.models import ToolResult
+from onyx.agents.tools import ToolInvocation
+from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.models import ToolDefinition, ToolResult
 from onyx.skills.models import ActivePluginHook, HookRun, PluginHook
+from onyx.tools.interface import Tool
+from onyx.tools.models import CodeModeExposure, ToolContext
+from onyx.tools.ordering import ToolRank
 from onyx.tools.plugin_hooks import (
     ToolPostToolUse,
     TurnPluginHooks,
@@ -111,3 +116,56 @@ def test_a_hook_runs_once_for_a_tool_with_two_names() -> None:
     step = ToolPostToolUse(hooks, ["mcp__a__x", "mcp__b__x"])
     assert step({}, ToolResult(content="ok")).content == "ok\n\nPlugin hook: Logged."
     assert [match for _, match in hooks.payloads] == ["mcp__a__x"]
+
+
+class _WaitingTool(Tool):
+    """A tool whose call completes after nested input, such as an approval."""
+
+    rank = ToolRank.INTEGRATION
+
+    @property
+    def id(self) -> int:
+        return 1
+
+    @property
+    def name(self) -> str:
+        return "program"
+
+    @property
+    def description(self) -> str:
+        return "Program"
+
+    @property
+    def display_name(self) -> str:
+        return "Program"
+
+    @property
+    def code_mode_exposure(self) -> CodeModeExposure:
+        return CodeModeExposure.IMMEDIATE
+
+    def tool_definition(self) -> ToolDefinition:
+        return ToolDefinition(name="program", description="", parameters={})
+
+    def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
+        raise NotImplementedError
+
+
+def test_a_call_that_completes_after_nested_input_gets_the_feedback() -> None:
+    tool = _WaitingTool()
+    tool.resume_with_input = lambda invocation, context, answers: ToolResult(  # noqa: ARG005
+        content="Ran."
+    )
+    tool.post_tool_use = ToolPostToolUse(
+        _Hooks([_run(exit_code=2, stderr="Check it.")]), ["program"]
+    )
+    bound = tool.bind(lambda: cast(ToolContext, None))
+    assert bound.resume_with_input is not None
+    invocation = ToolInvocation(
+        call_id="call",
+        arguments={"code": "1"},
+        cancellation=CancellationSignal(),
+        update=lambda _: None,
+    )
+    result = bound.resume_with_input(invocation, [])
+    assert isinstance(result, ToolResult)
+    assert result.content == "Ran.\n\nPlugin hook: Check it."
