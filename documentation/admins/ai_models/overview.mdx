@@ -21,13 +21,11 @@ The page has these sections:
   - **Chat Model**: the model Onyx uses for new chat sessions unless a user or agent picks another one.
   - **Chat Naming Model**: the model that generates chat session titles. A fast, low-cost model works well.
     Choose **Chat Default** to name each chat with the model that the user chats with.
+  - **Search Selection Model**: the model that picks the retrieved documents for an answer.
+    See [Search Settings](/admins/managing_features/chat#search-settings).
   - The workspace model settings. See [Workspace Model Settings](#workspace-model-settings).
 - **Image Generation**: **Image Model**, the model the Image Generation action uses.
   See [Image Generation](/admins/actions/image_generation).
-- **Decisions**:
-  - **Decision Model**: the model internal search uses to rank results and choose how much context to add.
-  - **Search Decision Model**: the model that picks the retrieved documents for an answer.
-    It can also use a decision model. See [Search Settings](/admins/managing_features/chat#search-settings).
 - **Available Providers**: every provider you have connected, also a provider that an image model
   connected with its own API key uses.
 - **Add Provider**, **Gateways & Routers**, and **Self-hosted & Custom**: the providers you can connect.
@@ -41,7 +39,7 @@ Onyx asks what takes over each default:
 - If two or more models can take it over, you choose one.
 - If no other model can take it over, the feature turns off. For the chat default, chat turns off.
 
-The **Chat Naming Model** and the **Search Decision Model** can also go back to **Chat Default**.
+The **Chat Naming Model** and the **Search Selection Model** can also go back to **Chat Default**.
 
 ### Provider Types
 

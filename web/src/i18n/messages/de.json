@@ -325,20 +325,14 @@
     "decisionModels": {
       "sharedModelSettings": "Chat-Einstellungen unter KI-Modelle verwalten",
       "decisionModel": {
-        "title": "Entscheidungsmodell",
-        "openAiDecisionsModelName": "OpenAI-Entscheidungen (GPT-6 Luna)",
-        "description": "Die interne Suche nutzt dieses Modell, um Ergebnisse zu ordnen und den Umfang des Kontexts festzulegen. Sie können es auch in den Chat-Einstellungen festlegen.",
-        "clear": "Löschen",
-        "saveFailed": "Entscheidungsmodell konnte nicht aktualisiert werden"
+        "openAiDecisionsModelName": "OpenAI-Entscheidungen (GPT-6 Luna)"
       },
       "providers": {
         "title": "Entscheidungsanbieter",
         "description": "Verbinden Sie einen Anbieter oder verwalten Sie seine Entscheidungsmodelle.",
-        "clearBeforeRemoval": "Löschen Sie die Auswahl des Entscheidungsmodells, bevor Sie diesen Anbieter entfernen.",
         "connect": "Verbinden"
       },
       "loadFailed": "Entscheidungsmodelle konnten nicht geladen werden.",
-      "retry": "Erneut versuchen",
       "zoom": {
         "title": "Zoom AI Services verbinden",
         "description": "Verwenden Sie eine Verbindung für Zoom Scribe und Zoom AI Decisions. Änderungen gelten für beide.",
@@ -1299,9 +1293,8 @@
         "title": "Modell für Chat-Benennung"
       },
       "searchDecisionModel": {
-        "description": "Wählt gefundene Dokumente aus und entscheidet, wie viel Kontext hinzukommt. Ein Entscheidungsmodell ordnet sie in einem Aufruf. Ein Sprachmodell wählt sie wie bisher aus.",
-        "title": "Such-Entscheidungsmodell",
-        "decisionSection": "Entscheidungsmodelle"
+        "description": "Wählt die abgerufenen Dokumente aus, die eine Antwort verwendet, und wie viel Kontext hinzukommt.",
+        "title": "Suchauswahlmodell"
       },
       "taskModels": {
         "loadFailed": "Aufgabenmodelle konnten nicht geladen werden",
@@ -1433,7 +1426,7 @@
       "toasts": {
         "chatNamingUpdateFailed": "Modell zur Chat-Benennung konnte nicht aktualisiert werden",
         "providerResolveFailed": "Der Anbieter konnte nicht aufgelöst werden",
-        "searchDecisionUpdateFailed": "Such-Entscheidungsmodell konnte nicht aktualisiert werden",
+        "searchDecisionUpdateFailed": "Suchauswahlmodell konnte nicht aktualisiert werden",
         "settingsUpdateFailed": "Die Einstellungen konnten nicht aktualisiert werden",
         "systemPromptUpdateFailed": "Der System-Prompt konnte nicht aktualisiert werden",
         "toolsUpdateFailed": "Die Tools konnten nicht aktualisiert werden",
@@ -6660,9 +6653,6 @@
           "chat": {
             "lost": "Kein anderes Chatmodell ist ausgewählt. Der Chat wird deaktiviert."
           },
-          "decision": {
-            "lost": "Kein anderes Entscheidungsmodell ist ausgewählt. Entscheidungen werden deaktiviert."
-          },
           "imageGeneration": {
             "lost": "Kein anderes Bildmodell ist verbunden. Die Bildgenerierung wird deaktiviert."
           },
@@ -6678,10 +6668,6 @@
         "imageGeneration": {
           "empty": "Aktivieren Sie ein Bildmodell in den Einstellungen eines Anbieters, um Bilder zu generieren.",
           "title": "Bildgenerierung"
-        },
-        "decisions": {
-          "empty": "Richten Sie einen LLM- oder Entscheidungsanbieter ein, um Entscheidungen zu nutzen.",
-          "title": "Entscheidungen"
         }
       }
     },
@@ -14319,8 +14305,7 @@
         "imageGeneration": "Standardbild",
         "imageProcessing": "Standard-Bildverarbeitung",
         "chatNaming": "Standard-Chatbenennung",
-        "searchSelection": "Standard-Suchentscheidung",
-        "decision": "Standardentscheidung"
+        "searchSelection": "Standard-Suchauswahl"
       },
       "modelTypes": {
         "chat": "Chat",

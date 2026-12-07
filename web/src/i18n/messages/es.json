@@ -325,20 +325,14 @@
     "decisionModels": {
       "sharedModelSettings": "Administrar los ajustes de chat en Modelos de IA",
       "decisionModel": {
-        "title": "Modelo de decisiones",
-        "openAiDecisionsModelName": "Decisiones de OpenAI (GPT-6 Luna)",
-        "description": "La búsqueda interna usa este modelo para clasificar los resultados y decidir cuánto contexto agregar. También puede configurarlo en Preferencias de chat.",
-        "clear": "Borrar",
-        "saveFailed": "No se pudo actualizar el modelo de decisiones"
+        "openAiDecisionsModelName": "Decisiones de OpenAI (GPT-6 Luna)"
       },
       "providers": {
         "title": "Proveedores de decisión",
         "description": "Conecta un proveedor o gestiona sus modelos de decisión.",
-        "clearBeforeRemoval": "Borra el modelo de decisión seleccionado antes de eliminar este proveedor.",
         "connect": "Conectar"
       },
       "loadFailed": "No se pudieron cargar los modelos de decisión.",
-      "retry": "Reintentar",
       "zoom": {
         "title": "Conectar Zoom AI Services",
         "description": "Usa una conexión para Zoom Scribe y Zoom AI Decisions. Los cambios se aplican a ambos.",
@@ -1299,9 +1293,8 @@
         "title": "Modelo de nombres de chat"
       },
       "searchDecisionModel": {
-        "description": "Selecciona los documentos recuperados y decide cuánto contexto agregar. Un modelo de decisión los clasifica en una sola llamada. Un modelo de lenguaje los selecciona como antes.",
-        "title": "Modelo de decisión de búsqueda",
-        "decisionSection": "Modelos de decisión"
+        "description": "Selecciona los documentos recuperados que usa una respuesta y cuánto contexto añadir.",
+        "title": "Modelo de selección de búsqueda"
       },
       "taskModels": {
         "loadFailed": "No se pudieron cargar los modelos de tareas",
@@ -1433,7 +1426,7 @@
       "toasts": {
         "chatNamingUpdateFailed": "No se pudo actualizar el modelo para nombrar chats",
         "providerResolveFailed": "No se pudo resolver el proveedor",
-        "searchDecisionUpdateFailed": "No se pudo actualizar el modelo de decisión de búsqueda",
+        "searchDecisionUpdateFailed": "No se pudo actualizar el modelo de selección de búsqueda",
         "settingsUpdateFailed": "No se pudo actualizar la configuración",
         "systemPromptUpdateFailed": "No se pudo actualizar el prompt del sistema",
         "toolsUpdateFailed": "No se pudieron actualizar las herramientas",
@@ -6660,9 +6653,6 @@
           "chat": {
             "lost": "No hay otro modelo de chat seleccionado. El chat se desactiva."
           },
-          "decision": {
-            "lost": "No hay otro modelo de decisión seleccionado. Las decisiones se desactivan."
-          },
           "imageGeneration": {
             "lost": "No hay otro modelo de imagen conectado. La generación de imágenes se desactiva."
           },
@@ -6678,10 +6668,6 @@
         "imageGeneration": {
           "empty": "Activa un modelo de imagen en la configuración de un proveedor para generar imágenes.",
           "title": "Generación de imágenes"
-        },
-        "decisions": {
-          "empty": "Configura un proveedor de LLM o de decisiones para usar las decisiones.",
-          "title": "Decisiones"
         }
       }
     },
@@ -14319,8 +14305,7 @@
         "imageGeneration": "Imagen predeterminada",
         "imageProcessing": "Procesamiento de imágenes predeterminado",
         "chatNaming": "Nombres de chat predeterminados",
-        "searchSelection": "Decisión de búsqueda predeterminada",
-        "decision": "Decisión predeterminada"
+        "searchSelection": "Selección de búsqueda predeterminada"
       },
       "modelTypes": {
         "chat": "Chat",

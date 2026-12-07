@@ -22,9 +22,8 @@ restricting a provider to groups needs EE.
   When they create a provider or change its key, the page runs a test call
   first. A bad credential or an unknown model fails the test, and nothing is
   saved. The page runs this test, not the save API.
-- **An admin** sets up decision providers at Admin > Decision Models and may
-  select one decision model. It starts unset and never inherits the chat model.
-  When it is set, internal search ranks and expands sections with it.
+- **An admin** connects decision providers from the Decisions group of Add
+  Provider on AI Models. No product feature uses a decision model yet.
 - **A user** picks a model per chat, or keeps the agent's model, or the
   workspace default. Tokens and, where the model supports it, reasoning stream
   in. A short network failure before the first token retries without notice.
@@ -109,17 +108,16 @@ the search settings ([[document-index]]).
 | `get_default_utility_llm` (CHAT_NAMING, SEARCH_SELECTION) | returns `None`; caller uses its own model |
 | `get_search_selection_llm` | returns the caller's `fallback`, never the naming model |
 | `get_contextual_rag_llm_for_search_settings` | not a role; returns `None` when neither these nor the PRESENT search settings name a model |
-| `get_decision_client` (DECISION) | returns `None` |
 
-`get_default_utility_llm` and `get_decision_client` run the managed-key cost
-check themselves and skip the user access check. An admin designation applies
+`get_default_utility_llm` runs the managed-key cost check itself and skips the
+user access check. An admin designation applies
 to every user.
 
 **Setting a role.** `db/llm.py:set_role_model` upserts the role's row after
 `model_can_hold_role` checks the model's capabilities; `clear_role` deletes it.
 Holding CHAT or IMAGE_PROCESSING makes the model visible. The other
-roles do not, so a hidden model can be the naming, selection or decision model
-and stay out of the chat picker. A provider edit cannot remove, hide (for the
+roles do not, so a hidden model can be the naming or selection model and stay
+out of the chat picker. A provider edit cannot remove, hide (for the
 visible roles) or strip a capability from a model that holds a role
 (`_validate_provider_model_defaults`), or remove a model that Contextual
 Retrieval uses.
@@ -209,11 +207,9 @@ choice, score) with probabilities, through
 providers (the `DecisionProvider` enum in `llm/decisions/models.py`) save
 through `db/llm.py:upsert_decision_provider`. Of the flow rows, it adds or
 removes only DECISION rows. It keeps chat settings, defaults, visibility and
-access, and adds new models hidden. The selection is the DECISION role in `model_role`.
-It is opt-in and never chosen by discovery or provider creation. Internal
-search is the product caller of `get_decision_client`
-([[internal-search#decision-path-gate]]); the admin and Zoom test endpoints
-build their own clients.
+access, and adds new models hidden. There is no decision role: no product
+feature uses a decision model yet, so none is selected. Only the admin and Zoom
+test endpoints build decision clients, to check credentials.
 
 ---
 
@@ -271,12 +267,7 @@ build their own clients.
    clears matching values, and for a nameless provider it matches both the
    empty name and the provider id. A new writer of that string must use the
    same format.
-10. `selected-decision-blocks-delete` **A selected decision model blocks
-    deletion.** `server/manage/llm/api.py:delete_llm_provider` and
-    `db/voice.py:delete_voice_provider` refuse while the selection is on that
-    provider. `db/llm.py:upsert_decision_provider` refuses to drop the selected model. Clear the
-    selection first.
-11. `image-gen-rows-hidden-from-list` **Image-generation configs own hidden
+10. `image-gen-rows-hidden-from-list` **Image-generation configs own hidden
     provider rows.** Each config made with its own credentials has its own
     `LLMProvider` named `Image Gen - <image_provider_id>`. The provider list
     hides these rows, and every provider's image-only models, unless the caller
@@ -285,20 +276,20 @@ build their own clients.
     such as the Terraform provider, must pass it, or it reads those rows as
     deleted. [[image-generation]] explains why its writes do not use the
     provider upsert.
-12. `env-lock-every-litellm-call` **Every LiteLLM call goes through the env
+11. `env-lock-every-litellm-call` **Every LiteLLM call goes through the env
     lock.** A new path that calls LiteLLM outside
     `llm/multi_llm.py:LitellmLLM._completion`
     skips `temporary_env_and_lock`. On a single-tenant deployment with
     injection on, it can then read another provider's injected secrets. Keep
     `llm_custom_config_env_injection_enabled` false on multi-tenant
     ([[multi-tenancy]]).
-13. `agent-cancelled-base-exception` **`AgentCancelled` is a `BaseException`.**
+12. `agent-cancelled-base-exception` **`AgentCancelled` is a `BaseException`.**
     `llm/cancellation.py:AgentCancelled` bypasses `except Exception`, so a Stop
     is not handled as a model or tool error. Catch it on purpose. A broad
     `except BaseException` swallows a Stop. On cancellation, `LitellmLLM.stream`
     emits a `GenerationErrorEvent` with `stop_reason="aborted"` and records the
     partial content and usage.
-14. `claude-thinking-tool-loop` **Claude thinking stays on for the whole tool
+13. `claude-thinking-tool-loop` **Claude thinking stays on for the whole tool
     loop.** For the Anthropic reasoning styles, `_completion` sends thinking on
     every request, so the effort setting holds across tool turns.
     `llm/litellm_singleton/monkey_patches.py:_patch_anthropic_keeps_requested_thinking`
@@ -306,7 +297,7 @@ build their own clients.
     cleanup. Claude behind an OpenAI-style gateway is the exception:
     `llm/multi_llm.py:_prompt_in_tool_loop` skips reasoning there, because the
     signed thinking block cannot always be replayed.
-15. `flow-rows-not-deprecated-columns` **Read defaults from `model_role`
+14. `flow-rows-not-deprecated-columns` **Read defaults from `model_role`
     (`fetch_role_model`), not the deprecated columns.** `LLMProvider.default_model_name`,
     `is_default_provider`, `is_default_vision_provider` and
     `default_vision_model` are not kept in step and can hold stale values.
@@ -317,7 +308,7 @@ build their own clients.
     model that the catalog does not know, but never turn it off. Chat image
     replay (`chat/prompt_formatting.py:prepare_model_messages`) reads the resolved
     `LLMConfig.supports_images`. Do not remove that read.
-16. `openai-reasoning-items-replay` **OpenAI reasoning items are replayable
+15. `openai-reasoning-items-replay` **OpenAI reasoning items are replayable
     thinking state.** A Responses API `reasoning` item (id, encrypted content,
     summary) is kept as `llm/models.py:ReasoningItemBlock` inside the message's
     `ThinkingContent.blocks`.
@@ -335,7 +326,7 @@ build their own clients.
     or tool call did not survive, because the API rejects a lone item. The
     Anthropic `thinking_blocks` rule is separate: a block type needs the route
     that can read it.
-17. `none-tool-choice-keeps-tools` **A typed `NONE` request keeps its tools.**
+16. `none-tool-choice-keeps-tools` **A typed `NONE` request keeps its tools.**
     `LitellmLLM._prepare_tools` sends the request's tool definitions with a
     `NONE` choice. (A named choice on Claude, Qwen or GLM sends only the named
     tool.) `llm/model_capabilities.py:model_supports_none_tool_choice`

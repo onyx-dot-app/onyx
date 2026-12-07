@@ -325,20 +325,14 @@
     "decisionModels": {
       "sharedModelSettings": "Manage chat settings in AI Models",
       "decisionModel": {
-        "title": "Decision Model",
-        "openAiDecisionsModelName": "OpenAI Decisions (GPT-6 Luna)",
-        "description": "Internal search uses this model to rank results and choose how much context to add. You can also set it in Chat Preferences.",
-        "clear": "Clear",
-        "saveFailed": "Failed to update decision model"
+        "openAiDecisionsModelName": "OpenAI Decisions (GPT-6 Luna)"
       },
       "providers": {
         "title": "Decision Providers",
         "description": "Connect a provider or manage its decision models.",
-        "clearBeforeRemoval": "Clear the selected decision model before removing this provider.",
         "connect": "Connect"
       },
       "loadFailed": "Could not load decision models.",
-      "retry": "Try again",
       "zoom": {
         "title": "Connect Zoom AI Services",
         "description": "Use one connection for Zoom Scribe and Zoom AI Decisions. Changes apply to both.",
@@ -1299,9 +1293,8 @@
         "title": "Chat Naming Model"
       },
       "searchDecisionModel": {
-        "description": "Selects retrieved documents and decides how much context to add. A decision model ranks them in one call. A language model selects them as before.",
-        "title": "Search Decision Model",
-        "decisionSection": "Decision Models"
+        "description": "Selects the retrieved documents that an answer uses, and how much context to add.",
+        "title": "Search Selection Model"
       },
       "taskModels": {
         "loadFailed": "Could not load task models",
@@ -1433,7 +1426,7 @@
       "toasts": {
         "chatNamingUpdateFailed": "Failed to update chat naming model",
         "providerResolveFailed": "Could not resolve provider",
-        "searchDecisionUpdateFailed": "Failed to update search decision model",
+        "searchDecisionUpdateFailed": "Failed to update search selection model",
         "settingsUpdateFailed": "Failed to update settings",
         "systemPromptUpdateFailed": "Failed to update system prompt",
         "toolsUpdateFailed": "Failed to update tools",
@@ -6660,9 +6653,6 @@
           "chat": {
             "lost": "No other chat model is selected. Chat turns off."
           },
-          "decision": {
-            "lost": "No other decision model is selected. Decisions turn off."
-          },
           "imageGeneration": {
             "lost": "No other image model is connected. Image generation turns off."
           },
@@ -6678,10 +6668,6 @@
         "imageGeneration": {
           "empty": "Turn on an image model in a provider's settings to generate images.",
           "title": "Image Generation"
-        },
-        "decisions": {
-          "empty": "Set up an LLM or decision provider to use decisions.",
-          "title": "Decisions"
         }
       }
     },
@@ -14319,8 +14305,7 @@
         "imageGeneration": "Default Image",
         "imageProcessing": "Default Image Processing",
         "chatNaming": "Default Chat Naming",
-        "searchSelection": "Default Search Decision",
-        "decision": "Default Decision"
+        "searchSelection": "Default Search Selection"
       },
       "modelTypes": {
         "chat": "Chat",

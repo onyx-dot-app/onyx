@@ -325,20 +325,14 @@
     "decisionModels": {
       "sharedModelSettings": "Gérer les paramètres de discussion dans Modèles d'IA",
       "decisionModel": {
-        "title": "Modèle de décision",
-        "openAiDecisionsModelName": "Décisions OpenAI (GPT-6 Luna)",
-        "description": "La recherche interne utilise ce modèle pour classer les résultats et choisir la quantité de contexte à ajouter. Vous pouvez aussi le définir dans les préférences de chat.",
-        "clear": "Effacer",
-        "saveFailed": "Impossible de mettre à jour le modèle de décision"
+        "openAiDecisionsModelName": "Décisions OpenAI (GPT-6 Luna)"
       },
       "providers": {
         "title": "Fournisseurs de décision",
         "description": "Connectez un fournisseur ou gérez ses modèles de décision.",
-        "clearBeforeRemoval": "Effacez le modèle de décision sélectionné avant de supprimer ce fournisseur.",
         "connect": "Connecter"
       },
       "loadFailed": "Impossible de charger les modèles de décision.",
-      "retry": "Réessayer",
       "zoom": {
         "title": "Connecter Zoom AI Services",
         "description": "Utilisez une connexion pour Zoom Scribe et Zoom AI Decisions. Les modifications s’appliquent aux deux.",
@@ -1299,9 +1293,8 @@
         "title": "Modèle de nommage des chats"
       },
       "searchDecisionModel": {
-        "description": "Sélectionne les documents récupérés et décide de la quantité de contexte à ajouter. Un modèle de décision les classe en un seul appel. Un modèle de langage les sélectionne comme avant.",
-        "title": "Modèle de décision de recherche",
-        "decisionSection": "Modèles de décision"
+        "description": "Sélectionne les documents récupérés qu'une réponse utilise et la quantité de contexte à ajouter.",
+        "title": "Modèle de sélection de recherche"
       },
       "taskModels": {
         "loadFailed": "Impossible de charger les modèles de tâches",
@@ -1433,7 +1426,7 @@
       "toasts": {
         "chatNamingUpdateFailed": "Échec de la mise à jour du modèle de nommage des discussions",
         "providerResolveFailed": "Impossible de résoudre le fournisseur",
-        "searchDecisionUpdateFailed": "Échec de la mise à jour du modèle de décision de recherche",
+        "searchDecisionUpdateFailed": "Impossible de mettre à jour le modèle de sélection de recherche",
         "settingsUpdateFailed": "Échec de la mise à jour des paramètres",
         "systemPromptUpdateFailed": "Échec de la mise à jour du prompt système",
         "toolsUpdateFailed": "Échec de la mise à jour des outils",
@@ -6660,9 +6653,6 @@
           "chat": {
             "lost": "Aucun autre modèle de chat n'est sélectionné. Le chat est désactivé."
           },
-          "decision": {
-            "lost": "Aucun autre modèle de décision n'est sélectionné. Les décisions sont désactivées."
-          },
           "imageGeneration": {
             "lost": "Aucun autre modèle d'image n'est connecté. La génération d'images est désactivée."
           },
@@ -6678,10 +6668,6 @@
         "imageGeneration": {
           "empty": "Activez un modèle d'image dans les paramètres d'un fournisseur pour générer des images.",
           "title": "Génération d'images"
-        },
-        "decisions": {
-          "empty": "Configurez un fournisseur de LLM ou de décisions pour utiliser les décisions.",
-          "title": "Décisions"
         }
       }
     },
@@ -14319,8 +14305,7 @@
         "imageGeneration": "Image par défaut",
         "imageProcessing": "Traitement d'images par défaut",
         "chatNaming": "Nommage des chats par défaut",
-        "searchSelection": "Décision de recherche par défaut",
-        "decision": "Décision par défaut"
+        "searchSelection": "Sélection de recherche par défaut"
       },
       "modelTypes": {
         "chat": "Chat",

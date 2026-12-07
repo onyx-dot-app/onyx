@@ -26,8 +26,8 @@
   user or tenant is at its limit. A failed streaming transcription shows one
   generic message, so provider detail does not reach the client.
 - **An admin who uses Zoom** enters one key and secret. It serves both Zoom
-  Scribe (STT) on the Voice page and Zoom Decisions on the Decision Models
-  page. Either page can create or edit it.
+  Scribe (STT) on the Voice page and Zoom Decisions on the AI Models page.
+  Either page can create or edit it.
 - **An API caller** can send one audio upload to `POST /voice/transcribe` and
   get text back, or send text to `POST /voice/synthesize` and get audio.
 
@@ -42,8 +42,8 @@ owns the Zoom credential on `VoiceProvider` and the rule that links it to a
 decision provider.
 
 Its neighbours own:
-- [[llm-providers]]: the decision client, the Decision Models page and the
-  provider listing cache.
+- [[llm-providers]]: the decision client, decision providers on AI Models and
+  the provider listing cache.
 - [[core-chat-loop]]: what happens to a transcribed message after the user
   sends it.
 - [[observability]]: the `LLMFlow.STT` and `LLMFlow.TTS` tags that every
@@ -92,8 +92,8 @@ live provider session too, so it takes a slot.
 
 **Shared Zoom connection.** `db/voice.py:upsert_voice_provider` creates or
 updates the `VoiceProvider` row. For Zoom, it calls
-`ensure_zoom_decision_provider` when the request comes from Decision Models
-(`validation_mode == "decision"`) or a linked decision provider exists. That
+`ensure_zoom_decision_provider` when the request comes from the AI Models
+decision setup (`validation_mode == "decision"`) or a linked decision provider exists. That
 function keeps a `zoom_ai` `LLMProvider` with hidden DECISION models and no
 default. A Voice-page save keeps an existing link in sync but never creates
 one. The upsert endpoint validates the credentials live before it commits, and
@@ -138,12 +138,11 @@ rolls back everything, including the linked row, on failure.
    `redis/redis_pool.py:VoiceSessionLimitExceeded` stops the session before the provider is called.
    REST returns `RATE_LIMITED`. The WebSocket sends an error frame. It is not a
    queue.
-8. `zoom-row-locked-to-decision` **A Zoom row cannot change type, and a selected
-   decision model blocks its deletion.** `db/voice.py:upsert_voice_provider`
-   refuses a type change. `db/voice.py:delete_voice_provider` refuses while a
-   linked decision model is selected
-   ([[llm-providers#selected-decision-blocks-delete]]), and otherwise deletes
-   the linked decision provider with it. The `LLMProvider.zoom_voice_provider_id` foreign
+8. `zoom-row-locked-to-decision` **A Zoom row cannot change type, and its
+   deletion takes the linked decision provider with it.**
+   `db/voice.py:upsert_voice_provider` refuses a type change.
+   `db/voice.py:delete_voice_provider` deletes the linked decision provider
+   first. The `LLMProvider.zoom_voice_provider_id` foreign
    key is `ON DELETE RESTRICT`.
 9. `zoom-credential-single-source` **Zoom Decisions borrow the Voice
    credential.** The `zoom_ai` LLM provider row stores no key.
@@ -173,7 +172,7 @@ rolls back everything, including the linked row, on failure.
 - **The Zoom credential lives on `VoiceProvider`.** Zoom Scribe and Zoom
   Decisions use the same Zoom key and secret. One row means one rotation
   updates both.
-- **Decision setup is opt-in from Decision Models only.** A Voice-page save must
+- **Decision setup is opt-in from AI Models only.** A Voice-page save must
   not add decision models that an admin did not ask for.
 
 ---
@@ -223,5 +222,5 @@ rolls back everything, including the linked row, on failure.
 - Playwright: `web/tests/e2e/admin/voice/`.
 - By hand: activate an OpenAI provider for both directions. Dictate a message,
   then play a reply. Deactivate it and confirm that both controls disappear.
-  Connect Zoom from Decision Models and confirm that Voice shows the same
+  Connect Zoom from the Decisions group of Add Provider on AI Models and confirm that Voice shows the same
   connection with no voice default changed.

@@ -325,20 +325,14 @@
     "decisionModels": {
       "sharedModelSettings": "AI モデルでチャット設定を管理",
       "decisionModel": {
-        "title": "判断モデル",
-        "openAiDecisionsModelName": "OpenAI Decisions (GPT-6 Luna)",
-        "description": "社内検索はこのモデルを使って結果を順位付けし、追加するコンテキストの量を決めます。チャット設定でも設定できます。",
-        "clear": "解除",
-        "saveFailed": "判断モデルを更新できませんでした"
+        "openAiDecisionsModelName": "OpenAI Decisions (GPT-6 Luna)"
       },
       "providers": {
         "title": "判断プロバイダー",
         "description": "プロバイダーを接続するか、判断モデルを管理します。",
-        "clearBeforeRemoval": "このプロバイダーを削除する前に、選択した判断モデルを解除してください。",
         "connect": "接続"
       },
       "loadFailed": "判断モデルを読み込めませんでした。",
-      "retry": "再試行",
       "zoom": {
         "title": "Zoom AI Services に接続",
         "description": "Zoom Scribe と Zoom AI Decisions に同じ接続を使用します。変更は両方に適用されます。",
@@ -1299,9 +1293,8 @@
         "title": "チャット命名モデル"
       },
       "searchDecisionModel": {
-        "description": "取得したドキュメントを選び、追加するコンテキストの量を決めます。判断モデルは1回の呼び出しで順位付けします。言語モデルは従来どおり選択します。",
-        "title": "検索判断モデル",
-        "decisionSection": "判断モデル"
+        "description": "回答に使う取得済みドキュメントと、追加するコンテキストの量を選びます。",
+        "title": "検索選択モデル"
       },
       "taskModels": {
         "loadFailed": "タスクモデルを読み込めませんでした",
@@ -1433,7 +1426,7 @@
       "toasts": {
         "chatNamingUpdateFailed": "チャット名の生成モデルの更新に失敗しました",
         "providerResolveFailed": "プロバイダーを解決できませんでした",
-        "searchDecisionUpdateFailed": "検索判断モデルを更新できませんでした",
+        "searchDecisionUpdateFailed": "検索選択モデルを更新できませんでした",
         "settingsUpdateFailed": "設定の更新に失敗しました",
         "systemPromptUpdateFailed": "システムプロンプトの更新に失敗しました",
         "toolsUpdateFailed": "ツールの更新に失敗しました",
@@ -6660,9 +6653,6 @@
           "chat": {
             "lost": "ほかに選択されたチャットモデルがありません。チャットは無効になります。"
           },
-          "decision": {
-            "lost": "ほかに選択された判断モデルがありません。判断は無効になります。"
-          },
           "imageGeneration": {
             "lost": "ほかに接続されている画像モデルがありません。画像生成はオフになります。"
           },
@@ -6678,10 +6668,6 @@
         "imageGeneration": {
           "empty": "画像を生成するには、プロバイダーの設定で画像モデルを有効にしてください。",
           "title": "画像生成"
-        },
-        "decisions": {
-          "empty": "判定を使うには、LLM プロバイダーまたは判定プロバイダーを設定してください。",
-          "title": "判断"
         }
       }
     },
@@ -14319,8 +14305,7 @@
         "imageGeneration": "デフォルトの画像",
         "imageProcessing": "デフォルトの画像処理",
         "chatNaming": "デフォルトのチャット命名",
-        "searchSelection": "デフォルトの検索判定",
-        "decision": "デフォルトの判定"
+        "searchSelection": "デフォルトの検索選択"
       },
       "modelTypes": {
         "chat": "チャット",

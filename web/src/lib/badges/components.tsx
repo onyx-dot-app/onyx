@@ -119,8 +119,7 @@ export type ModelRoleName =
   | "image_generation"
   | "image_processing"
   | "chat_naming"
-  | "search_selection"
-  | "decision";
+  | "search_selection";
 
 /** The role's key under `common.badges.defaultRoles`. */
 const DEFAULT_ROLE_COPY_KEYS: Record<
@@ -130,14 +129,12 @@ const DEFAULT_ROLE_COPY_KEYS: Record<
   | "imageProcessing"
   | "chatNaming"
   | "searchSelection"
-  | "decision"
 > = {
   chat: "chat",
   image_generation: "imageGeneration",
   image_processing: "imageProcessing",
   chat_naming: "chatNaming",
   search_selection: "searchSelection",
-  decision: "decision",
 };
 
 /** The blue tags that say which roles a model holds, e.g. "Default Chat". */

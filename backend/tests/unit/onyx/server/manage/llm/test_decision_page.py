@@ -4,7 +4,6 @@ from unittest.mock import MagicMock, patch
 import pytest
 from pydantic import ValidationError
 
-from onyx.db.models import LLMProvider, ModelConfiguration
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.llm import api
 from onyx.server.manage.llm.models import DecisionProviderUpsertRequest
@@ -53,23 +52,6 @@ def test_decision_scope_rejects_client_claim_for_chat_only_model() -> None:
                 MagicMock(),
             )
     decision.assert_not_called()
-
-
-def test_catalog_does_not_select_a_model() -> None:
-    with (
-        patch.object(api, "fetch_existing_models", return_value=[]),
-        patch.object(api, "fetch_role_model", return_value=None),
-    ):
-        response = api.get_decision_model_configuration(MagicMock(), MagicMock())
-    assert response.model is None
-    assert response.providers == []
-    assert set(response.supported_providers) == {
-        "typesafe",
-        "openai",
-        "openrouter",
-        "zoom_ai",
-        "vercel_ai_gateway",
-    }
 
 
 def test_decision_request_rejects_chat_settings() -> None:
@@ -128,20 +110,3 @@ def test_decision_update_preserves_omitted_connection_fields() -> None:
     assert request.api_base == "https://gateway.example/v1"
     assert request.api_version == "v1"
     assert request.custom_config == {"header": "saved"}
-
-
-@pytest.mark.parametrize("force", [False, True])
-def test_selected_decision_model_blocks_provider_removal(force: bool) -> None:
-    session = MagicMock()
-    session.scalar.return_value = LLMProvider(id=7, zoom_voice_provider_id=None)
-    with (
-        patch.object(
-            api,
-            "fetch_role_model",
-            return_value=ModelConfiguration(llm_provider_id=7),
-        ),
-        patch.object(api, "remove_llm_provider") as remove,
-    ):
-        with pytest.raises(OnyxError, match="Clear the selected decision model"):
-            api.delete_llm_provider(7, force, MagicMock(), session)
-    remove.assert_not_called()
