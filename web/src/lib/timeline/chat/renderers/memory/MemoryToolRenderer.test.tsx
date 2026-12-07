@@ -86,3 +86,22 @@ test("a memory call the user stopped keeps its running title", () => {
   renderRow(call("running"), "stopped");
   expect(screen.getByText("Updating MEMORY.md")).toBeInTheDocument();
 });
+
+test("a saved change links to its whole file", () => {
+  render(
+    <MemoryToolRenderer
+      packets={call("saved")}
+      nestedCalls={[]}
+      state={{}}
+      onComplete={() => {}}
+      renderType={RenderType.COMPACT}
+      animate={false}
+      stopPacketSeen
+    >
+      {(steps) => <>{steps[0]?.content}</>}
+    </MemoryToolRenderer>
+  );
+  expect(
+    screen.getByRole("button", { name: "Open MEMORY.md" })
+  ).toBeInTheDocument();
+});

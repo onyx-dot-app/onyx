@@ -12345,6 +12345,9 @@
           },
           "searchFailed": {
             "status": "過去のチャットを検索できませんでした"
+          },
+          "openFile": {
+            "tooltip": "{path} を開く"
           }
         },
         "memoryTag": {

@@ -12345,6 +12345,9 @@
           },
           "searchFailed": {
             "status": "Could not search past chats"
+          },
+          "openFile": {
+            "tooltip": "Open {path}"
           }
         },
         "memoryTag": {

@@ -12345,6 +12345,9 @@
           },
           "searchFailed": {
             "status": "无法搜索过往对话"
+          },
+          "openFile": {
+            "tooltip": "打开 {path}"
           }
         },
         "memoryTag": {

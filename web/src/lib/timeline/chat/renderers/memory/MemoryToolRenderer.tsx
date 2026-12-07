@@ -8,7 +8,9 @@ import {
 } from "@/lib/timeline/chat/message/messageComponents/types";
 import { DiffBody } from "@/lib/timeline/components/bodies/DiffBody";
 import { STEP_ICONS } from "@/lib/timeline/icons";
-import { Text } from "@opal/components";
+import { Button, Text, useCreateModal } from "@opal/components";
+import { SvgMaximize2 } from "@opal/icons";
+import MemoriesModal from "@/refresh-components/modals/MemoriesModal";
 import { Section } from "@opal/layouts";
 import {
   constructCurrentMemoryState,
@@ -63,6 +65,32 @@ function useMemoryStatus(state: MemoryState) {
   };
 }
 
+interface OpenMemoryFileButtonProps {
+  path: string;
+}
+
+/** Opens the memory window at the whole file a step changed. */
+function OpenMemoryFileButton({ path }: OpenMemoryFileButtonProps) {
+  const t = useTranslations("chat.messages.timeline.memory");
+  const memoriesModal = useCreateModal();
+  const label = t("openFile.tooltip", { path });
+  return (
+    <>
+      <memoriesModal.Provider>
+        <MemoriesModal initialPath={path} />
+      </memoriesModal.Provider>
+      <Button
+        prominence="tertiary"
+        size="2xs"
+        icon={SvgMaximize2}
+        tooltip={label}
+        aria-label={label}
+        onClick={() => memoriesModal.toggle(true)}
+      />
+    </>
+  );
+}
+
 /**
  * A memory call: reads show the file read, and writes show a diff of the
  * change. A failed write says nothing was saved.
@@ -84,6 +112,11 @@ export const MemoryToolRenderer: MessageRenderer<MemoryToolPacket, {}> = ({
   ) : change && isMemoryWrite(change) && (change.removed || change.added) ? (
     <DiffBody
       title={change.path ?? MEMORY_INDEX}
+      actions={
+        change.command !== "delete" && (
+          <OpenMemoryFileButton path={change.path ?? MEMORY_INDEX} />
+        )
+      }
       oldText={change.removed ?? ""}
       newText={change.added ?? ""}
     />

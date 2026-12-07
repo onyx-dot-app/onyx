@@ -12345,6 +12345,9 @@
           },
           "searchFailed": {
             "status": "تعذّر البحث في المحادثات السابقة"
+          },
+          "openFile": {
+            "tooltip": "فتح {path}"
           }
         },
         "memoryTag": {

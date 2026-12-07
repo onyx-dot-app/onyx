@@ -12345,6 +12345,9 @@
           },
           "searchFailed": {
             "status": "이전 채팅을 검색할 수 없음"
+          },
+          "openFile": {
+            "tooltip": "{path} 열기"
           }
         },
         "memoryTag": {
