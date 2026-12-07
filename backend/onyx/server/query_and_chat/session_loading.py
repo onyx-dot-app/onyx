@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from typing import Any, cast, get_args
+from typing import Any, cast
 
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
@@ -58,14 +58,16 @@ from onyx.tools.models import (
     CustomToolErrorInfo,
     GeneratedImage,
     LegacyMemoryResult,
-    MemoryCommand,
     MemoryResult,
 )
 from onyx.tools.tool_implementations.file_reader.file_reader_tool import FileReaderTool
 from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    MemoryTool,
+    saved_memory_request,
+)
 from onyx.tools.tool_implementations.open_url.open_url_tool import OpenURLTool
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.web_search.web_search_tool import WebSearchTool
@@ -397,23 +399,18 @@ def _saved_memory_delta(tool_call: ToolCall) -> MemoryToolDelta | None:
                 added=saved["memory_text"],
             )
         return MemoryToolDelta(command="append", path="MEMORY.md", added=legacy)
-    command = args.get("command")
-    if command not in get_args(MemoryCommand):
+    request = saved_memory_request(args)
+    if request is None:
         return None
-
-    def text(key: str) -> str | None:
-        value = args.get(key)
-        return value if isinstance(value, str) and value else None
-
-    if command == "str_replace":
-        removed, added = text("old_str"), text("new_str")
+    if request.command == "str_replace":
+        removed, added = request.old_str, request.new_str
     else:
-        removed, added = None, text("content")
+        removed, added = None, request.content
     return MemoryToolDelta(
-        command=cast(MemoryCommand, command),
-        path=text("path"),
-        removed=removed,
-        added=added,
+        command=request.command,
+        path=request.new_path if request.command == "rename" else request.path,
+        removed=removed or None,
+        added=added or None,
     )
 
 

@@ -228,9 +228,7 @@ def content_env(
         )
         opensearch_index._client.refresh_index()
 
-        tool = PostgresTool(
-            user=user, current_chat_session_id=None, scope=DocumentScope()
-        )
+        tool = PostgresTool(user=user, scope=DocumentScope())
         # The private chunk is under the same cc-pair as the others, so the
         # tests use the document ACLs, not the cc-pair access filter.
         with (
@@ -705,7 +703,6 @@ def test_public_cc_pair_ids_for_sources(
 def test_sources_outside_the_scope_match_nothing(content_env: ContentEnv) -> None:
     tool = PostgresTool(
         user=content_env.tool._user,
-        current_chat_session_id=None,
         scope=DocumentScope(source_types=[DocumentSource.SLACK]),
     )
     # Without a Postgres-only filter, OpenSearch counts alone.
@@ -730,7 +727,6 @@ def test_selected_node_matches_its_own_document(
     try:
         tool = PostgresTool(
             user=content_env.tool._user,
-            current_chat_session_id=None,
             scope=DocumentScope(hierarchy_node_ids=[node.id]),
         )
         # Without a Postgres-only filter, OpenSearch counts alone.

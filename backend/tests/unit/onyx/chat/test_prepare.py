@@ -63,6 +63,7 @@ from onyx.file_store.models import (
 )
 from onyx.hooks.executor import HookSkipped, HookSoftFailed
 from onyx.hooks.points.query_processing import QueryProcessingResponse
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
     AssistantMessage,
     ReasoningEffort,
@@ -1546,6 +1547,7 @@ def test_project_instructions_supplement_agent_prompt(
         results=[],
         previous_results=[],
         is_last_step=False,
+        tool_family=ToolFamily.OPENAI,
     )
     history = prepare_prompt(
         [UserMessage(content="Question")],

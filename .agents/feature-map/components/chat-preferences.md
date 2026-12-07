@@ -28,7 +28,9 @@ chat retention needs Enterprise. The settings API enforces these tiers.
   multi-tenant deployments, the tenant ID.
 - **A user** lets the assistant remember facts. With the memory tool on, the
   assistant edits the user's memory files (`MEMORY.md` plus topic files) during
-  a chat when it decides to, and the answer shows a diff of the change. A call
+  a chat when it decides to. The step says only "Updating memory" or
+  "Checking memory", with no file name or diff, and a button that opens the
+  memory window at the file it touched. A call
   that removes entries (a file delete, or an edit that leaves fewer entries)
   waits for the user's approval ([[#memory-removals-need-approval]]).
   Settings > Chat Preferences shows the files read-only, each with its last
@@ -41,7 +43,10 @@ chat retention needs Enterprise. The settings API enforces these tiers.
 - **A user** asks about an earlier chat. Every signed-in user's turn has the
   `search_chats` tool
   (`backend/onyx/tools/tool_implementations/memory/search_chats_tool.py`), which
-  returns ranked, dated excerpts of the user's other chats. The user's own
+  returns ranked, dated excerpts of the user's other chats. It is the only
+  tool that reads past chats: `postgres_query` has no chat tables. Its read
+  runs in `postgres_query`'s read guard (`backend/onyx/db/postgres_tool.py:tool_transaction`:
+  one snapshot under the statement timeout). The user's own
   "Search Past Chats" switch (`user_preferences.search_past_chats`) turns it
   off; there is no admin control, and the memory switches do not affect it. It
   shows as a memory step.
@@ -190,18 +195,35 @@ where each value lands.
 its text in `UserMemoryContext.memory_index`, and the other paths in
 `memory_files`. `build_user_information_prompt` shows both; the model reads
 other files with the tool. Limits are in `db/memory.py` (`MEMORY.md` 4,000
-characters, other files 20,000, 50 files).
+characters, other files 20,000, 50 files). For Claude models
+(`LLMConfig.tool_family`), `build_chat_prompt` gives this section as a user
+message right after the system prompt, as Claude Code gives MEMORY.md; for
+other models it is a system message. It stays in the cacheable prefix either
+way. LiteLLM moves the later system messages (skills catalog, agent role) of
+an Anthropic request into its system block.
+
+The tool's arguments differ by model family
+(`tools/tool_implementations/memory/shapes.py:MEMORY_SHAPES`); both shapes
+name it `memory`. OpenAI models get `MemoryArguments` (`view | create |
+str_replace | append | delete`). Claude models get the arguments of
+Anthropic's memory tool (`view` with `view_range`, `create` with `file_text`,
+`str_replace`, `insert`, `delete`, `rename` with `old_path` and `new_path`,
+paths under `/memories/`). Each shape's `request()` gives one `MemoryRequest`,
+which the tool and the dream run.
 
 ```
 tool_constructor.py: enable_memory_tool (ChatTurnSetup) -> MemoryTool in every turn
 MemoryTool._run                              tools/tool_implementations/memory/memory_tool.py
   write in incognito?   -> error result to the model, nothing saved
-  run_memory_command    -> view | create | str_replace | append | delete
+  run_memory_command    -> view | create | str_replace | append | insert | delete | rename
     bad path, missing match, over a limit -> MemoryToolError, nothing saved
   MemoryResult details  -> live packet (MemoryToolDelta: command, path, removed, added)
 ```
-Replay rebuilds the step from the saved call arguments
-(`server/query_and_chat/session_loading.py:_saved_memory_delta`), so it needs
+`rename` fails when the new path exists, and `MemoryEdit.rename` moves the
+file's `memory_line_source` rows with it. Replay rebuilds the step from the
+saved call arguments of either shape
+(`tools/tool_implementations/memory/memory_tool.py:saved_memory_request`, used by
+`server/query_and_chat/session_loading.py:_saved_memory_delta`), so it needs
 no stored diff.
 
 **Two memory switches.** `use_memories` is a read switch.
@@ -280,7 +302,8 @@ paths read it; find them with `git grep -n load_settings backend`.
    rules hold.
 6. `memory-removals-need-approval` **Removing memory waits for the user.**
    `MemoryTool.approval_details` gates a call that `removes_entries` (a delete,
-   or a `str_replace` whose new text has fewer non-empty lines). The turn's
+   or a `str_replace` whose new text has fewer non-empty lines; `insert` and
+   `rename` remove none). The turn's
    approval mode picks `removals` in `tools/tool_constructor.py`: interactive
    asks, an eval run allows, and a run with nobody to ask (bots, anonymous)
    refuses the call. Adds and one-for-one updates never ask. A client that
@@ -333,8 +356,9 @@ paths read it; find them with `git grep -n load_settings backend`.
   revision**, as Claude Managed Agents' `content_sha256` precondition does. A
   file changed and changed back passes, which is safe because the model's
   view is accurate again ([[#memory-edit-by-text]]).
-- **Memories are written without a confirmation**, as in Devin. The answer
-  shows the diff. The `MEMORY.md` limit keeps the prompt section small; detail
+- **Memories are written without a confirmation**, as in Devin. The step
+  shows no diff (users need not know how memory is stored); its button opens
+  the memory window. The `MEMORY.md` limit keeps the prompt section small; detail
   goes in topic files that load only when read.
 - **Users change memory only by chatting**, as in Devin. Settings shows the
   files read-only.

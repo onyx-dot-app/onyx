@@ -483,9 +483,7 @@ def _guided_tools(family: ToolFamily) -> list[tuple[Tool, list[str]]]:
             [OPEN_URLS_GUIDANCE],
         ),
         (
-            PostgresTool(
-                user=MagicMock(), current_chat_session_id=None, scope=DocumentScope()
-            ),
+            PostgresTool(user=MagicMock(), scope=DocumentScope()),
             [POSTGRES_QUERY_DESCRIPTION],
         ),
         (FakeImageGenerationTool(), [GENERATE_IMAGE_DESCRIPTION]),

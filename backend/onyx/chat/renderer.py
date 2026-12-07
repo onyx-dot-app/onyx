@@ -971,10 +971,14 @@ class ToolRenderer:
         elif name == FileReaderTool.NAME:
             objects = [packets.FileReaderStart()]
         elif name == MemoryTool.NAME:
+            command = _MEMORY_COMMAND.validate_python(args.get("command"))
             objects = [
                 packets.MemoryToolStart(
-                    command=_MEMORY_COMMAND.validate_python(args.get("command")),
-                    path=_OPTIONAL_STRING.validate_python(args.get("path")),
+                    command=command,
+                    # A rename names the file it makes in `new_path`.
+                    path=_OPTIONAL_STRING.validate_python(
+                        args.get("new_path" if command == "rename" else "path")
+                    ),
                 )
             ]
         elif name == _LEGACY_MEMORY_TOOL_NAME:

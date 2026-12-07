@@ -23,6 +23,7 @@ from onyx.tools.tool_implementations.knowledge_graph.knowledge_graph_tool import
     KnowledgeGraphTool,
 )
 from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.shapes import MEMORY_SHAPES
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_SHAPES,
     OpenURLTool,
@@ -38,6 +39,8 @@ def _builtin_definition(tool_class: type[Tool]) -> ToolDefinition:
     if isinstance(tool, OpenURLTool):
         tool._web_fetch_disabled = False
         tool.shape = OPEN_URL_SHAPES[ToolFamily.OPENAI]
+    if isinstance(tool, MemoryTool):
+        tool.shape = MEMORY_SHAPES[ToolFamily.OPENAI]
     if isinstance(tool, WebSearchTool):
         tool._provider = MagicMock(spec=WebSearchProvider, supports_site_filter=True)
     return tool.tool_definition()

@@ -1,6 +1,7 @@
 """The memory tool: the model reads and edits the user's memory files."""
 
 import re
+from collections.abc import Sequence
 from typing import Literal
 from uuid import UUID
 
@@ -21,8 +22,8 @@ from onyx.db.memory import (
     memory_hash,
 )
 from onyx.llm.cancellation import check_cancelled
-from onyx.llm.models import ToolDefinition, ToolResult
-from onyx.prompts.tool_prompts import MEMORY_DESCRIPTION
+from onyx.llm.model_capabilities import ToolFamily
+from onyx.llm.models import Message, ToolDefinition, ToolResult, ToolResultMessage
 from onyx.tools.interface import (
     Tool,
     parse_tool_arguments,
@@ -30,7 +31,7 @@ from onyx.tools.interface import (
 )
 from onyx.tools.models import (
     CodeModeExposure,
-    MemoryArguments,
+    MemoryRequest,
     MemoryResult,
     ToolApprovalDetails,
     ToolApprovalScope,
@@ -38,6 +39,12 @@ from onyx.tools.models import (
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
+from onyx.tools.tool_implementations.memory.shapes import (
+    MEMORY_SHAPES,
+    MEMORY_TOOL_NAME,
+    MemoryShape,
+    saved_memory_shape,
+)
 from shared_configs.contextvars import get_current_incognito_record_mode
 
 _PATH = re.compile(
@@ -60,6 +67,11 @@ MemoryRemovals = Literal["ask", "allow", "refuse"]
 
 class MemoryToolError(Exception):
     """A request the model can fix. The message tells it how."""
+
+
+def is_memory_root(path: str | None) -> bool:
+    """True for no path or the memory folder itself, such as /memories."""
+    return (path or "").strip().strip("/") in ("", "memories")
 
 
 def normalize_memory_path(path: str | None) -> str:
@@ -110,7 +122,7 @@ def _entry_lines(text: str | None) -> list[str]:
     return [line for line in (text or "").splitlines() if line.strip()]
 
 
-def removes_entries(args: MemoryArguments) -> bool:
+def removes_entries(args: MemoryRequest) -> bool:
     """True when the call deletes a file or leaves fewer entries than it
     replaces. A one-for-one change, such as an update, removes none."""
     if args.command == "delete":
@@ -131,11 +143,79 @@ def _listing(user_id: UUID) -> str:
         )
 
 
+def _numbered(text: str, first: int) -> str:
+    return "\n".join(
+        f"{number:6d}\t{line}"
+        for number, line in enumerate(text.split("\n"), start=first)
+    )
+
+
+def _view_text(text: str, args: MemoryRequest) -> str:
+    """The file's text as `view` shows it: the lines of `view_range`, with
+    line numbers when the shape asks for them."""
+    if not text:
+        return "(empty file)"
+    first = 1
+    if args.view_range is not None:
+        lines = text.split("\n")
+        start, end = args.view_range
+        if start < 1 or start > len(lines) or (end != -1 and end < start):
+            raise MemoryToolError(
+                f"The file has {len(lines)} lines. Give a `view_range` of "
+                f"[start, end] with 1 <= start <= {len(lines)} and end >= start, "
+                "or -1 to read to the end."
+            )
+        text = "\n".join(lines[start - 1 : None if end == -1 else end])
+        first = start
+    return _numbered(text, first) if args.line_numbers else text
+
+
+def _rename(
+    args: MemoryRequest, path: str, edit: MemoryEdit
+) -> tuple[str, MemoryResult]:
+    current = edit.files.get(path)
+    if current is None:
+        raise MemoryToolError(f"{path} does not exist.")
+    if not args.new_path:
+        raise MemoryToolError("Give the `new_path`.")
+    new_path = normalize_memory_path(args.new_path)
+    if new_path in edit.files or new_path in edit.hashes:
+        raise MemoryToolError(
+            f"{new_path} already exists. Nothing was renamed. Choose another path."
+        )
+    _check_size(new_path, current)
+    edit.rename(path, new_path)
+    return f"Renamed {path} to {new_path}.", MemoryResult(
+        command="rename", path=new_path
+    )
+
+
+def _inserted(path: str, current: str | None, args: MemoryRequest) -> tuple[str, str]:
+    """The file after an insert, and the text it added."""
+    if current is None:
+        raise MemoryToolError(f"{path} does not exist. Make it with create.")
+    addition = (args.content or "").strip("\n")
+    if not addition.strip():
+        raise MemoryToolError("Give the `insert_text` to insert.")
+    lines = current.split("\n") if current else []
+    line = args.insert_line
+    if line is None or not 0 <= line <= len(lines):
+        raise MemoryToolError(
+            f"{path} has {len(lines)} lines. Give an `insert_line` from 0 "
+            f"to {len(lines)}: 0 inserts at the top, {len(lines)} at the end."
+        )
+    return "\n".join([*lines[:line], addition, *lines[line:]]), addition
+
+
 def apply_memory_command(
-    args: MemoryArguments, edit: MemoryEdit
+    args: MemoryRequest, edit: MemoryEdit
 ) -> tuple[str, MemoryResult]:
     """Apply a write command to a locked memory edit. Raises MemoryToolError."""
+    if args.command == "rename" and not args.path:
+        raise MemoryToolError("Give the `old_path` of the file to rename.")
     path = normalize_memory_path(args.path)
+    if args.command == "rename":
+        return _rename(args, path, edit)
     current = edit.files.get(path)
     if args.command == "delete":
         if current is None:
@@ -150,7 +230,7 @@ def apply_memory_command(
     if args.command == "create":
         if current is not None:
             raise MemoryToolError(
-                f"{path} already exists. Use str_replace or append to change it."
+                f"{path} already exists. Change it with str_replace, or add to it."
             )
         new = (args.content or "").strip("\n")
         removed, added = None, new
@@ -160,6 +240,9 @@ def apply_memory_command(
             raise MemoryToolError("Give the `content` to append.")
         new = f"{current.rstrip(chr(10))}\n{addition}" if current else addition
         removed, added = None, addition
+    elif args.command == "insert":
+        new, added = _inserted(path, current, args)
+        removed = None
     elif args.command == "str_replace":
         if current is None:
             raise MemoryToolError(f"{path} does not exist.")
@@ -213,7 +296,7 @@ class StaleMemoryError(MemoryToolError):
 
 
 def _check_latest(
-    args: MemoryArguments,
+    args: MemoryRequest,
     path: str,
     edit: MemoryEdit,
     seen: SeenHashes,
@@ -252,7 +335,7 @@ def _check_latest(
 
 
 def run_memory_command(
-    args: MemoryArguments,
+    args: MemoryRequest,
     user_id: UUID,
     chat_session_id: UUID | None,
     seen: SeenHashes | None,
@@ -263,7 +346,7 @@ def run_memory_command(
     """The model's text and the step's details. Raises MemoryToolError.
     `seen` is updated with what the model reads and writes; None skips the
     latest-version check, for callers that hold no model view."""
-    if args.command == "view" and not args.path:
+    if args.command == "view" and is_memory_root(args.path):
         return _listing(user_id), MemoryResult(command="view", path=None)
 
     path = normalize_memory_path(args.path)
@@ -274,11 +357,11 @@ def run_memory_command(
             raise MemoryToolError(
                 f"{path} does not exist. Call view with no path to list files."
             )
+        text = _view_text(existing.memory_text, args)
+        file_hash = memory_hash(existing.memory_text)
         if seen is not None:
-            seen[path] = memory_hash(existing.memory_text)
-        return existing.memory_text or "(empty file)", MemoryResult(
-            command="view", path=path
-        )
+            seen[path] = file_hash
+        return text, MemoryResult(command="view", path=path, hash=file_hash)
 
     with edit_memory(user_id, chat_session_id) as edit:
         if seen is not None:
@@ -293,14 +376,36 @@ def run_memory_command(
         check_cancelled()
     if seen is not None:
         seen.update(edit.new_hashes)
+    if details.path is not None:
+        details = details.model_copy(update={"hash": edit.new_hashes.get(details.path)})
     return text, details
+
+
+def _read_history_hashes(messages: Sequence[Message], seen: SeenHashes) -> None:
+    """Add the files that earlier memory results in the model's view showed
+    or wrote, newest first, to `seen` where it has no entry. A result that
+    compaction dropped is not in the view, so its file counts as unread."""
+    for message in reversed(messages):
+        if (
+            not isinstance(message, ToolResultMessage)
+            or message.tool_name != MEMORY_TOOL_NAME
+            or message.is_error
+            or not isinstance(message.details, MemoryResult)
+        ):
+            continue
+        details = message.details
+        if details.path is None:
+            continue
+        if details.command == "delete":
+            seen.setdefault(details.path, None)
+        elif details.hash is not None:
+            seen.setdefault(details.path, details.hash)
 
 
 class MemoryTool(Tool):
     rank = ToolRank.MEMORY
-    NAME = "memory"
+    NAME = MEMORY_TOOL_NAME
     DISPLAY_NAME = "Memory"
-    DESCRIPTION = MEMORY_DESCRIPTION
 
     def __init__(
         self,
@@ -308,7 +413,11 @@ class MemoryTool(Tool):
         user_id: UUID,
         chat_session_id: UUID | None,
         removals: MemoryRemovals,
+        tool_family: ToolFamily,
     ) -> None:
+        """`tool_family` selects the shape that the model sends
+        (MEMORY_SHAPES)."""
+        self.shape: MemoryShape = MEMORY_SHAPES[tool_family]
         self._id = tool_id
         self._user_id = user_id
         self._chat_session_id = chat_session_id
@@ -335,7 +444,7 @@ class MemoryTool(Tool):
 
     @property
     def description(self) -> str:
-        return self.DESCRIPTION
+        return self.shape.description
 
     @property
     def display_name(self) -> str:
@@ -344,7 +453,10 @@ class MemoryTool(Tool):
     @override
     def tool_definition(self) -> ToolDefinition:
         return tool_definition_from_arguments(
-            self.name, self.description, MemoryArguments, strict=True
+            self.name,
+            self.description,
+            self.shape.arguments,
+            strict=self.shape.strict,
         )
 
     @override
@@ -352,7 +464,7 @@ class MemoryTool(Tool):
         self, arguments: dict[str, JsonValue]
     ) -> ToolApprovalDetails | None:
         try:
-            args = parse_tool_arguments(MemoryArguments, arguments)
+            args = parse_tool_arguments(self.shape.arguments, arguments).request()
         except ToolCallException:
             return None
         if not removes_entries(args):
@@ -378,7 +490,7 @@ class MemoryTool(Tool):
             existing = get_memory_file(self._user_id, normalized, db_session)
         return _entry_lines(existing.memory_text if existing else None)
 
-    def _approved(self, args: MemoryArguments, call_id: str) -> bool:
+    def _approved(self, args: MemoryRequest, call_id: str) -> bool:
         """Whether the user approved this removal as it would now run. A
         removed line must still match its text, so it cannot touch others;
         a delete must find the entries the user approved deleting, so a fact
@@ -401,7 +513,9 @@ class MemoryTool(Tool):
 
     @override
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:
-        args = parse_tool_arguments(MemoryArguments, invocation.arguments)
+        args = parse_tool_arguments(
+            self.shape.arguments, invocation.arguments
+        ).request()
         if self._removals == "refuse" and removes_entries(args):
             return ToolResult(
                 content="Error: nobody can approve a memory removal in this chat, "
@@ -422,6 +536,9 @@ class MemoryTool(Tool):
                 is_error=True,
             )
         memory_seen = context.memory_seen
+        if not memory_seen.history_read:
+            memory_seen.history_read = True
+            _read_history_hashes(invocation.messages, memory_seen.by_path)
         step = len(invocation.messages)
         if step != memory_seen.pending_step:
             memory_seen.by_path.update(memory_seen.pending)
@@ -440,3 +557,29 @@ class MemoryTool(Tool):
         except MemoryToolError as error:
             return ToolResult(content=f"Error: {error}", is_error=True)
         return ToolResult(content=text, details=details)
+
+
+def saved_memory_request(arguments: dict[str, JsonValue]) -> MemoryRequest | None:
+    """A saved call's request in either shape, with its paths normalized
+    where they are valid; None when the arguments do not parse."""
+    try:
+        request = parse_tool_arguments(
+            saved_memory_shape(arguments).arguments, arguments
+        ).request()
+    except ToolCallException:
+        return None
+
+    def normalized(path: str | None) -> str | None:
+        if is_memory_root(path):
+            return None
+        try:
+            return normalize_memory_path(path)
+        except MemoryToolError:
+            return path
+
+    return request.model_copy(
+        update={
+            "path": normalized(request.path),
+            "new_path": normalized(request.new_path),
+        }
+    )

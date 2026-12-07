@@ -5,7 +5,6 @@ from onyx.context.search.models import BaseFilters, PersonaSearchInfo
 from onyx.db.models import User
 from onyx.tools.interface import Tool
 from onyx.tools.tool_constructor import (
-    CustomToolConfig,
     SearchToolConfig,
     postgres_query_tool_for_turn,
 )
@@ -21,7 +20,6 @@ _CONFIGURATION = MagicMock(
         hierarchy_node_ids=[],
     )
 )
-_SESSION_ID = uuid4()
 
 
 def _tool(tools: list[Tool]) -> PostgresTool | None:
@@ -30,7 +28,6 @@ def _tool(tools: list[Tool]) -> PostgresTool | None:
         _USER,
         _CONFIGURATION,
         SearchToolConfig(user_selected_filters=BaseFilters(document_set=["Sales"])),
-        CustomToolConfig(chat_session_id=_SESSION_ID),
     )
 
 
@@ -39,7 +36,6 @@ def test_a_turn_with_internal_search_gets_the_tool_with_its_scope() -> None:
     assert tool is not None
     # The request's document sets replace the agent's, as for search.
     assert tool._scope.document_set_names == ["Sales"]
-    assert tool._current_chat_session_id == _SESSION_ID
     assert tool.id is None
 
 

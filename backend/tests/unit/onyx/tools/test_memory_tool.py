@@ -17,13 +17,15 @@ from onyx.agents.models import (
 from onyx.agents.tools import ToolInvocation, ToolResult
 from onyx.chat.presentation import project_response
 from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import AssistantMessage, ToolCall, ToolResultMessage
-from onyx.tools.models import MemoryResult, ToolContext
+from onyx.tools.models import MemoryRequest, MemoryResult, ToolContext
 from onyx.tools.tool_implementations.memory.memory_tool import (
     MEMORY_REMOVE_APPROVAL,
     MemoryRemovals,
     MemoryTool,
     MemoryToolError,
+    saved_memory_request,
 )
 
 MODULE = "onyx.tools.tool_implementations.memory.memory_tool"
@@ -78,12 +80,14 @@ def _tool(
     removals: MemoryRemovals = "ask",
     user_id: UUID | None = None,
     chat_session_id: UUID | None = None,
+    tool_family: ToolFamily = ToolFamily.OPENAI,
 ) -> MemoryTool:
     return MemoryTool(
         tool_id=1,
         user_id=user_id or uuid4(),
         chat_session_id=chat_session_id,
         removals=removals,
+        tool_family=tool_family,
     )
 
 
@@ -236,3 +240,189 @@ def test_memory_outcome_is_final_before_serialization(
     assert saved_result is not None
     assert saved_result.details == result.details
     assert run_command.call_count == (0 if outcome == "incognito" else 1)
+
+
+def test_claude_models_get_anthropics_memory_tool_schema() -> None:
+    definition = _tool(tool_family=ToolFamily.CLAUDE).tool_definition()
+    assert definition.name == "memory"
+    assert not definition.strict
+    assert "/memories/MEMORY.md" in definition.description
+    parameters = definition.parameters
+    assert parameters["required"] == ["command"]
+    properties = parameters["properties"]
+    assert isinstance(properties, dict)
+    assert properties["command"] == {
+        "type": "string",
+        "enum": ["view", "create", "str_replace", "insert", "delete", "rename"],
+        "description": "The operation to run.",
+    }
+    # Plain types, as in Anthropic's tool: no null and no defaults.
+    for name, kind in {
+        "path": "string",
+        "file_text": "string",
+        "old_str": "string",
+        "new_str": "string",
+        "insert_line": "integer",
+        "insert_text": "string",
+        "old_path": "string",
+        "new_path": "string",
+        "view_range": "array",
+    }.items():
+        field = properties[name]
+        assert isinstance(field, dict)
+        assert field["type"] == kind
+        assert "default" not in field and "anyOf" not in field
+
+
+@pytest.mark.parametrize(
+    "tool_family, arguments, expected",
+    [
+        (
+            ToolFamily.OPENAI,
+            {"command": "create", "path": "MEMORY.md", "content": "- a"},
+            MemoryRequest(command="create", path="MEMORY.md", content="- a"),
+        ),
+        (
+            ToolFamily.OPENAI,
+            {"command": "append", "path": "MEMORY.md", "content": "- a"},
+            MemoryRequest(command="append", path="MEMORY.md", content="- a"),
+        ),
+        (
+            ToolFamily.CLAUDE,
+            {"command": "view", "path": "/memories/MEMORY.md", "view_range": [2, -1]},
+            MemoryRequest(
+                command="view",
+                path="/memories/MEMORY.md",
+                view_range=(2, -1),
+                line_numbers=True,
+            ),
+        ),
+        (
+            ToolFamily.CLAUDE,
+            {"command": "create", "path": "/memories/a.md", "file_text": "- a"},
+            MemoryRequest(command="create", path="/memories/a.md", content="- a"),
+        ),
+        (
+            ToolFamily.CLAUDE,
+            {
+                "command": "str_replace",
+                "path": "/memories/a.md",
+                "old_str": "- a",
+                "new_str": "- b",
+            },
+            MemoryRequest(
+                command="str_replace",
+                path="/memories/a.md",
+                old_str="- a",
+                new_str="- b",
+            ),
+        ),
+        (
+            ToolFamily.CLAUDE,
+            {
+                "command": "insert",
+                "path": "/memories/a.md",
+                "insert_line": 0,
+                "insert_text": "- b",
+            },
+            MemoryRequest(
+                command="insert", path="/memories/a.md", insert_line=0, content="- b"
+            ),
+        ),
+        (
+            ToolFamily.CLAUDE,
+            {"command": "delete", "path": "/memories/a.md"},
+            MemoryRequest(command="delete", path="/memories/a.md"),
+        ),
+        (
+            ToolFamily.CLAUDE,
+            {
+                "command": "rename",
+                "old_path": "/memories/a.md",
+                "new_path": "/memories/b.md",
+            },
+            MemoryRequest(
+                command="rename", path="/memories/a.md", new_path="/memories/b.md"
+            ),
+        ),
+    ],
+)
+def test_each_shape_gives_one_request(
+    tool_family: ToolFamily,
+    arguments: dict[str, JsonValue],
+    expected: MemoryRequest,
+    run_command: MagicMock,
+) -> None:
+    run_command.return_value = ("Saved.", MemoryResult(command="view", path=None))
+    _invoke(_tool("allow", tool_family=tool_family), arguments)
+    assert run_command.call_args.args[0] == expected
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {
+            "command": "insert",
+            "path": "/memories/a.md",
+            "insert_line": 1,
+            "insert_text": "- b",
+        },
+        {
+            "command": "rename",
+            "old_path": "/memories/a.md",
+            "new_path": "/memories/b.md",
+        },
+        {"command": "create", "path": "/memories/a.md", "file_text": "- a"},
+    ],
+)
+def test_claude_inserts_and_renames_need_no_approval(
+    arguments: dict[str, JsonValue],
+) -> None:
+    assert _tool(tool_family=ToolFamily.CLAUDE).approval_details(arguments) is None
+
+
+def test_claude_removals_ask_for_approval(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        MemoryTool, "_entries_of", lambda _self, _path: ["- Ships Fridays"]
+    )
+    tool = _tool(tool_family=ToolFamily.CLAUDE)
+    deleted = tool.approval_details({"command": "delete", "path": "/memories/a.md"})
+    assert deleted is not None
+    assert deleted.payload == {
+        "delete file": "/memories/a.md",
+        "remove": ["- Ships Fridays"],
+    }
+    # Claude leaves `new_str` out to delete the text.
+    replaced = tool.approval_details(
+        {"command": "str_replace", "path": "/memories/a.md", "old_str": "- a"}
+    )
+    assert replaced is not None
+    assert replaced.payload == {"file": "/memories/a.md", "remove": ["- a"]}
+
+
+@pytest.mark.parametrize(
+    "arguments, expected",
+    [
+        (
+            {"command": "create", "path": "a.md", "content": "- a"},
+            MemoryRequest(command="create", path="a.md", content="- a"),
+        ),
+        (
+            {"command": "create", "path": "/memories/a.md", "file_text": "- a"},
+            MemoryRequest(command="create", path="a.md", content="- a"),
+        ),
+        (
+            {"command": "view", "path": "/memories"},
+            MemoryRequest(command="view", path=None),
+        ),
+        (
+            {"command": "rename", "old_path": "/memories/a.md", "new_path": "b.md"},
+            MemoryRequest(command="rename", path="a.md", new_path="b.md"),
+        ),
+        ({"command": "move"}, None),
+    ],
+)
+def test_saved_calls_of_either_shape_read_back(
+    arguments: dict[str, JsonValue], expected: MemoryRequest | None
+) -> None:
+    assert saved_memory_request(arguments) == expected

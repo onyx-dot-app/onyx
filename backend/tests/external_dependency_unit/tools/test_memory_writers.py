@@ -12,8 +12,9 @@ from sqlalchemy.orm import Session
 from onyx.agents.tools import ToolInvocation
 from onyx.db.memory import get_memory_file, memory_hash, write_memory_file
 from onyx.db.models import User
-from onyx.llm.models import UserMessage
-from onyx.tools.models import MemoryArguments, ToolContext
+from onyx.llm.model_capabilities import ToolFamily
+from onyx.llm.models import ToolResultMessage, UserMessage
+from onyx.tools.models import MemoryRequest, ToolContext
 from onyx.tools.tool_implementations.memory.memory_tool import (
     MemoryTool,
     MemoryToolError,
@@ -36,7 +37,7 @@ def _append(
     user: User, line: str, seen: SeenHashes | None, path: str = "MEMORY.md"
 ) -> str:
     return run_memory_command(
-        MemoryArguments(command="append", path=path, content=line),
+        MemoryRequest(command="append", path=path, content=line),
         user.id,
         None,
         seen,
@@ -45,7 +46,7 @@ def _append(
 
 def _replace(user: User, old: str, new: str, seen: SeenHashes | None) -> str:
     return run_memory_command(
-        MemoryArguments(
+        MemoryRequest(
             command="str_replace", path="MEMORY.md", old_str=old, new_str=new
         ),
         user.id,
@@ -100,7 +101,7 @@ def test_with_reading_off_a_model_can_only_append(
 ) -> None:
     write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
     run_memory_command(
-        MemoryArguments(command="append", path="MEMORY.md", content="- Has a cat"),
+        MemoryRequest(command="append", path="MEMORY.md", content="- Has a cat"),
         user.id,
         None,
         {},
@@ -108,7 +109,7 @@ def test_with_reading_off_a_model_can_only_append(
     )
     with pytest.raises(MemoryToolError) as refused:
         run_memory_command(
-            MemoryArguments(
+            MemoryRequest(
                 command="str_replace",
                 path="MEMORY.md",
                 old_str="- Has a cat",
@@ -130,7 +131,7 @@ def test_with_reading_off_a_models_own_append_does_not_unlock_edits(
     write_memory_file(user.id, "MEMORY.md", MEMORY, None, db_session)
     seen: SeenHashes = {}
     run_memory_command(
-        MemoryArguments(command="append", path="MEMORY.md", content="- Has a cat"),
+        MemoryRequest(command="append", path="MEMORY.md", content="- Has a cat"),
         user.id,
         None,
         seen,
@@ -138,7 +139,7 @@ def test_with_reading_off_a_models_own_append_does_not_unlock_edits(
     )
     with pytest.raises(MemoryToolError):
         run_memory_command(
-            MemoryArguments(command="delete", path="MEMORY.md"),
+            MemoryRequest(command="delete", path="MEMORY.md"),
             user.id,
             None,
             seen,
@@ -220,7 +221,13 @@ def test_an_approved_removal_runs_in_an_agent_rebuilt_after_the_pause(
     write_memory_file(
         user.id, "hobbies.md", "- Keeps bees\n- Likes tea", None, db_session
     )
-    tool = MemoryTool(tool_id=0, user_id=user.id, chat_session_id=None, removals="ask")
+    tool = MemoryTool(
+        tool_id=0,
+        user_id=user.id,
+        chat_session_id=None,
+        removals="ask",
+        tool_family=ToolFamily.OPENAI,
+    )
 
     def run(**arguments: str) -> bool:
         invocation = ToolInvocation(
@@ -244,7 +251,11 @@ def test_a_refusal_counts_as_read_only_from_the_models_next_step(
     wrote in that step cannot pass on text it has not seen."""
     write_memory_file(user.id, "pets.md", "- Has a cat", None, db_session)
     tool = MemoryTool(
-        tool_id=0, user_id=user.id, chat_session_id=None, removals="allow"
+        tool_id=0,
+        user_id=user.id,
+        chat_session_id=None,
+        removals="allow",
+        tool_family=ToolFamily.OPENAI,
     )
     context = ToolContext()
 
@@ -275,7 +286,11 @@ def test_an_approved_delete_runs_only_on_the_entries_the_user_saw(
 ) -> None:
     write_memory_file(user.id, "pets.md", "- Has a cat", None, db_session)
     tool = MemoryTool(
-        tool_id=0, user_id=user.id, chat_session_id=uuid4(), removals="ask"
+        tool_id=0,
+        user_id=user.id,
+        chat_session_id=uuid4(),
+        removals="ask",
+        tool_family=ToolFamily.OPENAI,
     )
     card = tool.approval_details({"command": "delete", "path": "pets.md"})
     assert card is not None
@@ -298,3 +313,44 @@ def test_an_approved_delete_runs_only_on_the_entries_the_user_saw(
     assert result.is_error is changed_during_wait
     remaining = memory_content(user.id, "pets.md", db_session)
     assert remaining == ("- Has a cat\n- Has a dog" if changed_during_wait else None)
+
+
+@pytest.mark.parametrize("read_last_turn", [True, False])
+def test_a_new_turn_can_write_a_file_its_chat_read_in_an_earlier_turn(
+    user: User, db_session: Session, read_last_turn: bool
+) -> None:
+    """Each turn builds a new agent. The earlier read is in the model's view,
+    so the first write of the new turn is not refused."""
+    write_memory_file(user.id, "music.md", "- Plays cello", None, db_session)
+
+    def turn(**arguments: str) -> tuple[bool, ToolResultMessage]:
+        tool = MemoryTool(
+            tool_id=0,
+            user_id=user.id,
+            chat_session_id=None,
+            removals="allow",
+            tool_family=ToolFamily.CLAUDE,
+        )
+        invocation = ToolInvocation(
+            call_id="call",
+            arguments={"path": "/memories/music.md", **arguments},
+            cancellation=MagicMock(),
+            update=MagicMock(),
+            messages=history,
+        )
+        result = tool._run(invocation, ToolContext())
+        recorded = ToolResultMessage(
+            content=result.content,
+            details=result.details,
+            is_error=result.is_error,
+            tool_call_id="call",
+            tool_name="memory",
+        )
+        return result.is_error, recorded
+
+    history: list[ToolResultMessage | UserMessage] = [UserMessage(content="Hi")]
+    if read_last_turn:
+        _, read = turn(command="view")
+        history.append(read)
+    failed, _ = turn(command="insert", insert_line="1", insert_text="- Likes Bach")
+    assert failed is not read_last_turn

@@ -11,6 +11,7 @@ from onyx.agents.runtime import Agent
 from onyx.agents.tools import ToolInvocation, ToolOutcome
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.interfaces import GenerationContext
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import (
     AssistantMessage,
     GenerationRequest,
@@ -35,7 +36,11 @@ from tests.unit.onyx.agents.fakes import FakeModelClient, run_agent
 
 def _memory_tool() -> MemoryTool:
     return MemoryTool(
-        tool_id=1, user_id=uuid4(), chat_session_id=None, removals="allow"
+        tool_id=1,
+        user_id=uuid4(),
+        chat_session_id=None,
+        removals="allow",
+        tool_family=ToolFamily.OPENAI,
     )
 
 

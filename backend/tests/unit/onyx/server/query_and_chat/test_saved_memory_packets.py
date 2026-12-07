@@ -52,7 +52,29 @@ def _call(arguments: dict[str, JsonValue], response: str) -> ToolCall:
             {"memory": "Keeps bees"},
             MemoryToolDelta(command="append", path="MEMORY.md", added="Keeps bees"),
         ),
-        ({"command": "rename", "path": "MEMORY.md"}, None),
+        ({"command": "move", "path": "MEMORY.md"}, None),
+        # Calls in the Claude shape, with /memories paths.
+        (
+            {"command": "create", "path": "/memories/a.md", "file_text": "- a"},
+            MemoryToolDelta(command="create", path="a.md", added="- a"),
+        ),
+        (
+            {
+                "command": "insert",
+                "path": "/memories/a.md",
+                "insert_line": 0,
+                "insert_text": "- b",
+            },
+            MemoryToolDelta(command="insert", path="a.md", added="- b"),
+        ),
+        (
+            {
+                "command": "rename",
+                "old_path": "/memories/a.md",
+                "new_path": "/memories/b.md",
+            },
+            MemoryToolDelta(command="rename", path="b.md"),
+        ),
     ],
 )
 def test_saved_arguments_rebuild_the_delta(

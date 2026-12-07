@@ -85,15 +85,48 @@ class FileReadResult(BaseModel):
     preview_end: str = ""
 
 
-MemoryCommand = Literal["view", "create", "str_replace", "append", "delete"]
+# The commands of every memory tool shape (memory/shapes.py).
+MemoryCommand = Literal[
+    "view", "create", "str_replace", "append", "insert", "delete", "rename"
+]
 # A memory step in the timeline: a memory command, or a past-chat search.
 MemoryStepCommand = Literal[
-    "view", "create", "str_replace", "append", "delete", "search_chats"
+    "view",
+    "create",
+    "str_replace",
+    "append",
+    "insert",
+    "delete",
+    "rename",
+    "search_chats",
 ]
 
 
-class MemoryArguments(BaseModel):
-    command: MemoryCommand = Field(
+class MemoryRequest(BaseModel):
+    """One memory command, whatever shape the model sent it in. The memory
+    tool and the daily dream run these."""
+
+    command: MemoryCommand
+    path: str | None = None
+    # The text of create, append and insert.
+    content: str | None = None
+    old_str: str | None = None
+    new_str: str | None = None
+    # insert: the line the text goes after; 0 puts it at the top.
+    insert_line: int | None = None
+    # view: the first and last line to show, from 1; a last line of -1 shows
+    # to the end.
+    view_range: tuple[int, int] | None = None
+    # rename: the file's new path; `path` is its old one.
+    new_path: str | None = None
+    # view: number the lines, for a shape that inserts by line number.
+    line_numbers: bool = False
+
+
+class MemoryArguments(ToolArguments[MemoryRequest]):
+    """The OpenAI shape, which the daily dream's plan also uses."""
+
+    command: Literal["view", "create", "str_replace", "append", "delete"] = Field(
         description=(
             "view: read a file, or list all files when path is null. "
             "create: make a new file with `content`. "
@@ -117,6 +150,15 @@ class MemoryArguments(BaseModel):
     new_str: str | None = Field(
         default=None, description="Replacement text, for str_replace."
     )
+
+    def request(self) -> MemoryRequest:
+        return MemoryRequest(
+            command=self.command,
+            path=self.path,
+            content=self.content,
+            old_str=self.old_str,
+            new_str=self.new_str,
+        )
 
 
 class SearchChatsQueryArguments(BaseModel):
@@ -166,6 +208,9 @@ class MemoryResult(BaseModel):
     removed: str | None = None
     added: str | None = None
     query: str | None = None
+    # The file's hash as the call left or showed it, so a later turn knows
+    # what its model read (MemoryTool fills its read record from these).
+    hash: str | None = None
 
 
 class LegacyMemoryResult(BaseModel):
@@ -510,6 +555,9 @@ class MemorySeen(BaseModel):
     pending: dict[str, str | None] = Field(default_factory=dict)
     # The model step `pending` belongs to: the length of the model's view.
     pending_step: int = 0
+    # Whether the hashes of earlier memory results in the model's view were
+    # read in, once per agent: a new turn's agent starts with only MEMORY.md.
+    history_read: bool = False
 
 
 class ToolContext(BaseModel):

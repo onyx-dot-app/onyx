@@ -64,6 +64,7 @@ covers new files that match it.
 |---|---|
 | `backend/onyx/tools/` | tools-framework |
 | `backend/onyx/tools/tool_implementations/search/`, `backend/onyx/tools/tool_implementations/search_like_tool_utils.py` | internal-search |
+| `backend/onyx/tools/tool_implementations/postgres/`, `backend/onyx/db/postgres_tool.py` | internal-search |
 | `backend/onyx/tools/tool_implementations/web_search/`, `backend/onyx/tools/tool_implementations/open_url/` | web-search |
 | `backend/onyx/tools/tool_implementations/images/` | image-generation |
 | `backend/onyx/tools/tool_implementations/code_mode/` | code-execution |
