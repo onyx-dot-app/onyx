@@ -471,7 +471,7 @@ counts what is sent, not the stored token counts.
 - `investigate-forgotten-file` **Investigate "the assistant forgot a file" or
   "ignored the instructions".**
   Reproduce in a normal (not incognito) chat with LLM tracing on
-  (`backend/AGENTS.md`). The generation span from `tracing/llm_utils.py:llm_generation_span`
+  ([[observability]]). The generation span from `tracing/llm_utils.py:llm_generation_span`
   holds the sent messages as `input_messages`. Or set a breakpoint at the
   return of `chat/prompt_utils.py:prepare_prompt`. Check the order in the Architecture diagram, whether a
   forgotten-files notice is present ([[#forgotten-files-need-metadata]]), and

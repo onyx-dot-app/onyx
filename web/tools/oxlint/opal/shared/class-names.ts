@@ -1,4 +1,6 @@
-import type { ESTree } from "@oxlint/plugins";
+import type { ESTree, SourceCode } from "@oxlint/plugins";
+
+import { resolveConstantInitializer } from "../../shared/resolve-variable.ts";
 
 /**
  * Static class names in a `className` value: string literals, template literal
@@ -7,12 +9,22 @@ import type { ESTree } from "@oxlint/plugins";
  * prefixes; use `baseClass` to strip them.
  */
 export function staticClassNames(
-  value: ESTree.JSXAttribute["value"]
+  value: ESTree.JSXAttribute["value"],
+  sourceCode?: SourceCode
 ): string[] {
   const strings: string[] = [];
+  const visited = new Set<ESTree.Expression>();
   const visit = (node: ESTree.Node | null | undefined): void => {
     if (!node) return;
     switch (node.type) {
+      case "Identifier": {
+        if (!sourceCode) return;
+        const initializer = resolveConstantInitializer(sourceCode, node);
+        if (!initializer || visited.has(initializer)) return;
+        visited.add(initializer);
+        visit(initializer);
+        return;
+      }
       case "Literal":
         if (typeof node.value === "string") strings.push(node.value);
         return;

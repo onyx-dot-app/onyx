@@ -222,7 +222,7 @@ migrates only the catalog tables (`PublicBase`) in `public`.
    and rows, not the migration chain. A migration whose effect is outside its
    own schema, such as Redis keys, files or catalog rows, does not reach
    tenants built from a snapshot. Rows a migration inserts must be the same on
-   every schema (`backend/AGENTS.md`).
+   every schema.
    `ee/onyx/db/tenant_snapshot.py:check_snapshot_parity` compares a snapshot
    with a migrated schema.
 10. `shard-routing-fails-closed` **Shard routing fails closed.**
