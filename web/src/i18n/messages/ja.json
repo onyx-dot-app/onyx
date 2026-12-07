@@ -14629,28 +14629,6 @@
       },
       "title": "LLM モデルを接続"
     },
-    "nameStep": {
-      "description": "この名前をアプリ内に表示します。",
-      "edit": {
-        "ariaLabel": "表示名を編集",
-        "tooltip": "編集"
-      },
-      "input": {
-        "placeholder": "お名前"
-      },
-      "title": "{appName} はあなたを何と呼べばよいですか？"
-    },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "準備が完了しました！"
-      },
-      "save": {
-        "label": "保存"
-      },
-      "toasts": {
-        "saveNameFailed": "名前を保存できませんでした。もう一度お試しください。"
-      }
-    },
     "steps": {
       "llmSetup": {
         "title": "モデルを接続してチャットを始めましょう。"
@@ -15218,7 +15196,7 @@
       "workRole": {
         "description": "役割を入力すると、応答をより適切に調整できます。",
         "placeholder": "役割を選択",
-        "title": "あなたの仕事に最も近いものは？",
+        "title": "役割",
         "other": {
           "placeholder": "役割を入力",
           "title": "あなたの仕事"
@@ -15278,7 +15256,7 @@
       "preferredName": {
         "description": "{appName} はこの名前であなたに話しかけます。",
         "placeholder": "名前を入力",
-        "title": "{appName} にどう呼ばれたいですか？"
+        "title": "ニックネーム"
       }
     },
     "promptShortcuts": {

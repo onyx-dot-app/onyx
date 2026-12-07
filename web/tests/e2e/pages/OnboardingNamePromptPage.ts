@@ -1,6 +1,6 @@
 /**
- * Page Object Model for the onboarding name prompt that a user without a
- * name sees above the chat input on /app.
+ * Page Object Model for the onboarding flow above the chat input on /app.
+ * Admins and members both walk it; the member flow has no workspace steps.
  */
 
 import { type Page, type Locator, expect } from "@playwright/test";
@@ -10,8 +10,7 @@ import { AppSidebarPage } from "@tests/e2e/pages/AppSidebarPage";
 
 export class OnboardingNamePromptPage {
   readonly page: Page;
-  readonly namePrompt: Locator;
-  readonly confirmation: Locator;
+  readonly onboardingFlow: Locator;
   readonly composer: AppComposerPage;
   readonly onboardingHeader: Locator;
   readonly nameStep: Locator;
@@ -19,8 +18,7 @@ export class OnboardingNamePromptPage {
 
   constructor(page: Page) {
     this.page = page;
-    this.namePrompt = page.locator('[aria-label="non-admin-name-prompt"]');
-    this.confirmation = page.locator('[aria-label="non-admin-confirmation"]');
+    this.onboardingFlow = page.locator('[aria-label="onboarding-flow"]');
     this.composer = new AppComposerPage(page);
     this.onboardingHeader = page.locator('[data-label="onboarding-header"]');
     this.nameStep = page.locator('[aria-label="onboarding-name-step"]');
@@ -97,6 +95,25 @@ export class OnboardingNamePromptPage {
   /** Go to the next onboarding step. */
   async advanceOnboarding(): Promise<void> {
     await this.onboardingHeader.getByRole("button", { name: "Next" }).click();
+  }
+
+  /** From the intro, fill in the Full Name and go on to the step after it. */
+  async enterFullName(name: string): Promise<void> {
+    await this.advanceOnboarding();
+    await expect(this.nameStep).toBeVisible({ timeout: 10000 });
+    await this.nameStep.getByPlaceholder("Your name").fill(name);
+    const next = this.onboardingHeader.getByRole("button", { name: "Next" });
+    await expect(next).toBeEnabled();
+    // Leaving the field saves the name.
+    await next.click();
+  }
+
+  /** On the last step, close the flow. */
+  async finishOnboarding(): Promise<void> {
+    await this.onboardingHeader
+      .getByRole("button", { name: "Finish Setup" })
+      .click();
+    await expect(this.onboardingFlow).toBeHidden({ timeout: 10000 });
   }
 
   /** Reload /app and wait for the chat input. */

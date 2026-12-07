@@ -14629,28 +14629,6 @@
       },
       "title": "Connect your LLM models"
     },
-    "nameStep": {
-      "description": "We will display this name in the app.",
-      "edit": {
-        "ariaLabel": "Edit display name",
-        "tooltip": "Edit"
-      },
-      "input": {
-        "placeholder": "Your name"
-      },
-      "title": "What should {appName} call you?"
-    },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "You're all set!"
-      },
-      "save": {
-        "label": "Save"
-      },
-      "toasts": {
-        "saveNameFailed": "Failed to save name. Please try again."
-      }
-    },
     "steps": {
       "llmSetup": {
         "title": "Connect a model to start chatting."
@@ -15218,7 +15196,7 @@
       "workRole": {
         "description": "Share your role to better tailor responses.",
         "placeholder": "Choose a role",
-        "title": "What Best Describes Your Work?",
+        "title": "Role",
         "other": {
           "placeholder": "Enter your role",
           "title": "Your Work"
@@ -15278,7 +15256,7 @@
       "preferredName": {
         "description": "{appName} uses this name when it talks to you.",
         "placeholder": "Add a name",
-        "title": "What Should {appName} Call You?"
+        "title": "Nickname"
       }
     },
     "promptShortcuts": {

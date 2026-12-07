@@ -14629,28 +14629,6 @@
       },
       "title": "Verbinden Sie Ihre LLM-Modelle"
     },
-    "nameStep": {
-      "description": "Wir zeigen diesen Namen in der App an.",
-      "edit": {
-        "ariaLabel": "Anzeigenamen bearbeiten",
-        "tooltip": "Bearbeiten"
-      },
-      "input": {
-        "placeholder": "Ihr Name"
-      },
-      "title": "Wie soll {appName} Sie nennen?"
-    },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "Alles bereit!"
-      },
-      "save": {
-        "label": "Speichern"
-      },
-      "toasts": {
-        "saveNameFailed": "Der Name konnte nicht gespeichert werden. Bitte versuchen Sie es erneut."
-      }
-    },
     "steps": {
       "llmSetup": {
         "title": "Verbinden Sie ein Modell, um zu chatten."
@@ -15218,7 +15196,7 @@
       "workRole": {
         "description": "Teilen Sie Ihre Rolle mit, um Antworten besser anzupassen.",
         "placeholder": "Rolle auswählen",
-        "title": "Was beschreibt Ihre Arbeit am besten?",
+        "title": "Rolle",
         "other": {
           "placeholder": "Geben Sie Ihre Rolle ein",
           "title": "Ihre Arbeit"
@@ -15278,7 +15256,7 @@
       "preferredName": {
         "description": "{appName} verwendet diesen Namen, wenn es mit Ihnen spricht.",
         "placeholder": "Namen hinzufügen",
-        "title": "Wie soll {appName} Sie nennen?"
+        "title": "Spitzname"
       }
     },
     "promptShortcuts": {

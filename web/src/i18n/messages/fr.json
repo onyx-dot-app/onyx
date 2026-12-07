@@ -14629,28 +14629,6 @@
       },
       "title": "Connectez vos modèles LLM"
     },
-    "nameStep": {
-      "description": "Nous afficherons ce nom dans l'application.",
-      "edit": {
-        "ariaLabel": "Modifier le nom d'affichage",
-        "tooltip": "Modifier"
-      },
-      "input": {
-        "placeholder": "Votre nom"
-      },
-      "title": "Comment {appName} doit-il vous appeler ?"
-    },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "Tout est prêt !"
-      },
-      "save": {
-        "label": "Enregistrer"
-      },
-      "toasts": {
-        "saveNameFailed": "Échec de l'enregistrement du nom. Veuillez réessayer."
-      }
-    },
     "steps": {
       "llmSetup": {
         "title": "Connectez un modèle pour commencer à discuter."
@@ -15218,7 +15196,7 @@
       "workRole": {
         "description": "Indiquez votre rôle pour mieux adapter les réponses.",
         "placeholder": "Choisissez un rôle",
-        "title": "Qu’est-ce qui décrit le mieux votre travail ?",
+        "title": "Rôle",
         "other": {
           "placeholder": "Saisissez votre rôle",
           "title": "Votre travail"
@@ -15278,7 +15256,7 @@
       "preferredName": {
         "description": "{appName} utilise ce nom lorsqu’il s’adresse à vous.",
         "placeholder": "Ajoutez un nom",
-        "title": "Comment {appName} doit-il vous appeler ?"
+        "title": "Surnom"
       }
     },
     "promptShortcuts": {

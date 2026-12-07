@@ -14629,28 +14629,6 @@
       },
       "title": "اربط نماذج LLM الخاصة بك"
     },
-    "nameStep": {
-      "description": "سنعرض هذا الاسم في التطبيق.",
-      "edit": {
-        "ariaLabel": "تعديل اسم العرض",
-        "tooltip": "تعديل"
-      },
-      "input": {
-        "placeholder": "اسمك"
-      },
-      "title": "بماذا يناديك {appName}؟"
-    },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "كل شيء جاهز!"
-      },
-      "save": {
-        "label": "حفظ"
-      },
-      "toasts": {
-        "saveNameFailed": "فشل حفظ الاسم. يرجى المحاولة مرة أخرى."
-      }
-    },
     "steps": {
       "llmSetup": {
         "title": "اربط نموذجًا لبدء المحادثة."
@@ -15218,7 +15196,7 @@
       "workRole": {
         "description": "شارك دورك الوظيفي لتخصيص الإجابات بشكل أفضل.",
         "placeholder": "اختر دورًا وظيفيًا",
-        "title": "ما الذي يصف عملك على أفضل وجه؟",
+        "title": "الدور",
         "other": {
           "placeholder": "أدخل دورك الوظيفي",
           "title": "عملك"
@@ -15278,7 +15256,7 @@
       "preferredName": {
         "description": "يستخدم {appName} هذا الاسم عندما يتحدث إليك.",
         "placeholder": "أضف اسمًا",
-        "title": "بماذا يجب أن يناديك {appName}؟"
+        "title": "اللقب"
       }
     },
     "promptShortcuts": {

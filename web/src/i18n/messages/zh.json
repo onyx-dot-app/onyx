@@ -14629,28 +14629,6 @@
       },
       "title": "连接您的 LLM 模型"
     },
-    "nameStep": {
-      "description": "我们会在应用中显示此名称。",
-      "edit": {
-        "ariaLabel": "编辑显示名称",
-        "tooltip": "编辑"
-      },
-      "input": {
-        "placeholder": "您的姓名"
-      },
-      "title": "{appName} 该怎么称呼您？"
-    },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "全部设置完成！"
-      },
-      "save": {
-        "label": "保存"
-      },
-      "toasts": {
-        "saveNameFailed": "保存姓名失败。请重试。"
-      }
-    },
     "steps": {
       "llmSetup": {
         "title": "连接一个模型即可开始聊天。"
@@ -15218,7 +15196,7 @@
       "workRole": {
         "description": "填写您的职位，以便更好地定制回复。",
         "placeholder": "选择职位",
-        "title": "哪项最能描述您的工作？",
+        "title": "角色",
         "other": {
           "placeholder": "输入您的职位",
           "title": "您的工作"
@@ -15278,7 +15256,7 @@
       "preferredName": {
         "description": "{appName} 与您交流时会使用这个名字。",
         "placeholder": "添加名字",
-        "title": "{appName} 应该怎么称呼您？"
+        "title": "昵称"
       }
     },
     "promptShortcuts": {

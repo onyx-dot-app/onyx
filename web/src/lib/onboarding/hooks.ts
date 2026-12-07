@@ -2,7 +2,12 @@
 
 import { useReducer, useCallback, useEffect, useRef, useState } from "react";
 import { onboardingReducer, initialState } from "@/lib/onboarding/reducer";
-import { STEP_CONFIG, STEP_NAVIGATION } from "@/lib/onboarding/constants";
+import {
+  DEBUG_FORCE_ONBOARDING,
+  STEP_CONFIG,
+  onboardingSteps,
+  prevStepIn,
+} from "@/lib/onboarding/constants";
 import {
   OnboardingActions,
   OnboardingActionType,
@@ -10,13 +15,9 @@ import {
   OnboardingState,
   OnboardingStep,
 } from "@/lib/onboarding/types";
-import {
-  getUserAddressedName,
-  updateUserPersonalization,
-} from "@/lib/users/svc";
+import { getUserAddressedName } from "@/lib/users/svc";
 import { useUser } from "@/providers/UserProvider";
 import { MinimalAgent } from "@/lib/agents/types";
-import type { UserPersonalization } from "@/lib/types";
 import { useLanguageModelsForAgent } from "@/lib/languageModels/hooks";
 import { useProviderStatus } from "@/components/chat/ProviderContext";
 
@@ -76,7 +77,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   hasProviders: boolean;
 } {
   const [state, dispatch] = useReducer(onboardingReducer, initialState);
-  const { user, refreshUser } = useUser();
+  const { user, isAdmin } = useUser();
 
   // Get provider data from ProviderContext instead of duplicating the call
   const {
@@ -92,23 +93,16 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
   );
 
   const userName = getUserAddressedName(user);
-  // Decided once per user: the first save gives the user a full name, and
-  // later edits in this flow must keep filling it.
-  const fillsFullNameRef = useRef<{ userId: string; fills: boolean } | null>(
-    null
-  );
-  useEffect(() => {
-    if (!user || fillsFullNameRef.current?.userId === user.id) return;
-    fillsFullNameRef.current = {
-      userId: user.id,
-      fills: !user.personalization?.name,
-    };
-  }, [user]);
-
-  const nameUpdateTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null
-  );
   const hasInitializedForUserRef = useRef<string | undefined>(undefined);
+
+  // The sequence follows the role alone, so a failed provider request never
+  // leaves a member in the admin sequence.
+  useEffect(() => {
+    dispatch({
+      type: OnboardingActionType.SET_STEPS,
+      steps: onboardingSteps(isAdmin),
+    });
+  }, [isAdmin]);
 
   // Initialize onboarding to the earliest incomplete step — runs once per user
   // after both user data and provider data have loaded.  After initialization,
@@ -126,6 +120,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
       return;
     }
     hasInitializedForUserRef.current = user.id;
+    const steps = onboardingSteps(isAdmin);
 
     // Pre-populate state with existing data
     if (userName) {
@@ -140,7 +135,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
     });
 
     // Resume where the user left off, as long as every earlier step is still
-    // done. Otherwise, fall through to the earliest incomplete step.
+    // done.
     const savedStep = readOnboardingProgress(user.id);
     const furthestReachable = !userName
       ? OnboardingStep.Name
@@ -149,6 +144,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
         : OnboardingStep.PostStep;
     if (
       savedStep !== null &&
+      steps.includes(savedStep) &&
       STEP_CONFIG[savedStep].index <= STEP_CONFIG[furthestReachable].index
     ) {
       dispatch({
@@ -161,39 +157,17 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
               : true,
       });
       dispatch({ type: OnboardingActionType.GO_TO_STEP, step: savedStep });
-      return;
     }
-
-    // Determine the earliest incomplete step
-    // Name step is incomplete if userName is not set
-    if (!userName) {
-      // Stay at the pre-step (no dispatch needed, this is the initial state)
-      return;
-    }
-
-    // LlmSetup step is incomplete if no LLM providers are configured
-    if (!hasLlmProviders) {
-      dispatch({
-        type: OnboardingActionType.SET_BUTTON_ACTIVE,
-        isButtonActive: false,
-      });
-      dispatch({
-        type: OnboardingActionType.GO_TO_STEP,
-        step: OnboardingStep.LlmSetup,
-      });
-      return;
-    }
-
-    // The required steps are done - go to the optional setup step
-    dispatch({
-      type: OnboardingActionType.SET_BUTTON_ACTIVE,
-      isButtonActive: true,
-    });
-    dispatch({
-      type: OnboardingActionType.GO_TO_STEP,
-      step: OnboardingStep.OptionalSetup,
-    });
-  }, [llmProviders, isLoadingProviders, userName, hasLlmProviders, user]);
+    // Otherwise the flow starts at its first step: no step is skipped, even
+    // one that is already done.
+  }, [
+    llmProviders,
+    isLoadingProviders,
+    userName,
+    hasLlmProviders,
+    user,
+    isAdmin,
+  ]);
 
   const nextStep = useCallback(() => {
     dispatch({
@@ -236,7 +210,7 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
 
   const prevStep = useCallback(() => {
     // The step landed on decides whether Next can be pressed there.
-    const target = STEP_NAVIGATION[state.currentStep].prev;
+    const target = prevStepIn(state.steps, state.currentStep);
     if (target !== undefined) {
       const isActive =
         target === OnboardingStep.Name
@@ -271,56 +245,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
     [state]
   );
 
-  const updateName = useCallback(
-    (name: string) => {
-      dispatch({
-        type: OnboardingActionType.UPDATE_DATA,
-        payload: { userName: name },
-      });
-
-      if (nameUpdateTimeoutRef.current) {
-        clearTimeout(nameUpdateTimeoutRef.current);
-      }
-
-      if (name === "") {
-        dispatch({
-          type: OnboardingActionType.SET_BUTTON_ACTIVE,
-          isButtonActive: false,
-        });
-      } else {
-        dispatch({
-          type: OnboardingActionType.SET_BUTTON_ACTIVE,
-          isButtonActive: true,
-        });
-      }
-
-      nameUpdateTimeoutRef.current = setTimeout(async () => {
-        try {
-          const personalization: Partial<UserPersonalization> = {
-            preferred_name: name,
-          };
-          // Admin views, search and sharing show the full name, so
-          // onboarding fills it when the user has none.
-          if (fillsFullNameRef.current?.fills) personalization.name = name;
-          const response = await updateUserPersonalization(personalization);
-          if (!response.ok) {
-            throw new Error(`Saving the name failed: ${response.status}`);
-          }
-          await refreshUser();
-        } catch (_e) {
-          dispatch({
-            type: OnboardingActionType.SET_BUTTON_ACTIVE,
-            isButtonActive: false,
-          });
-          console.error("Error updating user name:", _e);
-        } finally {
-          nameUpdateTimeoutRef.current = null;
-        }
-      }, 500);
-    },
-    [refreshUser]
-  );
-
   const updateData = useCallback((data: Partial<OnboardingData>) => {
     dispatch({ type: OnboardingActionType.UPDATE_DATA, payload: data });
   }, []);
@@ -344,14 +268,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
     dispatch({ type: OnboardingActionType.RESET });
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (nameUpdateTimeoutRef.current) {
-        clearTimeout(nameUpdateTimeoutRef.current);
-      }
-    };
-  }, []);
-
   return {
     state,
     actions: {
@@ -359,7 +275,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
       prevStep,
       goToStep,
       setButtonActive,
-      updateName,
       updateData,
       setLoading,
       setError,
@@ -390,13 +305,18 @@ export function useShowOnboarding({
     undefined
   );
   const onboardingDismissed =
-    userId !== undefined && dismissedUserId === userId;
+    !DEBUG_FORCE_ONBOARDING &&
+    userId !== undefined &&
+    dismissedUserId === userId;
   // The user whose onboarding decision is final. Until it matches `userId`,
   // `showOnboarding` and `onboardingDismissed` can still change.
   const [resolvedUserId, setResolvedUserId] = useState<string | undefined>(
     undefined
   );
-  const { isAdmin } = useUser();
+  const { isAdmin, user } = useUser();
+  // Everyone sets a name: a user without one gets onboarding, in their own
+  // sequence (members see only the name step).
+  const needsName = !!user && !getUserAddressedName(user);
 
   // Read localStorage once userId is available to check if onboarding was dismissed
   useEffect(() => {
@@ -419,11 +339,22 @@ export function useShowOnboarding({
   // Re-check when userId changes (logout/login, account switching without full reload).
   const hasCheckedOnboardingForUserId = useRef<string | undefined>(undefined);
 
-  // Evaluate onboarding once per user after data loads.
-  // Show onboarding only if no LLM providers are configured.
-  // Skip entirely if user has existing chat sessions.
+  // Evaluate onboarding once per user after data loads. A user without a
+  // name always gets it. Otherwise only an admin does, when no LLM provider
+  // is configured and they have no chat sessions yet.
   useEffect(() => {
     if (userId === undefined) return;
+
+    // Debugging: show it once per user, whatever the user has done.
+    if (DEBUG_FORCE_ONBOARDING) {
+      if (isLoadingProviders || isLoadingChatSessions) return;
+      if (hasCheckedOnboardingForUserId.current !== userId) {
+        hasCheckedOnboardingForUserId.current = userId;
+        setShowOnboarding(true);
+        setResolvedUserId(userId);
+      }
+      return;
+    }
 
     // If onboarding was previously dismissed, never show it again. Storage is
     // read here too: the effect above sets the state one render later.
@@ -448,6 +379,7 @@ export function useShowOnboarding({
       if (
         showOnboarding &&
         hasAnyProvider &&
+        !needsName &&
         onboardingState.stepIndex === 0 &&
         !hasSavedProgress
       ) {
@@ -458,7 +390,7 @@ export function useShowOnboarding({
     hasCheckedOnboardingForUserId.current = userId;
     setResolvedUserId(userId);
 
-    if (hasSavedProgress) {
+    if (hasSavedProgress || needsName) {
       setShowOnboarding(true);
       return;
     }
@@ -470,8 +402,10 @@ export function useShowOnboarding({
     }
 
     // Show onboarding if no LLM providers are configured.
-    setShowOnboarding(hasAnyProvider === false);
+    setShowOnboarding(isAdmin && hasAnyProvider === false);
   }, [
+    needsName,
+    isAdmin,
     isLoadingProviders,
     isLoadingChatSessions,
     hasAnyProvider,
@@ -535,4 +469,56 @@ export function useShowOnboarding({
     hideOnboarding,
     finishOnboarding,
   };
+}
+
+/**
+ * Whether the page keeps the onboarding layout. It holds until the panel has
+ * animated out, so a finished flow leaves instead of snapping away. Pass
+ * `onExited` to the panel's `Presence`.
+ */
+export function useOnboardingLayout(visible: boolean, isReady: boolean) {
+  const [laidOut, setLaidOut] = useState(visible && isReady);
+  // The page loader unmounts the panel with no exit, so `onExited` never
+  // comes: the layout clears while the loader shows, visible or not.
+  if (!isReady) {
+    if (laidOut) setLaidOut(false);
+  } else if (visible && !laidOut) {
+    setLaidOut(true);
+  }
+  const onExited = useCallback(() => setLaidOut(false), []);
+  return { laidOut, onExited };
+}
+
+interface UseOnboardingInputLockParams {
+  /** The onboarding panel is on screen. */
+  visible: boolean;
+  /** The current agent has no provider to chat with. */
+  noProvider: boolean;
+  userId: string | undefined;
+  stepIndex: number;
+}
+
+/**
+ * Whether the onboarding steps keep the chat input disabled. A panel that first
+ * shows without a provider locks the input through Connect LLM, even after a
+ * provider is connected there. Held per user, so another account starts
+ * unlocked.
+ */
+export function useOnboardingInputLock({
+  visible,
+  noProvider,
+  userId,
+  stepIndex,
+}: UseOnboardingInputLockParams): boolean {
+  const [lockedUserId, setLockedUserId] = useState<string | undefined>(
+    undefined
+  );
+  if (visible && noProvider && userId !== undefined && lockedUserId !== userId)
+    setLockedUserId(userId);
+  return (
+    visible &&
+    userId !== undefined &&
+    lockedUserId === userId &&
+    stepIndex < STEP_CONFIG[OnboardingStep.OptionalSetup].index
+  );
 }

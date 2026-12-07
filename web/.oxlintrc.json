@@ -305,7 +305,6 @@
         "src/sections/skills/SkillBundlePicker.tsx",
         "src/sections/skills/SkillFilesPicker.tsx",
         "src/views/AgentEditorPage/page.tsx",
-        "src/views/AppPage.tsx",
         "src/views/admin/connectors/AddConnectorPage/form/FieldRendering.tsx",
         "src/views/admin/connectors/ConnectorDetailPage/InlineFileManagement.tsx",
         "src/views/admin/connectors/OAuthFinalizePage/index.tsx"
