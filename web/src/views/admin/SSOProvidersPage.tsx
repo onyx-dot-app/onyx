@@ -224,8 +224,12 @@ export default function SSOProvidersPage() {
                         />
                         <InputSwitch
                           checked={provider.enabled}
-                          disabled={isPending}
+                          // A spinner while this provider saves. A flip made
+                          // meanwhile is ignored: two enable writes must not
+                          // land out of order.
+                          loading={isPending}
                           onCheckedChange={(enabled) => {
+                            if (isPending) return;
                             void handleEnabledChange(provider, enabled);
                           }}
                         />

@@ -22,6 +22,7 @@ import {
   InputTooltip,
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
+import { InputLoader } from "@opal/components/inputs/loading";
 
 interface AmountSegments {
   whole: string;
@@ -159,6 +160,11 @@ interface InputCurrencyProps {
 
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
+  /**
+   * Work behind the field is running, such as saving its value. A spinner
+   * shows; the field stays fully usable and keeps its normal look.
+   */
+  loading?: boolean;
 
   /** Applied to the whole-number segment so a `<label htmlFor>` can target the field. */
   id?: string;
@@ -183,6 +189,7 @@ function InputCurrency({
   error,
   disabled: disabledProp,
   tooltip,
+  loading = false,
   id,
 }: InputCurrencyProps) {
   const disabled = useInputDisabled(disabledProp);
@@ -371,6 +378,7 @@ function InputCurrency({
     <InputTooltip tooltip={tooltip}>
       <div className="opal-input-segmented-root opal-input-currency">
         <InputContainer
+          aria-busy={loading || undefined}
           className="opal-input-segmented"
           variant={variant}
           onFocus={() => setFocused(true)}
@@ -487,6 +495,8 @@ function InputCurrency({
               </span>
             )}
           </div>
+          {/* At the trailing end; the field stays usable. */}
+          {loading && <InputLoader />}
         </InputContainer>
       </div>
     </InputTooltip>

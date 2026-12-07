@@ -14,6 +14,7 @@ A native password field on `InputTypeIn` with a reveal/hide toggle. The native `
 
 ## Behavior
 
+- `loading`, from `InputTypeIn`, shows a spinner at the field's end, before the reveal toggle, while the field stays usable.
 - The reveal toggle is always visible. Revealed shows the `action` icon style, hidden shows the muted style.
 - `isNonRevealable` disables the toggle for stored backend values that cannot be revealed. A value of all bullet characters (the backend's stored-secret placeholder) is treated as non-revealable automatically. The field stays editable for typing a replacement.
 - `existingValue` marks a stored value from the backend, already masked. While `value` equals it, the field shows it as a medium blue `Badge` with the key icon, the input itself stays empty, and the reveal toggle is disabled. Backspace or Delete clears it, and typing or pasting replaces it with the new text. After the first edit, the field behaves as usual. To keep the stored value, compare the submitted value with `existingValue`.

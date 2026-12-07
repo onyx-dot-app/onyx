@@ -24,18 +24,19 @@ Segmented currency amount field on the shared `.opal-input` chrome. Mono segment
 
 ## Props
 
-| Prop            | Type                                     | Default                   | Description                                                                 |
-| --------------- | ---------------------------------------- | ------------------------- | --------------------------------------------------------------------------- |
-| `value`         | `number \| null`                         | —                         | The amount (required, controlled). Negative values render empty.            |
-| `onChange`      | `(value: number \| null) => void`        | —                         | Fires on each edit, `null` when cleared                                      |
-| `currency`      | `CurrencyCode`                                 | `"USD"`                   | ISO 4217 code. Sets the symbol, its side and the default decimals.          |
-| `precision`     | `CurrencyPrecision`                                 | the currency's (USD `2`)  | Most fraction digits; typing more is blocked. Clamped to an integer in [0, 15]; `"unlimited"` is 15. Amounts are JS numbers, which hold up to 15 significant digits exactly. `0` hides the fraction segment. |
-| `placeholder`   | `string \| RichStr`                               | —                         | Shown over the empty field while it has no focus (`No cost limit`). Focus reveals the segments. |
-| `suffix`        | `string \| RichStr`                       | —                         | Muted text at the end of the field (`USD`). Hidden under the placeholder.  |
-| `error`         | `boolean`                                | `false`                   | Error chrome on the field                                                   |
-| `disabled`      | `boolean`                                | `false`                   | Disabled chrome, segments inert                                             |
-| `tooltip`       | `string \| RichStr`                      | —                         | Shown on hover, in any state                                                |
-| `id`            | `string`                                 | —                         | Applied to the whole segment for `<label htmlFor>`; the label then names it in place of "Whole amount" |
+| Prop          | Type                              | Default                  | Description                                                                                                                                                                                                  |
+| ------------- | --------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `value`       | `number \| null`                  | —                        | The amount (required, controlled). Negative values render empty.                                                                                                                                             |
+| `onChange`    | `(value: number \| null) => void` | —                        | Fires on each edit, `null` when cleared                                                                                                                                                                      |
+| `currency`    | `CurrencyCode`                    | `"USD"`                  | ISO 4217 code. Sets the symbol, its side and the default decimals.                                                                                                                                           |
+| `precision`   | `CurrencyPrecision`               | the currency's (USD `2`) | Most fraction digits; typing more is blocked. Clamped to an integer in [0, 15]; `"unlimited"` is 15. Amounts are JS numbers, which hold up to 15 significant digits exactly. `0` hides the fraction segment. |
+| `placeholder` | `string \| RichStr`               | —                        | Shown over the empty field while it has no focus (`No cost limit`). Focus reveals the segments.                                                                                                              |
+| `suffix`      | `string \| RichStr`               | —                        | Muted text at the end of the field (`USD`). Hidden under the placeholder.                                                                                                                                    |
+| `error`       | `boolean`                         | `false`                  | Error chrome on the field                                                                                                                                                                                    |
+| `disabled`    | `boolean`                         | `false`                  | Disabled chrome, segments inert                                                                                                                                                                              |
+| `tooltip`     | `string \| RichStr`               | —                        | Shown on hover, in any state                                                                                                                                                                                 |
+| `loading`     | `boolean`                         | `false`                  | Work behind the field is running, such as saving its value: a spinner shows at the field's end, before its own controls, and the field stays usable. Use it, not `disabled`, for a field's own short save    |
+| `id`          | `string`                          | —                        | Applied to the whole segment for `<label htmlFor>`; the label then names it in place of "Whole amount"                                                                                                       |
 
 Inside `InputHorizontal` or `InputVertical`, the row's `disabled` also disables
 the field, and its `disabledTooltip` replaces `tooltip` while disabled.

@@ -59,6 +59,7 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
     variant = "primary",
     disabled = false,
     tooltip,
+    loading = false,
     icon,
     onClear,
     minRows,
@@ -229,6 +230,7 @@ function MultiSelectFieldInner(props: MultiSelectFieldProps) {
       variant={hasInvalidTag ? "error" : variant}
       disabled={disabled}
       tooltip={tooltip}
+      loading={loading}
       icon={icon}
       onClear={onClear}
       minRows={minRows}

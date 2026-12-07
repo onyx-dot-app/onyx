@@ -48,7 +48,6 @@ import { useValidation } from "./validation";
 import type { SingleSelectFieldProps } from "../types";
 import type { WithoutStyles } from "@opal/types";
 import { useInputDisabled } from "@opal/components/inputs/disabled";
-import { IconLoader } from "@opal/loaders/icon-loader/components";
 
 /**
  * Inside `InputHorizontal` or `InputVertical`, the row's `disabled` and
@@ -292,7 +291,6 @@ function SingleSelectFieldInner({
         role="presentation"
         className="opal-input-single-select"
         data-trigger={trigger}
-        aria-busy={loading || undefined}
         // A button trigger is the whole field, padding included, so the
         // toggle lives on the root; the input inside carries the keyboard,
         // and the chevron and rightChildren stop propagation. The list is
@@ -328,6 +326,8 @@ function SingleSelectFieldInner({
             aria-invalid={!isValid}
             aria-describedby={!isValid ? `${fieldId}-error` : undefined}
             readOnly={!typeIn}
+            // The spinner sits before the chevron; the field stays usable.
+            loading={loading}
             open={isOpen}
             // A Select shows the chosen option's icon; a ComboBox's text is
             // typed, so it shows only the search icon, when asked.
@@ -392,8 +392,6 @@ function SingleSelectFieldInner({
                     {rightChildren}
                   </div>
                 )}
-                {/* Beside the chevron: the field stays usable while it loads. */}
-                {loading && <IconLoader className="text-text-03" />}
                 <SelectChevron
                   isOpen={isOpen}
                   disabled={disabled}

@@ -16,6 +16,7 @@ import {
   InputTooltip,
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
+import { InputLoader } from "@opal/components/inputs/loading";
 
 interface TimeValue {
   hours: number;
@@ -105,6 +106,11 @@ interface InputTimeProps {
 
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
+  /**
+   * Work behind the field is running, such as saving its value. A spinner
+   * shows; the field stays fully usable and keeps its normal look.
+   */
+  loading?: boolean;
 
   /** Shows a clear action while a value is set and the field is enabled. */
   clearable?: boolean;
@@ -134,6 +140,7 @@ function InputTime({
   error,
   disabled: disabledProp,
   tooltip,
+  loading = false,
   clearable,
   showSeconds = true,
   id,
@@ -196,6 +203,7 @@ function InputTime({
     <InputTooltip tooltip={tooltip}>
       <div className="opal-input-segmented-root">
         <InputContainer
+          aria-busy={loading || undefined}
           className="opal-input-segmented"
           variant={variant}
           onFieldBlur={() => commit(segments)}
@@ -246,6 +254,8 @@ function InputTime({
             ))}
           </div>
 
+          {/* Before the field's own controls; the field stays usable. */}
+          {loading && <InputLoader />}
           {clearable && value && !disabled && (
             <div
               role="presentation"
