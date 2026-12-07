@@ -15,10 +15,16 @@ import {
   splitAtCommas,
   splitAtCommasBeforeUrls,
 } from "@/lib/connectors/commaSeparatedEntries";
+import { isPermSynced } from "@/lib/connectors/accessType";
+import type { AccessType } from "@/lib/types";
 import { googleCredentialKind } from "@/lib/credentials/utils";
 import type { CredentialValues } from "@/lib/credentials/types";
 import { usePlaygroundRestrictions } from "@/lib/playground/hooks";
 import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
+
+function formIsPermSynced(values: { access_type: AccessType }): boolean {
+  return isPermSynced(values.access_type);
+}
 
 const DEFAULT_MICROSOFT_AUTHORITY_HOST = "https://login.microsoftonline.com";
 const DEFAULT_MICROSOFT_GRAPH_API_HOST = "https://graph.microsoft.com";
@@ -2021,8 +2027,39 @@ export const connectorConfigs: Record<
         description: "connectors.smb.fields.path_prefix.description",
         optional: true,
       },
+      // Permission sync reads the NTFS permissions only, so its checks fail
+      // until an admin confirms the share permissions.
+      {
+        type: "checkbox",
+        label: "connectors.smb.fields.share_permissions_confirmed.label",
+        name: "share_permissions_confirmed",
+        description:
+          "connectors.smb.fields.share_permissions_confirmed.description",
+        default: false,
+        asCheckbox: true,
+        visibleCondition: formIsPermSynced,
+      },
     ],
     advanced_values: [
+      {
+        type: "select",
+        label: "connectors.smb.fields.email_attribute.label",
+        name: "email_attribute",
+        description: "connectors.smb.fields.email_attribute.description",
+        optional: true,
+        default: "mail",
+        options: [
+          {
+            name: "connectors.smb.fields.email_attribute.options.mail",
+            value: "mail",
+          },
+          {
+            name: "connectors.smb.fields.email_attribute.options.userPrincipalName",
+            value: "userPrincipalName",
+          },
+        ],
+        visibleCondition: formIsPermSynced,
+      },
       {
         type: "list",
         label: "connectors.smb.fields.excluded_paths.label",

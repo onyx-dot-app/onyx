@@ -111,6 +111,7 @@ export const validAutoSyncSources = [
   ValidSources.AzureDatalake,
   ValidSources.Egnyte,
   ValidSources.Zendesk,
+  ValidSources.Smb,
 ] as const;
 
 // Create a type from the array elements

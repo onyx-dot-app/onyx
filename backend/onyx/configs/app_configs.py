@@ -1557,9 +1557,13 @@ BLOB_STORAGE_SIZE_THRESHOLD = int(
 )
 
 # Concurrent ACL reads per listing page during Azure Data Lake permission sync.
-AZURE_DATALAKE_ACL_READ_CONCURRENCY = int(
-    os.environ.get("AZURE_DATALAKE_ACL_READ_CONCURRENCY") or 16
+AZURE_DATALAKE_ACL_READ_CONCURRENCY = max(
+    1, _int_env("AZURE_DATALAKE_ACL_READ_CONCURRENCY", 16) or 16
 )
+
+# Concurrent access list reads per folder during Windows file share
+# permission sync.
+SMB_ACL_READ_CONCURRENCY = max(1, _int_env("SMB_ACL_READ_CONCURRENCY", 8) or 8)
 
 BOX_CONNECTOR_SIZE_THRESHOLD = int(
     os.environ.get("BOX_CONNECTOR_SIZE_THRESHOLD", 20 * 1024 * 1024)

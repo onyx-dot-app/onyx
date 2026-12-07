@@ -1,6 +1,8 @@
 import json
 import os
 
+from onyx.configs.app_configs import _int_env
+
 #####
 # Auto Permission Sync
 #####
@@ -226,6 +228,21 @@ AZURE_DATALAKE_PERMISSION_DOC_SYNC_FREQUENCY = int(
 # In seconds, default 30 minutes. Each run reads every Entra group's members.
 AZURE_DATALAKE_PERMISSION_GROUP_SYNC_FREQUENCY = int(
     os.environ.get("AZURE_DATALAKE_PERMISSION_GROUP_SYNC_FREQUENCY") or 30 * 60
+)
+
+#####
+# Windows file share (SMB)
+#####
+
+# In seconds, default 1 hour. Each run reads the access list of every file
+# and folder in scope.
+SMB_PERMISSION_DOC_SYNC_FREQUENCY = max(
+    1, _int_env("SMB_PERMISSION_DOC_SYNC_FREQUENCY", 60 * 60) or 60 * 60
+)
+# In seconds, default 30 minutes. Each run reads the members of every
+# security group of the domain.
+SMB_PERMISSION_GROUP_SYNC_FREQUENCY = max(
+    1, _int_env("SMB_PERMISSION_GROUP_SYNC_FREQUENCY", 30 * 60) or 30 * 60
 )
 
 #####
