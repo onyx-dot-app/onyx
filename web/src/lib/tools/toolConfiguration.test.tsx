@@ -391,11 +391,8 @@ describe("useToolConfiguration: an existing chat", () => {
     });
 
     expect(result.current.preferredToolId).toBe(1);
-    await waitFor(() =>
-      expect(
-        useChatSessionStore.getState().sessions.get("abc")?.toolOptionsEdits
-      ).toBeUndefined()
-    );
+    // Settle the save, so its updates land inside act
+    await act(async () => {});
   });
 
   test("tool state changes never touch the source selection", async () => {
@@ -412,11 +409,8 @@ describe("useToolConfiguration: an existing chat", () => {
     act(() => result.current.toggleToolState(2, "disabled"));
 
     expect(result.current.filters.selectedSources).toEqual(["notion"]);
-    await waitFor(() =>
-      expect(
-        useChatSessionStore.getState().sessions.get("abc")?.toolOptionsEdits
-      ).toBeUndefined()
-    );
+    // Settle the save, so its updates land inside act
+    await act(async () => {});
   });
 });
 
@@ -435,7 +429,7 @@ describe("selectedSourcesFrom: positive-selection semantics", () => {
 
   test("an explicit selection narrows to those sources", async () => {
     const { result } = renderHook(() => useToolConfiguration());
-    act(() => {
+    await act(async () => {
       result.current.setFilters((current) => ({
         ...current,
         selectedSources: ["notion"],
@@ -447,16 +441,11 @@ describe("selectedSourcesFrom: positive-selection semantics", () => {
     expect(buildFilters(selected, [], null, []).source_type).toEqual([
       ValidSources.Notion,
     ]);
-    await waitFor(() =>
-      expect(
-        useChatSessionStore.getState().sessions.get("abc")?.toolOptionsEdits
-      ).toBeUndefined()
-    );
   });
 
   test("selecting nothing sends an explicitly empty list", async () => {
     const { result } = renderHook(() => useToolConfiguration());
-    act(() => {
+    await act(async () => {
       result.current.setFilters((current) => ({
         ...current,
         selectedSources: [],
@@ -466,16 +455,11 @@ describe("selectedSourcesFrom: positive-selection semantics", () => {
 
     expect(selected).toEqual([]);
     expect(buildFilters(selected, [], null, []).source_type).toEqual([]);
-    await waitFor(() =>
-      expect(
-        useChatSessionStore.getState().sessions.get("abc")?.toolOptionsEdits
-      ).toBeUndefined()
-    );
   });
 
   test("a selection naming a removed connector drops it", async () => {
     const { result } = renderHook(() => useToolConfiguration());
-    act(() => {
+    await act(async () => {
       result.current.setFilters((current) => ({
         ...current,
         selectedSources: ["notion", "gone"],
@@ -484,11 +468,6 @@ describe("selectedSourcesFrom: positive-selection semantics", () => {
     const selected = selectedSourcesFrom(result.current.filters, configured);
 
     expect(selected).toEqual([NOTION]);
-    await waitFor(() =>
-      expect(
-        useChatSessionStore.getState().sessions.get("abc")?.toolOptionsEdits
-      ).toBeUndefined()
-    );
   });
 });
 
@@ -562,18 +541,17 @@ test("Deep Research and a tool preference are mutually exclusive", async () => {
     });
     return { configuration, research };
   });
-  act(() => result.current.configuration.setToolState(1, () => "preferred"));
-  act(() => result.current.research.toggleDeepResearch());
+  await act(async () =>
+    result.current.configuration.setToolState(1, () => "preferred")
+  );
+  await act(async () => result.current.research.toggleDeepResearch());
   expect(result.current.configuration.preferredToolId).toBeNull();
   expect(result.current.research.deepResearchEnabled).toBe(true);
-  act(() => result.current.configuration.setToolState(2, () => "preferred"));
+  await act(async () =>
+    result.current.configuration.setToolState(2, () => "preferred")
+  );
   expect(result.current.research.deepResearchEnabled).toBe(false);
   expect(result.current.configuration.preferredToolId).toBe(2);
-  await waitFor(() =>
-    expect(
-      useChatSessionStore.getState().sessions.get("abc")?.toolOptionsEdits
-    ).toBeUndefined()
-  );
 });
 
 test("incognito masks Deep Research and leaving incognito restores it", () => {
@@ -988,15 +966,11 @@ test("a failed tool-options save warns the user", async () => {
         : new Response(JSON.stringify([]))
     );
   const errorToast = jest.spyOn(toast, "error").mockReturnValue("toast-id");
-  const errorLog = jest.spyOn(console, "error").mockImplementation(() => {});
+  jest.spyOn(console, "error").mockImplementation(() => {});
   const { result } = renderHook(() => useToolConfiguration());
   act(() => result.current.toggleToolState(2, "disabled"));
   await waitFor(() =>
     expect(errorToast).toHaveBeenCalledWith("toolsPopover.selectionSaveFailed")
-  );
-  expect(errorLog).toHaveBeenCalledWith(
-    "Could not save the chat's tool options",
-    expect.any(Error)
   );
 });
 

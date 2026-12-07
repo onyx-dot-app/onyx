@@ -1,4 +1,10 @@
-import { act, render, screen, waitFor } from "@tests/setup/test-utils";
+import {
+  act,
+  render,
+  screen,
+  waitFor,
+  waitForHighlightedCode,
+} from "@tests/setup/test-utils";
 import userEvent from "@testing-library/user-event";
 import { MAX_HIGHLIGHTED_CHARACTERS } from "@/lib/codeHighlight/hooks";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
@@ -94,12 +100,10 @@ test("code that grows while streaming ends highlighted like finished code", asyn
 });
 
 test("the header shows the file name in place of the language", async () => {
-  const { container } = render(
-    <CodeBlockBody code="x" language="ts" fileName="src/a.ts" />
-  );
+  render(<CodeBlockBody code="x" language="ts" fileName="src/a.ts" />);
   expect(screen.getByText("src/a.ts")).toBeInTheDocument();
   expect(screen.queryByText("ts")).toBeNull();
-  await waitFor(() => expect(shikiTokens(container).length).toBeGreaterThan(0));
+  await waitForHighlightedCode("ts");
 });
 
 test("an untagged block gets a header with copy and wrap controls", () => {

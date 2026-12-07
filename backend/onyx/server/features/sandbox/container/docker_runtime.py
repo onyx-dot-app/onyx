@@ -84,6 +84,15 @@ _POLL_SECONDS = 0.25
 _TIMESTAMP = TypeAdapter(datetime)
 
 
+def _started_at(state: dict[str, Any]) -> datetime | None:
+    """Docker reports a container that never ran with a zero StartedAt."""
+    raw = state.get("StartedAt")
+    if not state.get("Running") or not raw:
+        return None
+    started = _TIMESTAMP.validate_python(raw)
+    return started if started.year > 1 else None
+
+
 def _daemon_files_tar(credentials: DaemonCredentials) -> bytes:
     """The daemon's files under DAEMON_FILES_DIR: the directory is root's,
     the key and the TLS key are readable by the sandbox user only."""
@@ -282,6 +291,7 @@ class DockerRuntime(DockerSandboxOps, ContainerRuntime):
             created_at=_TIMESTAMP.validate_python(attrs["Created"])
             if attrs.get("Created")
             else datetime.now(UTC),
+            started_at=_started_at(attrs.get("State") or {}),
         )
 
     def inspect(self, name: str) -> RuntimeContainer | None:

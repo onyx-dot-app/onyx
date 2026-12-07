@@ -106,7 +106,7 @@ test("a run that exited non-zero is titled as failed and shows its exit code", a
     { placement, obj: { type: PacketType.SECTION_END } },
   ];
 
-  const { container } = render(
+  render(
     <PythonToolRenderer
       packets={packets}
       nestedCalls={[]}
@@ -131,7 +131,8 @@ test("a run that exited non-zero is titled as failed and shows its exit code", a
 
   expect(screen.getByText("Python code failed")).toBeInTheDocument();
   expect(screen.getByText("Exit code 3")).toBeInTheDocument();
+  // The code highlights after its highlighter loads
   await waitFor(() =>
-    expect(container.querySelector('span[style*="--shiki"]')).not.toBeNull()
+    expect(document.querySelector('span[style*="--shiki"]')).not.toBeNull()
   );
 });

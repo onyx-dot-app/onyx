@@ -10,22 +10,35 @@ from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, field_validator, model_validator
-from sqlalchemy import ColumnElement, String, cast, func, select
+from sqlalchemy import ColumnElement, String, cast, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import (
     CHAT_SESSION_ID_FILE_METADATA_KEY,
     GENERATED_IMAGE_DISPLAY_NAME,
+    DocumentSource,
     FileOrigin,
+    MessageType,
 )
-from onyx.db.enums import UsageType, WindowAnchor
+from onyx.db.enums import (
+    ConnectorCredentialPairStatus,
+    IntegrationKind,
+    ProcessingMode,
+    UsageType,
+    WindowAnchor,
+)
 from onyx.db.models import (
     TENANT_USAGE_COUNTER_PERIOD_END_KEY,
+    ChatMessage,
     ChatSession,
+    Connector,
+    ConnectorCredentialPair,
     FileRecord,
+    Integration,
     TenantUsageCounter,
 )
+from onyx.file_store.constants import CONTENT_SHA256_METADATA_KEY
 from onyx.utils.datetime import get_window_start
 from onyx.utils.logger import setup_logger
 from shared_configs.configs import USAGE_LIMIT_WINDOW_SECONDS
@@ -62,12 +75,22 @@ class UsagePeriod(BaseModel):
 
 
 class UsageLimitExceededError(Exception):
-    """Raised when a tenant exceeds their usage limit."""
+    """Raised when usage plus the pending amount is over the limit. ``period``
+    is the period the usage was read in; its end is when the limit resets.
+    None for a limit with no period, such as a per-user count for the whole
+    trial."""
 
-    def __init__(self, usage_type: UsageType, current: float, limit: float):
+    def __init__(
+        self,
+        usage_type: UsageType,
+        current: float,
+        limit: float,
+        period: UsagePeriod | None = None,
+    ):
         self.usage_type = usage_type
         self.current = current
         self.limit = limit
+        self.period = period
         super().__init__(
             f"Usage limit exceeded for {usage_type.value}: current usage {current}, limit {limit}"
         )
@@ -151,6 +174,18 @@ def increment_usage(
     db_session.execute(stmt)
 
 
+def delete_usage(
+    db_session: Session, usage_type: UsageType, period: UsagePeriod
+) -> None:
+    """Remove the tenant's row for ``usage_type`` in ``period``. The caller
+    commits."""
+    db_session.execute(
+        delete(TenantUsageCounter).where(
+            TenantUsageCounter.usage_type == usage_type, *_in_period(period)
+        )
+    )
+
+
 def check_usage_limit(
     db_session: Session,
     usage_type: UsageType,
@@ -171,7 +206,131 @@ def check_usage_limit(
             usage_type=usage_type,
             current=current_value + pending_amount,
             limit=float(limit),
+            period=period,
         )
+
+
+def count_user_messages(db_session: Session, user_id: UUID) -> int:
+    """How many messages this user has sent, across all of the user's own
+    chats: every USER row, from the chat UI, a personal token, a bot or a
+    scheduled task. Editing a question adds a row; regenerating an answer does
+    not. The chats a turn spawns for its agents (``spawned_by_message_id``)
+    hold the agents' tasks, not the user's messages, so they are left out. A
+    deleted chat still counts while chats are only marked deleted."""
+    total = db_session.scalar(
+        select(func.count(ChatMessage.id))
+        .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
+        .where(
+            ChatSession.user_id == user_id,
+            ChatSession.spawned_by_message_id.is_(None),
+            ChatMessage.message_type == MessageType.USER,
+        )
+    )
+    return int(total or 0)
+
+
+def count_deep_research_runs(db_session: Session, user_id: UUID) -> int:
+    """How many deep research runs this user has started, across all of the
+    user's own chats: the answers reserved for deep research turns, with the
+    clarifying questions left out. A regeneration reserves its own answer, so
+    it is a run of its own. Agent chats are left out as for messages."""
+    total = db_session.scalar(
+        select(func.count(ChatMessage.id))
+        .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
+        .where(
+            ChatSession.user_id == user_id,
+            ChatSession.spawned_by_message_id.is_(None),
+            ChatMessage.message_type == MessageType.ASSISTANT,
+            ChatMessage.is_deep_research.is_(True),
+            ChatMessage.is_clarification.is_not(True),
+        )
+    )
+    return int(total or 0)
+
+
+def counts_as_connector(
+    source: DocumentSource, processing_mode: ProcessingMode
+) -> bool:
+    """Whether a connector pair of this kind is one the tenant's admins set
+    up. The ingestion API's pairs (the built-in pair among them) and Craft's
+    per-user file pairs (raw binary, not indexed) are not."""
+    return (
+        source != DocumentSource.INGESTION_API
+        and processing_mode == ProcessingMode.REGULAR
+    )
+
+
+def count_connectors(db_session: Session) -> int:
+    """How many connectors the tenant's admins have set up: the pairs that
+    count (``counts_as_connector``), minus pairs being deleted."""
+    total = db_session.scalar(
+        select(func.count(ConnectorCredentialPair.id))
+        .join(Connector, Connector.id == ConnectorCredentialPair.connector_id)
+        .where(
+            Connector.source != DocumentSource.INGESTION_API,
+            ConnectorCredentialPair.processing_mode == ProcessingMode.REGULAR,
+            ConnectorCredentialPair.status != ConnectorCredentialPairStatus.DELETING,
+        )
+    )
+    return int(total or 0)
+
+
+def count_stored_upload_bytes(db_session: Session) -> int:
+    """Bytes of the uploaded files the tenant stores: user files (chat and
+    project files) and File connector uploads, which
+    ``upload_files`` marks with their sha256. Files that connectors save
+    while indexing, generated files and caches are left out. A file with no
+    known size counts as 0. Deleting a file, or the connector that holds it,
+    lowers the total; removing a file from a connector's list does not."""
+    total = db_session.scalar(
+        select(
+            func.coalesce(func.sum(func.greatest(FileRecord.file_size, 0)), 0)
+        ).where(
+            or_(
+                FileRecord.file_origin == FileOrigin.USER_FILE,
+                FileRecord.file_origin.in_(
+                    [FileOrigin.CONNECTOR, FileOrigin.CONNECTOR_FILE_UPLOAD]
+                )
+                & FileRecord.file_metadata.has_key(CONTENT_SHA256_METADATA_KEY),
+            )
+        )
+    )
+    return int(total or 0)
+
+
+def count_mcp_servers(db_session: Session) -> int:
+    """How many MCP servers the tenant has added. Onyx adds none itself."""
+    total = db_session.scalar(
+        select(func.count(Integration.id)).where(
+            Integration.kind == IntegrationKind.MCP
+        )
+    )
+    return int(total or 0)
+
+
+def count_custom_apis(db_session: Session) -> int:
+    """How many custom APIs the tenant has added: OpenAPI integrations (REST
+    without a spec too) and GraphQL integrations. Catalog presets, which
+    point at an external app, do not count."""
+    total = db_session.scalar(
+        select(func.count(Integration.id)).where(
+            Integration.kind == IntegrationKind.API,
+            Integration.external_app_id.is_(None),
+            or_(Integration.tool_id.is_not(None), Integration.api_app_id.is_not(None)),
+        )
+    )
+    return int(total or 0)
+
+
+def lock_tenant_integrations(db_session: Session, tenant_id: str) -> None:
+    """Holds the tenant's integration lock until ``db_session`` commits or
+    rolls back, so two admins adding the last allowed integration at once
+    count one after the other."""
+    db_session.execute(
+        select(
+            func.pg_advisory_xact_lock(func.hashtext(f"integration_cap:{tenant_id}"))
+        )
+    )
 
 
 def count_generated_images(db_session: Session, user_id: UUID) -> int:

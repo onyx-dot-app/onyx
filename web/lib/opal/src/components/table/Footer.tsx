@@ -262,8 +262,7 @@ function SummaryLeft({
   const suffix = units ? ` ${units}` : "";
   const font = isSmall ? "secondary-body" : "main-ui-body";
   // One text run, so words keep normal spacing. The range is an LTR isolate
-  // so "1–10" keeps its digit order in RTL copy; its key lets the strings
-  // place it in an array.
+  // so "1–10" keeps its digit order in RTL copy.
   const summary = strings.showing(
     <bdi key="range" dir="ltr">
       {`${strings.formatNumber(rangeStart)}–${strings.formatNumber(rangeEnd)}`}

@@ -7,13 +7,11 @@ import {
   ValidSources,
 } from "@/lib/connectors/types/source";
 
-jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({ appName: "Onyx" }),
-}));
 jest.mock("@/lib/connectors/hooks", () => ({
   ...jest.requireActual("@/lib/connectors/hooks"),
   useConnectorGroupRestrictionsEnabled: () => false,
 }));
+
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({
     isGlobalHolder: true,

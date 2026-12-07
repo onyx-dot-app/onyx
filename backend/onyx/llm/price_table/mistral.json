@@ -27,6 +27,7 @@
       "open_weights": false,
       "reasoning": false,
       "release_date": "2025-07-30",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -79,6 +80,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2024-05-29",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -262,6 +264,28 @@
       "status": "deprecated",
       "structured_output": true,
       "temperature": true,
+      "tool_call": true
+    },
+    "glm-5-latest": {
+      "cost": {
+        "cache_read": 0.14,
+        "input": 1.4,
+        "output": 4.4
+      },
+      "limit": {
+        "context": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "glm-5-latest",
+      "structured_output": true,
       "tool_call": true
     },
     "labs-devstral-small-2512": {
@@ -1785,6 +1809,36 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-08-26",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "zai-glm-5-4": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.14,
+        "input": 1.4,
+        "output": 4.4
+      },
+      "family": "glm",
+      "limit": {
+        "context": 1048576,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GLM-5.4",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-23",
       "structured_output": true,
       "temperature": true,
       "tool_call": true

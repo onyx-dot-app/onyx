@@ -2471,6 +2471,7 @@
       "reasoning": true,
       "release_date": "2026-10-26",
       "structured_output": true,
+      "supports_none_reasoning_effort": true,
       "temperature": true,
       "tool_call": true
     },
@@ -3967,7 +3968,8 @@
         "output": 0.0
       },
       "mode": "image_generation",
-      "name": "standard/1024-x-1024/dall-e-2"
+      "name": "standard/1024-x-1024/dall-e-2",
+      "status": "deprecated"
     },
     "standard/1024-x-1024/dall-e-3": {
       "cost": {
@@ -4082,7 +4084,7 @@
         "output": 0.0
       },
       "limit": {
-        "context": 8191
+        "context": 8192
       },
       "mode": "embedding",
       "name": "us-gov/text-embedding-3-large"
@@ -4093,7 +4095,7 @@
         "output": 0.0
       },
       "limit": {
-        "context": 8191
+        "context": 8192
       },
       "mode": "embedding",
       "name": "us-gov/text-embedding-3-small"

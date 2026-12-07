@@ -16,6 +16,8 @@ class LlmProviderNames(str, Enum):
     OPENAI = "openai"
     TYPESAFE = "typesafe"
     ZOOM_AI = "zoom_ai"
+    AZURE_SPEECH = "azure_speech"
+    ELEVENLABS = "elevenlabs"
     ANTHROPIC = "anthropic"
     GOOGLE = "google"
     BEDROCK = "bedrock"
@@ -33,6 +35,7 @@ class LlmProviderNames(str, Enum):
     NEBIUS_TOKENFACTORY = "nebius_tokenfactory"
     PORTKEY = "portkey"
     VERCEL_AI_GATEWAY = "vercel_ai_gateway"
+    TRUEFOUNDRY = "truefoundry"
 
     def __str__(self) -> str:
         """Needed so things like:
@@ -41,6 +44,11 @@ class LlmProviderNames(str, Enum):
         """
         return self.value
 
+
+# Providers that serve only speech to text and text to speech, never chat.
+VOICE_ONLY_PROVIDER_NAMES: frozenset[str] = frozenset(
+    {LlmProviderNames.AZURE_SPEECH.value, LlmProviderNames.ELEVENLABS.value}
+)
 
 # Models per provider in the user-facing listing and per page of
 # /llm/provider/{id}/models. Bounds the response for providers that sync
@@ -53,6 +61,8 @@ APPROX_CHARS_PER_TOKEN = 4
 WELL_KNOWN_PROVIDER_NAMES = [
     LlmProviderNames.TYPESAFE,
     LlmProviderNames.ZOOM_AI,
+    LlmProviderNames.AZURE_SPEECH,
+    LlmProviderNames.ELEVENLABS,
     LlmProviderNames.OPENAI,
     LlmProviderNames.ANTHROPIC,
     LlmProviderNames.VERTEX_AI,
@@ -67,6 +77,7 @@ WELL_KNOWN_PROVIDER_NAMES = [
     LlmProviderNames.NEBIUS_TOKENFACTORY,
     LlmProviderNames.PORTKEY,
     LlmProviderNames.VERCEL_AI_GATEWAY,
+    LlmProviderNames.TRUEFOUNDRY,
 ]
 
 
@@ -74,6 +85,8 @@ WELL_KNOWN_PROVIDER_NAMES = [
 PROVIDER_DISPLAY_NAMES: dict[str, str] = {
     LlmProviderNames.TYPESAFE: "TypeSafe AI",
     LlmProviderNames.ZOOM_AI: "Zoom AI Services",
+    LlmProviderNames.AZURE_SPEECH: "Azure Speech",
+    LlmProviderNames.ELEVENLABS: "ElevenLabs",
     LlmProviderNames.OPENAI: "OpenAI",
     LlmProviderNames.ANTHROPIC: "Anthropic",
     LlmProviderNames.GOOGLE: "Google",
@@ -91,6 +104,7 @@ PROVIDER_DISPLAY_NAMES: dict[str, str] = {
     LlmProviderNames.NEBIUS_TOKENFACTORY: "Nebius TokenFactory",
     LlmProviderNames.PORTKEY: "Portkey",
     LlmProviderNames.VERCEL_AI_GATEWAY: "Vercel AI Gateway",
+    LlmProviderNames.TRUEFOUNDRY: "TrueFoundry",
     "groq": "Groq",
     "anyscale": "Anyscale",
     "deepseek": "DeepSeek",
@@ -185,6 +199,7 @@ AGGREGATOR_PROVIDERS: set[str] = {
     LlmProviderNames.NEBIUS_TOKENFACTORY,
     LlmProviderNames.PORTKEY,
     LlmProviderNames.VERCEL_AI_GATEWAY,
+    LlmProviderNames.TRUEFOUNDRY,
 }
 
 # Providers whose model catalog lists the models they release. Only these
@@ -208,6 +223,7 @@ DYNAMIC_LLM_PROVIDERS: frozenset[str] = frozenset(
         LlmProviderNames.LM_STUDIO,
         LlmProviderNames.BIFROST,
         LlmProviderNames.OPENAI_COMPATIBLE,
+        LlmProviderNames.TRUEFOUNDRY,
     }
 )
 

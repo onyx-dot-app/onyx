@@ -54,10 +54,6 @@ jest.mock("@/lib/languageModels/costOverrides", () => ({
   updateCostOverride: (...args: unknown[]) => mockUpdateCostOverride(...args),
 }));
 
-jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({ hide_provider_grouping: false }),
-}));
-
 jest.mock("@/lib/languageModels/hooks", () => ({
   useAdminLanguageModels: () => ({
     llmProviders: [
@@ -87,6 +83,15 @@ jest.mock("@/lib/languageModels/hooks", () => ({
         ],
       },
     ],
+    // Every model is loaded.
+    modelPaging: {
+      hasMore: false,
+      isLoading: false,
+      loadMore: async () => false,
+      search: async () => true,
+      searchHasMore: false,
+      loadMoreSearch: async () => {},
+    },
   }),
 }));
 

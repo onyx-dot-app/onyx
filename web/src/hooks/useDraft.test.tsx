@@ -21,8 +21,10 @@ test("a page unload writes the pending draft", () => {
 
 test("a page unload does not restore a cleared draft", () => {
   const { result } = renderHook(() => useDraft<string>({ key: "draft" }));
-  result.current.save("Sent message");
-  act(() => result.current.clear());
+  act(() => {
+    result.current.save("Sent message");
+    result.current.clear();
+  });
 
   window.dispatchEvent(new Event("pagehide"));
 

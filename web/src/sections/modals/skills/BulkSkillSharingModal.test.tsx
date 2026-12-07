@@ -21,9 +21,6 @@ jest.mock("@/providers/UserProvider", () => ({
     adminCapabilities: [],
   }),
 }));
-jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({ plugin_sharing: true }),
-}));
 const mockUseShareableUsers = jest.fn((_params: { enabled?: boolean }) => ({
   data: [
     { id: "user-1", email: "subash@onyx.app" },

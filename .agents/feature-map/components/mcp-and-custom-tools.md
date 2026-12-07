@@ -237,7 +237,11 @@ rollback but have no model (`backend/alembic/env.py` notes it). The models that
 remain for old tables are `OAuthConfig` and `MCPConnectionConfig` (the targets
 of `Tool.oauth_config_id` and `MCPServer.admin_connection_config_id`),
 `GatedApp` (the rollback key on approval rows) and `MCPServer__UserGroup` (a
-group delete and the community downgrade remove its rows).
+group delete and the community downgrade remove its rows). The old sign-in
+columns of `MCPServer` and `ExternalApp.organization_credentials` are mapped
+with `deferred_raiseload`, so a read raises.
+`backend/tests/unit/onyx/db/test_old_sign_in_tables_are_not_read.py` checks
+that, and fails when `onyx/` or `ee/` names an old sign-in table.
 
 **Access.** `backend/onyx/db/integration_access.py` holds the rule, and its
 module docstring states it. `_user_integration_pairs` is the one query that
@@ -350,7 +354,11 @@ question row that the server writes (`chat/tool_questions.py:open_connect_reques
 `ToolQuestion.connect`), so the run parks and resumes as for a question. The
 root agent of a turn that can ask questions gives its tools the wait
 (`ToolContext.ask_to_connect`); a subagent, a program's call, a run with no
-person and a shared sign-in get the auth error and the sign-in card as before.
+person and a shared sign-in get the auth error and the sign-in card
+(`web/src/lib/timeline/chat/message/messageComponents/CustomToolAuthCard.tsx`), which connects in place where the user can and
+links to the integration's page where only that page can fix the sign-in. In
+code mode an `AppConnectTool` that the user can connect is a DIRECT tool, so
+its call is the model's own and waits.
 The web card (`web/src/lib/timeline/chat/message/messageComponents/ToolConnectCard.tsx`)
 connects in place and answers "Connect" once the integration, seen not
 connected first, shows as connected, or "Not now". A sign-in that already
@@ -485,8 +493,13 @@ is the user's only way to make an agent's Allow ask again.
   with the acting user's credential, the update saves no actions until a
   refresh, so the old server's actions do not stay. Their admin policies stay
   and apply again when a refresh finds the actions. A refresh that the server
-  answers without an action deletes the policy of that action. No code reads MCP `tool`
-  rows.
+  answers without an action deletes the policy of that action. A sign-in to a
+  server that has no actions also loads them
+  (`backend/onyx/integrations/service.py:load_unloaded_mcp_actions`): the OAuth
+  callback, a member's key and the organization key. It keeps the policies and
+  never replaces actions that are there. Until then the chat offers such a
+  server's connect tool unless its default policy is Blocked. No code reads MCP
+  `tool` rows.
 - Agents: `PersonaUpsertRequest.integrations` replaces the
   `persona__integration` links (null keeps them). An editor adds only an
   integration that the editor has access to. An old custom or MCP id in
@@ -1090,6 +1103,13 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
     refresh writes the rows. A direct call to
     `db/integration.py:list_integration_actions` sees no actions for that
     integration, so chat offers no tools and every action falls back to Ask.
+22. `playground-integration-caps` **On the playground, adds are capped.**
+   `create_integration__no_commit` refuses the MCP server or custom API
+   (OpenAPI or GraphQL) past the tenant's playground cap through
+   `check_integration_cap`, last, after every remote call and a flush. It
+   locks and counts in the caller's transaction, the new row included, so the
+   caller must commit in that transaction. Catalog presets are not capped
+   ([[rate-and-usage-limits]]).
 
 ## Decisions
 

@@ -8,6 +8,8 @@ import {
 } from "@/app/app/services/streamingModels";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
+import { mockFetch } from "@tests/setup/integrationTestUtils";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import en from "@/i18n/messages/en.json";
 import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
@@ -36,11 +38,6 @@ jest.mock(
     default: ({ toolName }: { toolName: string }) => <p>Connect {toolName}</p>,
   })
 );
-
-// Tool calls in these runs belong to no integration.
-jest.mock("@/lib/integrations/hooks", () => ({
-  useToolIntegration: () => ({ integrationId: null, integration: null }),
-}));
 
 const SESSION_ID = "session-1";
 const USER_NODE_ID = 1;
@@ -136,7 +133,14 @@ async function openRun() {
   }
 }
 
+let fetchMock: jest.SpyInstance;
+
+beforeEach(() => {
+  fetchMock = mockFetch({ [SWR_KEYS.tools]: [], [SWR_KEYS.integrations]: [] });
+});
+
 afterEach(() => {
+  fetchMock.mockRestore();
   useChatSessionStore.setState({ currentSessionId: null, sessions: new Map() });
   jest.useRealTimers();
 });
@@ -1404,6 +1408,96 @@ test("the cursor waits under a question that the user answered on its card", asy
     ).toBeTruthy();
   } finally {
     view.unmount();
+  }
+});
+
+test("the cursor waits under a decided approval that ends the run", async () => {
+  seedSessionAwaitingAnswer();
+  useToolRequestUi.setState({
+    localStatuses: new Map(),
+    localAnswers: new Map(),
+    nudge: null,
+  });
+  const call = { turn_index: 0, tab_index: 0 };
+  const packets: Packet[] = [
+    {
+      placement: call,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_START,
+        tool_name: "mcp__3__github__close_issue",
+        display_name: "Close issue",
+      },
+    },
+    ...approvalPackets(call, "approval", "Close issue"),
+    { placement: call, obj: { type: PacketType.SECTION_END } },
+  ];
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    const records = await screen.findAllByText("Approved: Close issue");
+    const markers = view.container.querySelectorAll("[data-response-cursor]");
+    const last = markers.item(markers.length - 1);
+    expect(last).not.toBeNull();
+    expect(follows(records.at(-1)!, last)).toBe(true);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("finished text keeps the cursor's marker at its end while the turn works", () => {
+  jest.useFakeTimers();
+  const matchMedia = window.matchMedia;
+  window.matchMedia = (query) => ({ ...matchMedia(query), matches: false });
+  seedSessionAwaitingAnswer();
+  const text = "Starting the searches in parallel.";
+  const packets: Packet[] = [
+    {
+      placement,
+      obj: {
+        type: PacketType.MESSAGE_START,
+        id: "intro",
+        content: "",
+        final_documents: null,
+      },
+    },
+    { placement, obj: { type: PacketType.MESSAGE_DELTA, content: text } },
+    { placement, obj: { type: PacketType.SECTION_END } },
+  ];
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    act(() => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(view.container.textContent).toContain(text);
+    const marker = view.container.querySelector(
+      "[data-response-cursor='text']"
+    );
+    expect(marker).not.toBeNull();
+    expect(marker?.nextSibling).toBeNull();
+    expect(marker?.previousSibling?.textContent).toContain("parallel.");
+  } finally {
+    view.unmount();
+    window.matchMedia = matchMedia;
+    jest.useRealTimers();
   }
 });
 

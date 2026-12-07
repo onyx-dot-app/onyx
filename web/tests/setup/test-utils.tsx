@@ -1,5 +1,6 @@
 import React, { ReactElement } from "react";
 import {
+  act,
   render,
   renderHook,
   RenderHookOptions,
@@ -133,6 +134,17 @@ export { userEvent };
 
 // Override render and renderHook with the provider-wrapped versions
 export { customRender as render, customRenderHook as renderHook };
+
+/** Loads the code highlighter for `language` inside act, so the update that
+ *  colors a rendered block lands before the test ends. */
+export async function waitForHighlightedCode(language: string): Promise<void> {
+  const { loadCodeHighlighter } =
+    await import("@/lib/codeHighlight/highlighter");
+  await act(async () => {
+    await loadCodeHighlighter(language);
+  });
+  await act(async () => {});
+}
 
 export function deferred<T>() {
   let resolve!: (value: T) => void;

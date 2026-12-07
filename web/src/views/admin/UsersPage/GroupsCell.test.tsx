@@ -7,10 +7,6 @@ import { AccountType, UserStatus } from "@/lib/types";
 import GroupsCell from "./GroupsCell";
 import type { UserRow } from "./types";
 
-jest.mock("@/lib/permissions/hooks", () => ({
-  useCanManageGroups: () => true,
-}));
-
 /** Every node handed to a ResizeObserver, in observe order. */
 const observedNodes: Element[] = [];
 

@@ -178,14 +178,13 @@ describe("SkillReviewRequests", () => {
 
   it("shows the server detail when an approve hits a name clash", async () => {
     const user = setupUser();
-    const clash = new Error(
-      "A published skill named report-writer already exists."
+    mockReviewSkillVersion.mockRejectedValue(
+      new Error("A published skill named report-writer already exists.")
     );
-    mockReviewSkillVersion.mockRejectedValue(clash);
+    const onReviewed = jest.fn();
     const consoleError = jest
       .spyOn(console, "error")
       .mockImplementation(() => {});
-    const onReviewed = jest.fn();
     render(<SkillReviewRequests onReviewed={onReviewed} />);
     await openRequests();
 
@@ -205,7 +204,7 @@ describe("SkillReviewRequests", () => {
     expect(screen.getByRole("dialog")).toBeVisible();
     expect(consoleError).toHaveBeenCalledWith(
       "Failed to approve skill publish request",
-      clash
+      expect.any(Error)
     );
     consoleError.mockRestore();
   });

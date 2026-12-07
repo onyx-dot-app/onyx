@@ -25,6 +25,7 @@ from onyx.db.enums import (
     Permission,
     PermissionAuthority,
     PluginInstallationPolicy,
+    UsageType,
 )
 from onyx.db.external_app import associate_built_in_skill__no_commit
 from onyx.db.integration import (
@@ -180,6 +181,7 @@ from onyx.server.features.mcp.client import discover_mcp_tools
 from onyx.server.features.mcp.ssrf import validate_mcp_url
 from onyx.server.security.models import outbound_ssrf_params, ssrf_error_hint
 from onyx.server.security.store import get_security_settings
+from onyx.server.usage_limits import check_integration_cap
 from onyx.tools.tool_implementations.api_app.graphql_tool import introspection_to_sdl
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     check_nesting_depth,
@@ -206,6 +208,7 @@ from onyx.utils.url import (
     ssrf_safe_get,
 )
 from shared_configs.configs import MULTI_TENANT
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -1002,6 +1005,14 @@ def _discover_and_sync(
     sync_integration_actions__no_commit(integration, db_session)
 
 
+# The shapes the playground caps per tenant, and the cap each counts against.
+_CAPPED_SHAPES: dict[IntegrationShape, UsageType] = {
+    IntegrationShape.MCP_SERVER: UsageType.MCP_SERVERS,
+    IntegrationShape.OPENAPI: UsageType.CUSTOM_APIS,
+    IntegrationShape.GRAPHQL: UsageType.CUSTOM_APIS,
+}
+
+
 def create_integration__no_commit(
     user: User,
     request: IntegrationCreate,
@@ -1181,6 +1192,13 @@ def create_integration__no_commit(
         )
     elif shape is not IntegrationShape.MCP_SERVER:
         sync_integration_actions__no_commit(integration, db_session)
+
+    capped = _CAPPED_SHAPES.get(shape)
+    if capped is not None:
+        # Last, after every remote call above, so the lock covers only the
+        # count and the caller's commit. The count includes this integration.
+        db_session.flush()
+        check_integration_cap(db_session, get_current_tenant_id(), capped)
     return integration
 
 
@@ -1956,6 +1974,49 @@ def refresh_actions__no_commit(
 ) -> None:
     with _reaching(integration.name):
         _discover_and_sync(integration, user, db_session)
+
+
+def load_unloaded_mcp_actions(
+    integration_id: int, user: User, db_session: Session
+) -> None:
+    """Load the actions of an MCP server that has none, with the sign-in that
+    `user` just saved, so the chat that asked to connect gets its tools. A
+    server that does not answer keeps none until a refresh."""
+    integration = get_integration_by_id(integration_id, db_session)
+    if (
+        integration is None
+        or integration.kind is not IntegrationKind.MCP
+        or list_integration_actions(integration_id, db_session)
+    ):
+        return
+    target = _mcp_target(integration_id, db_session)
+    try:
+        with _reaching(integration.name):
+            actions = fetch_mcp_actions(integration, user, db_session)
+    except OnyxError as error:
+        db_session.rollback()
+        logger.info(
+            "Integration %s: no actions after the sign-in: %s",
+            integration_id,
+            error.detail,
+        )
+        return
+    # Discovery ran before the lock. Under it, another sign-in that loaded
+    # the actions meanwhile, or a changed server, keeps what is stored.
+    lock_integration__no_commit(integration_id, db_session)
+    if _mcp_target(
+        integration_id, db_session
+    ) == target and not list_integration_actions(integration_id, db_session):
+        # A member's server can list fewer tools than the admin's, so the
+        # admin policies of the missing ones stay.
+        replace_integration_actions__no_commit(
+            integration_id,
+            IntegrationActionSource.MCP,
+            actions,
+            db_session,
+            keep_policies=True,
+        )
+    db_session.commit()
 
 
 def _integration_states(

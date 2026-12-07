@@ -18,8 +18,10 @@ from contextlib import closing
 from typing import Any, NamedTuple, cast
 from urllib.parse import ParseResult, parse_qs, urlparse
 
+from more_itertools import chunked
 from typing_extensions import override
 
+from onyx.cache.factory import get_cache_backend
 from onyx.configs.app_configs import (
     GOOGLE_DRIVE_CONNECTOR_SIZE_THRESHOLD,
     GOOGLE_DRIVE_CONVERSION_WORKERS,
@@ -71,6 +73,7 @@ from onyx.connectors.google_drive.file_retrieval import (
     owner_email,
 )
 from onyx.connectors.google_drive.models import (
+    DriveBatchResult,
     DriveListingPayload,
     DriveListingState,
     GoogleDriveCheckpoint,
@@ -333,7 +336,10 @@ def _is_complete(
 
 
 def _permission_read_failure(
-    target: ResolveTarget, drive_file: GoogleDriveFileType, error: Exception | None
+    target: ResolveTarget,
+    drive_file: GoogleDriveFileType,
+    error: Exception | None,
+    readers: list[str],
 ) -> ConnectorFailure:
     """The failure of a file whose permissions could not all be read. The file
     is not indexed with less access than it has. A later attempt reads it
@@ -342,6 +348,7 @@ def _permission_read_failure(
         failed_document=DocumentFailure(
             document_id=target.document_id,
             document_link=drive_file.get(WEB_VIEW_LINK_KEY) or target.document_link,
+            reader_hints=list(dict.fromkeys(readers)),
         ),
         failure_message=(
             f"Could not read every permission of {drive_file.get('name')}"
@@ -402,6 +409,20 @@ def _stop_or_report_progress(
     if callback.should_stop():
         raise RuntimeError(f"{tag}: Stop signal detected")
     callback.progress(tag, 1)
+
+
+# The users that read files in earlier reindex fallbacks, per Google domain.
+_FALLBACK_READERS_KEY_PREFIX = "google_drive_reindex_fallback_readers"
+_MAX_REMEMBERED_FALLBACK_READERS = 200
+_FALLBACK_READERS_TTL_SECONDS = 30 * 24 * 60 * 60
+
+
+def _another_reader_may_read(error: Exception) -> bool:
+    """Whether a failed read of a file can work as another user: the user
+    was denied the file, or could not be impersonated."""
+    if isinstance(error, GoogleDriveRefreshError):
+        return True
+    return isinstance(error, GoogleDriveHttpError) and error.access_denied
 
 
 def _retrieval_failure(retrieved_file: RetrievedDriveFile) -> ConnectorFailure:
@@ -1618,6 +1639,9 @@ class GoogleDriveConnector(
                     document_id=target.document_id,
                     document_link=drive_file.get(WEB_VIEW_LINK_KEY)
                     or target.document_link,
+                    reader_hints=list(
+                        dict.fromkeys([payload.retriever_email, *readers])
+                    ),
                 ),
                 failure_message=(
                     f"Error converting Drive file {drive_file.get('name')}: {e}"
@@ -1638,14 +1662,13 @@ class GoogleDriveConnector(
         if (
             permission_sync_context is not None or self.exclude_domain_link_only
         ) and not _has_every_permission(drive_file):
+            file_readers = [payload.retriever_email, *readers]
             try:
-                completed = self._read_file_permissions(
-                    drive_file, [payload.retriever_email, *readers]
-                )
+                completed = self._read_file_permissions(drive_file, file_readers)
             except Exception as e:
-                return _permission_read_failure(target, drive_file, e)
+                return _permission_read_failure(target, drive_file, e, file_readers)
             if completed is None:
-                return _permission_read_failure(target, drive_file, None)
+                return _permission_read_failure(target, drive_file, None, file_readers)
             drive_file = completed
         if self.exclude_domain_link_only and has_link_only_permission(drive_file):
             return None
@@ -1845,42 +1868,276 @@ class GoogleDriveConnector(
             start, end, checkpoint, include_permissions=True
         )
 
-    @override
-    def reindex(
-        self,
-        errors: list[ConnectorFailure],
-        include_permissions: bool = False,
-    ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
-        if self._ops is None or self._primary_admin_email is None:
-            raise RuntimeError(
-                "Credentials missing, should not call this method before calling load_credentials"
-            )
-
-        logger.info("Reindexing %s docs from errors", len(errors))
-        doc_ids = [
-            failure.failed_document.document_id
-            for failure in errors
-            if failure.failed_document
+    def _reindex_readers(self, hints: Sequence[str] | None) -> list[str]:
+        """The hinted users, other than the admin, that this run may read a
+        file as, in order. Only a service account can act as another user,
+        and only as a user of its domain."""
+        if not hints or not self.is_service_account:
+            return []
+        admin = self.primary_admin_email.lower()
+        domain = self.google_domain.lower()
+        return [
+            email
+            for email in dict.fromkeys(hint.lower() for hint in hints)
+            if email != admin
+            and email.rsplit("@", 1)[-1] == domain
+            and self._may_impersonate(email, None)
         ]
-        field_type = (
-            DriveFileFieldType.WITH_PERMISSIONS
-            if include_permissions or self.exclude_domain_link_only
-            else DriveFileFieldType.STANDARD
-        )
-        batch_result = get_files_by_web_view_links_batch(
-            self.ops, self.primary_admin_email, doc_ids, field_type
-        )
 
-        for doc_id, error in batch_result.errors.items():
-            yield ConnectorFailure(
-                failed_document=DocumentFailure(
-                    document_id=doc_id,
-                    document_link=doc_id,
+    def _read_links_as(
+        self, user_email: str, links: list[str], field_type: DriveFileFieldType
+    ) -> DriveBatchResult:
+        """The files of ``links`` that ``user_email`` can read. A user that
+        cannot be impersonated fails each of its links. For a hinted user,
+        any other error of the whole batch fails only its links too, so the
+        files that the admin read still convert."""
+        try:
+            return get_files_by_web_view_links_batch(
+                self.ops, user_email, links, field_type
+            )
+        except ConnectorStopSignal:
+            raise
+        except Exception as error:
+            if user_email == self.primary_admin_email and not isinstance(
+                error, GoogleDriveRefreshError
+            ):
+                raise
+            logger.warning("Reindex cannot read as %s: %s", user_email, error)
+            return DriveBatchResult(errors=dict.fromkeys(links, error))
+
+    def _read_files_for_reindex(
+        self,
+        links: list[str],
+        reader_hints: dict[str, list[str] | None],
+        field_type: DriveFileFieldType,
+    ) -> tuple[list[RetrievedDriveFile], dict[str, Exception], dict[str, set[str]]]:
+        """Reads each file as the admin, then as each hinted user in turn,
+        until a read works. Each round reads every file one user tries in a
+        single batch. Returns the files read, each with the user that read
+        it, the last error of each link no user could read, and the users
+        tried for each link."""
+        admin_result = self._read_links_as(self.primary_admin_email, links, field_type)
+        retrieved = [
+            RetrievedDriveFile(drive_file=file, user_email=self.primary_admin_email)
+            for file in admin_result.files.values()
+        ]
+        errors = dict(admin_result.errors)
+        tried = {link: {self.primary_admin_email.lower()} for link in links}
+        pending = {
+            link: deque(self._reindex_readers(reader_hints.get(link)))
+            for link, error in errors.items()
+            if _another_reader_may_read(error)
+        }
+        user_batches = 1
+        while True:
+            links_by_user: dict[str, list[str]] = {}
+            for link, readers in list(pending.items()):
+                if readers:
+                    reader = readers.popleft()
+                    tried[link].add(reader)
+                    links_by_user.setdefault(reader, []).append(link)
+                else:
+                    del pending[link]
+            if not links_by_user:
+                break
+            user_batches += len(links_by_user)
+            results = cast(
+                list[DriveBatchResult],
+                run_functions_tuples_in_parallel(
+                    [
+                        (self._read_links_as, (email, user_links, field_type))
+                        for email, user_links in links_by_user.items()
+                    ],
+                    max_workers=DRIVE_FETCH_WORKERS,
                 ),
-                failure_message=f"Failed to retrieve file during error resolution: {error}",
-                exception=error,
+            )
+            for email, result in zip(links_by_user, results, strict=True):
+                for link, file in result.files.items():
+                    retrieved.append(
+                        RetrievedDriveFile(drive_file=file, user_email=email)
+                    )
+                    errors.pop(link, None)
+                    pending.pop(link, None)
+                # Only a denial says something about the file. Any other
+                # error of one user, such as an impersonation or a transient
+                # failure, keeps the earlier error, and the file goes to the
+                # next reader.
+                errors.update(
+                    {
+                        link: error
+                        for link, error in result.errors.items()
+                        if isinstance(error, GoogleDriveHttpError)
+                        and error.access_denied
+                    }
+                )
+        logger.info(
+            "Reindex read %s of %s files in %s per-user batch reads",
+            len(retrieved),
+            len(links),
+            user_batches,
+        )
+        return retrieved, errors, tried
+
+    @property
+    def _fallback_readers_key(self) -> str:
+        return f"{_FALLBACK_READERS_KEY_PREFIX}:{self.google_domain.lower()}"
+
+    def _remembered_fallback_readers(self) -> list[str]:
+        """The users that read files in earlier fallbacks of this domain, most
+        recent first. Empty when the cache cannot be read: the order only
+        makes the fallback faster."""
+        try:
+            raw = get_cache_backend().get(self._fallback_readers_key)
+            if raw is None:
+                return []
+            loaded = json.loads(raw)
+        except Exception:
+            logger.warning("Cannot read the remembered reindex readers", exc_info=True)
+            return []
+        if not isinstance(loaded, list):
+            return []
+        return [email for email in loaded if isinstance(email, str)]
+
+    def _remember_fallback_readers(self, emails: list[str]) -> None:
+        if not emails:
+            return
+        remembered = list(
+            dict.fromkeys([*emails, *self._remembered_fallback_readers()])
+        )[:_MAX_REMEMBERED_FALLBACK_READERS]
+        try:
+            get_cache_backend().set(
+                self._fallback_readers_key,
+                json.dumps(remembered),
+                ex=_FALLBACK_READERS_TTL_SECONDS,
+            )
+        except Exception:
+            logger.warning(
+                "Cannot remember the reindex readers %s", emails, exc_info=True
             )
 
+    def _fallback_readers(self) -> list[str]:
+        """Every user this run may act as, the users that read files in
+        earlier fallbacks first."""
+        users = [
+            email.lower()
+            for email in self._get_all_user_emails()
+            if self._may_impersonate(email, None)
+        ]
+        known = set(users)
+        first = [
+            email for email in self._remembered_fallback_readers() if email in known
+        ]
+        return list(dict.fromkeys([*first, *users]))
+
+    def _read_as_every_user(
+        self,
+        links: list[str],
+        tried: dict[str, set[str]],
+        field_type: DriveFileFieldType,
+        read_errors: dict[str, Exception],
+    ) -> Iterator[list[tuple[str, RetrievedDriveFile]]]:
+        """Reads the files no known reader could read as every user, each user
+        with one batch of the files still unread that it has not tried.
+        Yields the files that each group of parallel users read, with their
+        links, so they convert while the fallback goes on, and reports progress
+        after each group.
+
+        A read that fails for another reason than a denial, such as a rate
+        limit that outlasted its retries, says nothing about the file: that
+        user goes again after every other user. A file still unread then gets
+        that error in ``read_errors``."""
+        remaining = set(links)
+        users = self._fallback_readers()
+        calls_made = 0
+        # The users whose read of some files failed for another reason than a
+        # denial, with those files.
+        retry: list[tuple[str, list[str]]] = []
+
+        def read_group(
+            calls: list[tuple[str, list[str]]], last_pass: bool
+        ) -> list[tuple[str, RetrievedDriveFile]]:
+            nonlocal calls_made
+            calls_made += sum(len(user_links) for _, user_links in calls)
+            results = cast(
+                list[DriveBatchResult],
+                run_functions_tuples_in_parallel(
+                    [
+                        (self._read_links_as, (email, user_links, field_type))
+                        for email, user_links in calls
+                    ],
+                    max_workers=DRIVE_FETCH_WORKERS,
+                ),
+            )
+            found: list[tuple[str, RetrievedDriveFile]] = []
+            for (email, _), result in zip(calls, results, strict=True):
+                for link, file in result.files.items():
+                    if link in remaining:
+                        remaining.discard(link)
+                        read_errors.pop(link, None)
+                        found.append(
+                            (
+                                link,
+                                RetrievedDriveFile(drive_file=file, user_email=email),
+                            )
+                        )
+                failed = [
+                    link
+                    for link, error in result.errors.items()
+                    if not _another_reader_may_read(error)
+                ]
+                for link in failed:
+                    read_errors[link] = result.errors[link]
+                if failed and not last_pass:
+                    retry.append((email, failed))
+            if found:
+                self._remember_fallback_readers(
+                    [retrieved.user_email for _, retrieved in found]
+                )
+            self.report_reindex_progress()
+            return found
+
+        for group in chunked(users, DRIVE_FETCH_WORKERS):
+            if not remaining:
+                break
+            calls = [
+                (email, user_links)
+                for email in group
+                if (
+                    user_links := sorted(
+                        link for link in remaining if email not in tried.get(link, ())
+                    )
+                )
+            ]
+            if calls and (found := read_group(calls, last_pass=False)):
+                yield found
+        for group in chunked(list(retry), DRIVE_FETCH_WORKERS):
+            calls = [
+                (email, user_links)
+                for email, failed_links in group
+                if (user_links := sorted(set(failed_links) & remaining))
+            ]
+            if calls and (found := read_group(calls, last_pass=True)):
+                yield found
+        logger.info(
+            "Reindex fallback read %s of %s files with %s file reads over %s "
+            "users; %s users went again",
+            len(links) - len(remaining),
+            len(links),
+            calls_made,
+            len(users),
+            len(retry),
+        )
+
+    def _convert_reindexed_files(
+        self,
+        read_files: list[RetrievedDriveFile],
+        parents: GoogleDriveCheckpoint,
+        include_permissions: bool,
+    ) -> Iterator[Document | ConnectorFailure | HierarchyNode]:
+        """The folders of the files, then their documents, each read as the
+        user that read the file. ``parents`` is shared by the steps of one
+        reindex, so a folder an earlier step yielded is not read again: a
+        later reader that cannot see its parent would yield it with none."""
         permission_sync_context = (
             PermissionSyncContext(
                 primary_admin_email=self.primary_admin_email,
@@ -1891,21 +2148,19 @@ class GoogleDriveConnector(
         )
 
         retrieved_files = [
-            RetrievedDriveFile(
-                drive_file=file,
-                user_email=self.primary_admin_email,
-            )
-            for file in batch_result.files.values()
-            if self._listing_skip_reason(file) is None
+            retrieved
+            for retrieved in read_files
+            if self._listing_skip_reason(retrieved.drive_file) is None
         ]
 
         # The files' folders, read up to their roots as a listing reads the
         # parents that no folder listing returned.
-        parents = self.build_dummy_checkpoint()
-        parents.listing = DriveListingState(window_t0=0, window_t1=0)
+        listing = parents.listing
+        if listing is None:
+            raise RuntimeError("Bug: the reindex parent checkpoint has no listing")
         for retrieved in retrieved_files:
             if parent_id := _get_parent_id_from_file(retrieved.drive_file):
-                parents.listing.add_parent_reader(
+                listing.add_parent_reader(
                     parent_id,
                     retrieved.user_email,
                     drive_id=retrieved.drive_file.get("driveId"),
@@ -1930,6 +2185,100 @@ class GoogleDriveConnector(
         for result in results:
             if result is not None:
                 yield result
+
+    @override
+    def reindex(
+        self,
+        errors: list[ConnectorFailure],
+        include_permissions: bool = False,
+    ) -> Generator[Document | ConnectorFailure | HierarchyNode, None, None]:
+        """Reads each file as the admin, then, for a failure in the
+        connector's scope, as its known readers, then, for a service account,
+        as every user. Documents are yielded after each step, so the caller
+        indexes them while the next step reads."""
+        if self._ops is None or self._primary_admin_email is None:
+            raise RuntimeError(
+                "Credentials missing, should not call this method before calling load_credentials"
+            )
+
+        logger.info("Reindexing %s docs from errors", len(errors))
+        doc_ids = [
+            failure.failed_document.document_id
+            for failure in errors
+            if failure.failed_document
+        ]
+        field_type = (
+            DriveFileFieldType.WITH_PERMISSIONS
+            if include_permissions or self.exclude_domain_link_only
+            else DriveFileFieldType.STANDARD
+        )
+        # Only a document in the connector's scope is read as another user:
+        # a retry can name any document id.
+        in_scope = {
+            failure.failed_document.document_id
+            for failure in errors
+            if failure.failed_document and failure.failed_document.in_connector_scope
+        }
+        reader_hints = {
+            failure.failed_document.document_id: failure.failed_document.reader_hints
+            for failure in errors
+            if failure.failed_document
+            and failure.failed_document.document_id in in_scope
+        }
+        read_files, read_errors, tried = self._read_files_for_reindex(
+            doc_ids, reader_hints, field_type
+        )
+        parents = self.build_dummy_checkpoint()
+        parents.listing = DriveListingState(window_t0=0, window_t1=0)
+        yield from self._convert_reindexed_files(
+            read_files, parents, include_permissions
+        )
+
+        unread = [
+            link
+            for link, error in read_errors.items()
+            if link in in_scope and _another_reader_may_read(error)
+        ]
+        every_user_tried: set[str] = set()
+        # Files some users could not be asked about, by the last such error.
+        fallback_errors: dict[str, Exception] = {}
+        if unread and self.is_service_account:
+            every_user_tried.update(unread)
+            for found in self._read_as_every_user(
+                unread, tried, field_type, fallback_errors
+            ):
+                for link, _ in found:
+                    read_errors.pop(link, None)
+                yield from self._convert_reindexed_files(
+                    [retrieved for _, retrieved in found],
+                    parents,
+                    include_permissions,
+                )
+
+        for doc_id, error in read_errors.items():
+            if doc_id in fallback_errors:
+                # Some user could not be asked, so a later retry may read it.
+                error = fallback_errors[doc_id]
+                message = (
+                    "Some users of the domain could not be asked for the file "
+                    f"during error resolution: {error}"
+                )
+            elif doc_id in every_user_tried:
+                message = (
+                    "No user of the domain could read the file during error "
+                    f"resolution: {error}"
+                )
+            else:
+                message = f"Failed to retrieve file during error resolution: {error}"
+            yield ConnectorFailure(
+                failed_document=DocumentFailure(
+                    document_id=doc_id,
+                    document_link=doc_id,
+                    reader_hints=reader_hints.get(doc_id),
+                ),
+                failure_message=message,
+                exception=error,
+            )
 
     def _extract_slim_docs_from_google_drive(
         self,

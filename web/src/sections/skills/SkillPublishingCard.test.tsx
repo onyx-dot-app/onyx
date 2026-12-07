@@ -40,6 +40,15 @@ jest.mock("@/lib/fetcher", () => ({
   },
 }));
 
+/** Renders the card and waits for the Default Access read to settle. */
+async function renderLoaded() {
+  render(<SkillPublishingCard />);
+  const select = await screen.findByRole("combobox", {
+    name: "Default Access",
+  });
+  await waitFor(() => expect(select).toBeEnabled());
+}
+
 describe("SkillPublishingCard", () => {
   beforeEach(() => {
     mockPolicy = undefined;
@@ -52,16 +61,14 @@ describe("SkillPublishingCard", () => {
 
   it("shows Open by default and saves Requires review", async () => {
     const user = setupUser();
-    render(<SkillPublishingCard />);
+    await renderLoaded();
 
     expect(
       screen.getByText("Skill authors publish to the organization at once.")
     ).toBeVisible();
-    await screen.findByRole("combobox", { name: "Default Access" });
-    const publishing = screen.getByRole("combobox", {
-      name: "Skill Publishing",
-    });
-    await user.click(publishing);
+    await user.click(
+      screen.getByRole("combobox", { name: "Skill Publishing" })
+    );
     await user.click(screen.getByRole("option", { name: "Requires review" }));
 
     await waitFor(() =>
@@ -69,7 +76,6 @@ describe("SkillPublishingCard", () => {
         plugin_publishing: PluginPublishingPolicy.REQUIRES_REVIEW,
       })
     );
-    await waitFor(() => expect(publishing).toBeEnabled());
   });
 
   it("shows an error in place of Default Access when the read fails", async () => {
@@ -86,12 +92,11 @@ describe("SkillPublishingCard", () => {
 
   it("describes the saved setting", async () => {
     mockPolicy = PluginPublishingPolicy.OFF;
-    render(<SkillPublishingCard />);
+    await renderLoaded();
 
     expect(
       screen.getByText("Only admins publish skills to the organization.")
     ).toBeVisible();
-    await screen.findByRole("combobox", { name: "Default Access" });
   });
 
   it("saves Not available as the default access, and offers no Required", async () => {
@@ -114,13 +119,11 @@ describe("SkillPublishingCard", () => {
     await waitFor(() =>
       expect(mockSetDefaultAccess).toHaveBeenCalledWith("NOT_AVAILABLE")
     );
-    await waitFor(() => expect(select).toBeEnabled());
   });
 
   it("turns Sharing off", async () => {
     const user = setupUser();
-    render(<SkillPublishingCard />);
-    await screen.findByRole("combobox", { name: "Default Access" });
+    await renderLoaded();
 
     const sharing = screen.getByRole("switch");
     expect(sharing).toBeChecked();
@@ -131,6 +134,5 @@ describe("SkillPublishingCard", () => {
         plugin_sharing: false,
       })
     );
-    await waitFor(() => expect(sharing).toBeEnabled());
   });
 });

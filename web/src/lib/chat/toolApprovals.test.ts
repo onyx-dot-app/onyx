@@ -239,7 +239,7 @@ describe("readWaitingToolRequests", () => {
     type: Message["type"],
     packets: Packet[],
     parentNodeId: number | null,
-    childNodeId: number | null
+    childNodeId: number | null = nodeId + 1
   ): Message {
     return {
       nodeId,
@@ -258,9 +258,9 @@ describe("readWaitingToolRequests", () => {
   it("lists both kinds, oldest response first and by turn", () => {
     const tree = new Map(
       [
-        message(1, "user", [], null, 2),
-        message(2, "assistant", [question("old", 3), answered("old")], 1, 3),
-        message(3, "user", [], 2, 4),
+        message(1, "user", [], null),
+        message(2, "assistant", [question("old", 3), answered("old")], 1),
+        message(3, "user", [], 2),
         message(
           4,
           "assistant",

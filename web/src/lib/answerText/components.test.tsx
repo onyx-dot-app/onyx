@@ -1,13 +1,14 @@
 import type { Components } from "react-markdown";
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  render,
+  screen,
+  setupUser,
+  waitForHighlightedCode,
+} from "@tests/setup/test-utils";
 import { AnswerMarkdown } from "@/lib/answerText/components";
 import { ResponseCursorScope } from "@/lib/timeline/components/Response";
 
-const OPEN_CODE = "Intro.\n\n```python\nx = 1\ny = 2";
-
-function shikiTokens(container: HTMLElement): Element[] {
-  return Array.from(container.querySelectorAll('span[style*="--shiki"]'));
-}
+const OPEN_CODE = "Intro.\n\n```python\nx = 1";
 
 test("the cursor marker hides while the last block is open code", async () => {
   const { container, rerender } = render(
@@ -31,7 +32,7 @@ test("the cursor marker hides while the last block is open code", async () => {
     </ResponseCursorScope>
   );
   expect(kinds()).toEqual(["text"]);
-  await waitFor(() => expect(shikiTokens(container).length).toBeGreaterThan(0));
+  await waitForHighlightedCode("python");
 });
 
 test.each([
@@ -65,7 +66,7 @@ test("the inline cursor hides while the last block is open code", async () => {
     <AnswerMarkdown content={OPEN_CODE} streaming cursor />
   );
   expect(container.querySelector(".animate-pulse")).toBeNull();
-  await waitFor(() => expect(shikiTokens(container).length).toBeGreaterThan(0));
+  await waitForHighlightedCode("python");
 });
 
 test("finished blocks do not re-render while the answer streams", () => {
@@ -129,10 +130,7 @@ test("a streaming answer renders the same text as a finished one", async () => {
     (element.textContent ?? "").replace(/\s+/g, "");
   expect(text(streamed)).toBe(text(finished));
   expect(streamed.querySelectorAll(".prose")).toHaveLength(1);
-  await waitFor(() => {
-    expect(shikiTokens(streamed).length).toBeGreaterThan(0);
-    expect(shikiTokens(finished).length).toBeGreaterThan(0);
-  });
+  await waitForHighlightedCode("python");
 });
 
 test("a fence title names the code block", async () => {

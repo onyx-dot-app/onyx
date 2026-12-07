@@ -6,42 +6,52 @@
         "image_input": 0.009
       },
       "mode": "image_generation",
-      "name": "1024-x-1024/gpt-image-1.5"
+      "name": "1024-x-1024/gpt-image-1.5",
+      "status": "deprecated"
     },
     "1024-x-1024/gpt-image-1.5-2025-12-16": {
       "cost": {
         "image_input": 0.009
       },
       "mode": "image_generation",
-      "name": "1024-x-1024/gpt-image-1.5-2025-12-16"
+      "name": "1024-x-1024/gpt-image-1.5-2025-12-16",
+      "status": "deprecated"
     },
     "1024-x-1536/gpt-image-1.5": {
       "cost": {
         "image_input": 0.013
       },
       "mode": "image_generation",
-      "name": "1024-x-1536/gpt-image-1.5"
+      "name": "1024-x-1536/gpt-image-1.5",
+      "status": "deprecated"
     },
     "1024-x-1536/gpt-image-1.5-2025-12-16": {
       "cost": {
         "image_input": 0.013
       },
       "mode": "image_generation",
-      "name": "1024-x-1536/gpt-image-1.5-2025-12-16"
+      "name": "1024-x-1536/gpt-image-1.5-2025-12-16",
+      "status": "deprecated"
     },
     "1536-x-1024/gpt-image-1.5": {
       "cost": {
         "image_input": 0.013
       },
       "mode": "image_generation",
-      "name": "1536-x-1024/gpt-image-1.5"
+      "name": "1536-x-1024/gpt-image-1.5",
+      "status": "deprecated"
     },
     "1536-x-1024/gpt-image-1.5-2025-12-16": {
       "cost": {
         "image_input": 0.013
       },
       "mode": "image_generation",
-      "name": "1536-x-1024/gpt-image-1.5-2025-12-16"
+      "name": "1536-x-1024/gpt-image-1.5-2025-12-16",
+      "status": "deprecated"
+    },
+    "Qwen/Qwen3-ASR-1.7B": {
+      "mode": "audio_transcription",
+      "name": "Qwen/Qwen3-ASR-1.7B"
     },
     "chat-latest": {
       "cost": {
@@ -70,43 +80,21 @@
       "tool_call": true
     },
     "chatgpt-image-latest": {
-      "attachment": true,
       "cost": {
         "cache_read": 1.25,
-        "input": 5,
-        "output": 10
-      },
-      "family": "gpt-image",
-      "limit": {
-        "context": 0,
-        "input": 0,
-        "output": 0
-      },
-      "modalities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text",
-          "image"
-        ]
+        "input": 5.0,
+        "output": 10.0
       },
       "mode": "image_generation",
       "name": "chatgpt-image-latest",
-      "open_weights": false,
-      "reasoning": false,
-      "release_date": "2025-12-16",
-      "status": "deprecated",
-      "temperature": false,
-      "tool_call": false
+      "status": "deprecated"
     },
     "daybreak-blue-latest": {
       "cost": {
-        "cache_read": 0.39999999999999997,
-        "cache_write": 5.0,
-        "input": 4.0,
-        "output": 20.0
+        "cache_read": 0.5,
+        "cache_write": 6.25,
+        "input": 5.0,
+        "output": 30.0
       },
       "limit": {
         "context": 922000,
@@ -1757,22 +1745,22 @@
     "gpt-5.6": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.4,
-        "cache_write": 5,
+        "cache_read": 0.5,
+        "cache_write": 6.25,
         "context_over_200k": {
-          "cache_read": 0.8,
-          "cache_write": 10,
-          "input": 8,
-          "output": 30
+          "cache_read": 1,
+          "cache_write": 12.5,
+          "input": 10,
+          "output": 45
         },
-        "input": 4,
-        "output": 20,
+        "input": 5,
+        "output": 30,
         "tiers": [
           {
-            "cache_read": 0.8,
-            "cache_write": 10,
-            "input": 8,
-            "output": 30,
+            "cache_read": 1,
+            "cache_write": 12.5,
+            "input": 10,
+            "output": 45,
             "tier": {
               "size": 272000,
               "type": "context"
@@ -1888,22 +1876,22 @@
     "gpt-5.6-sol": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.4,
-        "cache_write": 5,
+        "cache_read": 0.5,
+        "cache_write": 6.25,
         "context_over_200k": {
-          "cache_read": 0.8,
-          "cache_write": 10,
-          "input": 8,
-          "output": 30
+          "cache_read": 1,
+          "cache_write": 12.5,
+          "input": 10,
+          "output": 45
         },
-        "input": 4,
-        "output": 20,
+        "input": 5,
+        "output": 30,
         "tiers": [
           {
-            "cache_read": 0.8,
-            "cache_write": 10,
-            "input": 8,
-            "output": 30,
+            "cache_read": 1,
+            "cache_write": 12.5,
+            "input": 10,
+            "output": 45,
             "tier": {
               "size": 272000,
               "type": "context"
@@ -2772,22 +2760,22 @@
     "gpt-daybreak-blue-latest": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.4,
-        "cache_write": 5,
+        "cache_read": 0.5,
+        "cache_write": 6.25,
         "context_over_200k": {
-          "cache_read": 0.8,
-          "cache_write": 10,
-          "input": 8,
-          "output": 30
+          "cache_read": 1,
+          "cache_write": 12.5,
+          "input": 10,
+          "output": 45
         },
-        "input": 4,
-        "output": 20,
+        "input": 5,
+        "output": 30,
         "tiers": [
           {
-            "cache_read": 0.8,
-            "cache_write": 10,
-            "input": 8,
-            "output": 30,
+            "cache_read": 1,
+            "cache_write": 12.5,
+            "input": 10,
+            "output": 45,
             "tier": {
               "size": 272000,
               "type": "context"
@@ -2816,6 +2804,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-08-07",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -2848,6 +2837,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-08-07",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -2862,67 +2852,23 @@
       "status": "deprecated"
     },
     "gpt-image-1-mini": {
-      "attachment": true,
       "cost": {
         "cache_read": 0.19999999999999998,
         "input": 2.0
       },
-      "family": "gpt-image-mini",
-      "limit": {
-        "context": 0,
-        "input": 0,
-        "output": 0
-      },
-      "modalities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text",
-          "image"
-        ]
-      },
       "mode": "image_generation",
       "name": "gpt-image-1-mini",
-      "open_weights": false,
-      "reasoning": false,
-      "release_date": "2025-09-26",
-      "status": "deprecated",
-      "temperature": false,
-      "tool_call": false
+      "status": "deprecated"
     },
     "gpt-image-1.5": {
-      "attachment": true,
       "cost": {
         "cache_read": 1.25,
-        "input": 5,
-        "output": 10
-      },
-      "family": "gpt-image",
-      "limit": {
-        "context": 0,
-        "input": 0,
-        "output": 0
-      },
-      "modalities": {
-        "input": [
-          "text",
-          "image"
-        ],
-        "output": [
-          "text",
-          "image"
-        ]
+        "input": 5.0,
+        "output": 10.0
       },
       "mode": "image_generation",
       "name": "gpt-image-1.5",
-      "open_weights": false,
-      "reasoning": false,
-      "release_date": "2025-11-25",
-      "status": "deprecated",
-      "temperature": false,
-      "tool_call": false
+      "status": "deprecated"
     },
     "gpt-image-1.5-2025-12-16": {
       "cost": {
@@ -2931,7 +2877,8 @@
         "output": 10.0
       },
       "mode": "image_generation",
-      "name": "gpt-image-1.5-2025-12-16"
+      "name": "gpt-image-1.5-2025-12-16",
+      "status": "deprecated"
     },
     "gpt-image-2": {
       "attachment": true,
@@ -3216,14 +3163,16 @@
         "image_input": 0.133
       },
       "mode": "image_generation",
-      "name": "high/1024-x-1024/gpt-image-1.5"
+      "name": "high/1024-x-1024/gpt-image-1.5",
+      "status": "deprecated"
     },
     "high/1024-x-1024/gpt-image-1.5-2025-12-16": {
       "cost": {
         "image_input": 0.133
       },
       "mode": "image_generation",
-      "name": "high/1024-x-1024/gpt-image-1.5-2025-12-16"
+      "name": "high/1024-x-1024/gpt-image-1.5-2025-12-16",
+      "status": "deprecated"
     },
     "high/1024-x-1536/gpt-image-1": {
       "cost": {
@@ -3238,14 +3187,16 @@
         "image_input": 0.2
       },
       "mode": "image_generation",
-      "name": "high/1024-x-1536/gpt-image-1.5"
+      "name": "high/1024-x-1536/gpt-image-1.5",
+      "status": "deprecated"
     },
     "high/1024-x-1536/gpt-image-1.5-2025-12-16": {
       "cost": {
         "image_input": 0.2
       },
       "mode": "image_generation",
-      "name": "high/1024-x-1536/gpt-image-1.5-2025-12-16"
+      "name": "high/1024-x-1536/gpt-image-1.5-2025-12-16",
+      "status": "deprecated"
     },
     "high/1536-x-1024/gpt-image-1": {
       "cost": {
@@ -3260,14 +3211,16 @@
         "image_input": 0.2
       },
       "mode": "image_generation",
-      "name": "high/1536-x-1024/gpt-image-1.5"
+      "name": "high/1536-x-1024/gpt-image-1.5",
+      "status": "deprecated"
     },
     "high/1536-x-1024/gpt-image-1.5-2025-12-16": {
       "cost": {
         "image_input": 0.2
       },
       "mode": "image_generation",
-      "name": "high/1536-x-1024/gpt-image-1.5-2025-12-16"
+      "name": "high/1536-x-1024/gpt-image-1.5-2025-12-16",
+      "status": "deprecated"
     },
     "low/1024-x-1024/gpt-image-1": {
       "cost": {
@@ -3282,21 +3235,24 @@
         "image_input": 0.005
       },
       "mode": "image_generation",
-      "name": "low/1024-x-1024/gpt-image-1-mini"
+      "name": "low/1024-x-1024/gpt-image-1-mini",
+      "status": "deprecated"
     },
     "low/1024-x-1024/gpt-image-1.5": {
       "cost": {
         "image_input": 0.009
       },
       "mode": "image_generation",
-      "name": "low/1024-x-1024/gpt-image-1.5"
+      "name": "low/1024-x-1024/gpt-image-1.5",
+      "status": "deprecated"
     },
     "low/1024-x-1024/gpt-image-1.5-2025-12-16": {
       "cost": {
         "image_input": 0.009
       },
       "mode": "image_generation",
-      "name": "low/1024-x-1024/gpt-image-1.5-2025-12-16"
+      "name": "low/1024-x-1024/gpt-image-1.5-2025-12-16",
+      "status": "deprecated"
     },
     "low/1024-x-1536/gpt-image-1": {
       "cost": {
@@ -3311,21 +3267,24 @@
         "image_input": 0.006
       },
       "mode": "image_generation",
-      "name": "low/1024-x-1536/gpt-image-1-mini"
+      "name": "low/1024-x-1536/gpt-image-1-mini",
+      "status": "deprecated"
     },
     "low/1024-x-1536/gpt-image-1.5": {
       "cost": {
         "image_input": 0.013
       },
       "mode": "image_generation",
-      "name": "low/1024-x-1536/gpt-image-1.5"
+      "name": "low/1024-x-1536/gpt-image-1.5",
+      "status": "deprecated"
     },
     "low/1024-x-1536/gpt-image-1.5-2025-12-16": {
       "cost": {
         "image_input": 0.013
       },
       "mode": "image_generation",
-      "name": "low/1024-x-1536/gpt-image-1.5-2025-12-16"
+      "name": "low/1024-x-1536/gpt-image-1.5-2025-12-16",
+      "status": "deprecated"
     },
     "low/1536-x-1024/gpt-image-1": {
       "cost": {
@@ -3340,21 +3299,24 @@
         "image_input": 0.006
       },
       "mode": "image_generation",
-      "name": "low/1536-x-1024/gpt-image-1-mini"
+      "name": "low/1536-x-1024/gpt-image-1-mini",
+      "status": "deprecated"
     },
     "low/1536-x-1024/gpt-image-1.5": {
       "cost": {
         "image_input": 0.013
       },
       "mode": "image_generation",
-      "name": "low/1536-x-1024/gpt-image-1.5"
+      "name": "low/1536-x-1024/gpt-image-1.5",
+      "status": "deprecated"
     },
     "low/1536-x-1024/gpt-image-1.5-2025-12-16": {
       "cost": {
         "image_input": 0.013
       },
       "mode": "image_generation",
-      "name": "low/1536-x-1024/gpt-image-1.5-2025-12-16"
+      "name": "low/1536-x-1024/gpt-image-1.5-2025-12-16",
+      "status": "deprecated"
     },
     "medium/1024-x-1024/gpt-image-1": {
       "cost": {
@@ -3369,21 +3331,24 @@
         "image_input": 0.011
       },
       "mode": "image_generation",
-      "name": "medium/1024-x-1024/gpt-image-1-mini"
+      "name": "medium/1024-x-1024/gpt-image-1-mini",
+      "status": "deprecated"
     },
     "medium/1024-x-1024/gpt-image-1.5": {
       "cost": {
         "image_input": 0.034
       },
       "mode": "image_generation",
-      "name": "medium/1024-x-1024/gpt-image-1.5"
+      "name": "medium/1024-x-1024/gpt-image-1.5",
+      "status": "deprecated"
     },
     "medium/1024-x-1024/gpt-image-1.5-2025-12-16": {
       "cost": {
         "image_input": 0.034
       },
       "mode": "image_generation",
-      "name": "medium/1024-x-1024/gpt-image-1.5-2025-12-16"
+      "name": "medium/1024-x-1024/gpt-image-1.5-2025-12-16",
+      "status": "deprecated"
     },
     "medium/1024-x-1536/gpt-image-1": {
       "cost": {
@@ -3398,21 +3363,24 @@
         "image_input": 0.015
       },
       "mode": "image_generation",
-      "name": "medium/1024-x-1536/gpt-image-1-mini"
+      "name": "medium/1024-x-1536/gpt-image-1-mini",
+      "status": "deprecated"
     },
     "medium/1024-x-1536/gpt-image-1.5": {
       "cost": {
         "image_input": 0.05
       },
       "mode": "image_generation",
-      "name": "medium/1024-x-1536/gpt-image-1.5"
+      "name": "medium/1024-x-1536/gpt-image-1.5",
+      "status": "deprecated"
     },
     "medium/1024-x-1536/gpt-image-1.5-2025-12-16": {
       "cost": {
         "image_input": 0.05
       },
       "mode": "image_generation",
-      "name": "medium/1024-x-1536/gpt-image-1.5-2025-12-16"
+      "name": "medium/1024-x-1536/gpt-image-1.5-2025-12-16",
+      "status": "deprecated"
     },
     "medium/1536-x-1024/gpt-image-1": {
       "cost": {
@@ -3427,21 +3395,24 @@
         "image_input": 0.015
       },
       "mode": "image_generation",
-      "name": "medium/1536-x-1024/gpt-image-1-mini"
+      "name": "medium/1536-x-1024/gpt-image-1-mini",
+      "status": "deprecated"
     },
     "medium/1536-x-1024/gpt-image-1.5": {
       "cost": {
         "image_input": 0.05
       },
       "mode": "image_generation",
-      "name": "medium/1536-x-1024/gpt-image-1.5"
+      "name": "medium/1536-x-1024/gpt-image-1.5",
+      "status": "deprecated"
     },
     "medium/1536-x-1024/gpt-image-1.5-2025-12-16": {
       "cost": {
         "image_input": 0.05
       },
       "mode": "image_generation",
-      "name": "medium/1536-x-1024/gpt-image-1.5-2025-12-16"
+      "name": "medium/1536-x-1024/gpt-image-1.5-2025-12-16",
+      "status": "deprecated"
     },
     "o1": {
       "attachment": true,
@@ -3735,42 +3706,48 @@
         "image_input": 0.009
       },
       "mode": "image_generation",
-      "name": "standard/1024-x-1024/gpt-image-1.5"
+      "name": "standard/1024-x-1024/gpt-image-1.5",
+      "status": "deprecated"
     },
     "standard/1024-x-1024/gpt-image-1.5-2025-12-16": {
       "cost": {
         "image_input": 0.009
       },
       "mode": "image_generation",
-      "name": "standard/1024-x-1024/gpt-image-1.5-2025-12-16"
+      "name": "standard/1024-x-1024/gpt-image-1.5-2025-12-16",
+      "status": "deprecated"
     },
     "standard/1024-x-1536/gpt-image-1.5": {
       "cost": {
         "image_input": 0.013
       },
       "mode": "image_generation",
-      "name": "standard/1024-x-1536/gpt-image-1.5"
+      "name": "standard/1024-x-1536/gpt-image-1.5",
+      "status": "deprecated"
     },
     "standard/1024-x-1536/gpt-image-1.5-2025-12-16": {
       "cost": {
         "image_input": 0.013
       },
       "mode": "image_generation",
-      "name": "standard/1024-x-1536/gpt-image-1.5-2025-12-16"
+      "name": "standard/1024-x-1536/gpt-image-1.5-2025-12-16",
+      "status": "deprecated"
     },
     "standard/1536-x-1024/gpt-image-1.5": {
       "cost": {
         "image_input": 0.013
       },
       "mode": "image_generation",
-      "name": "standard/1536-x-1024/gpt-image-1.5"
+      "name": "standard/1536-x-1024/gpt-image-1.5",
+      "status": "deprecated"
     },
     "standard/1536-x-1024/gpt-image-1.5-2025-12-16": {
       "cost": {
         "image_input": 0.013
       },
       "mode": "image_generation",
-      "name": "standard/1536-x-1024/gpt-image-1.5-2025-12-16"
+      "name": "standard/1536-x-1024/gpt-image-1.5-2025-12-16",
+      "status": "deprecated"
     },
     "text-embedding-3-large": {
       "attachment": false,

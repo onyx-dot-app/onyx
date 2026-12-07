@@ -11,7 +11,12 @@
   @apply relative w-full;
 }
 
-/* A button trigger has nothing to type: the whole field reads as a button. */
+/* A button trigger has nothing to type: the whole field reads as a button.
+   A disabled one keeps the input's not-allowed cursor. */
 .opal-input-single-select[data-trigger="button"] .opal-input-field {
-  @apply cursor-pointer caret-transparent select-none;
+  @apply caret-transparent select-none;
+}
+.opal-input-single-select[data-trigger="button"]
+  .opal-input-field:not(:disabled) {
+  @apply cursor-pointer;
 }

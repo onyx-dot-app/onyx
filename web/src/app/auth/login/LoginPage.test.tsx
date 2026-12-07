@@ -5,10 +5,6 @@ import { render, screen } from "@tests/setup/test-utils";
 import LoginPage from "@/app/auth/login/LoginPage";
 import type { AuthTypeMetadata } from "@/lib/auth/types";
 
-jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({ appName: "Onyx", enterprise: null }),
-}));
-
 function metadata(overrides: Partial<AuthTypeMetadata>): AuthTypeMetadata {
   return {
     multiTenant: false,

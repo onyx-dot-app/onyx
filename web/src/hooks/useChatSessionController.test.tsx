@@ -425,7 +425,7 @@ test("a reload keeps the Sources on the answer they showed", async () => {
   const answer = (
     nodeId: number,
     parentNodeId: number | null,
-    childNodeId: number | null
+    childNodeId: number | null = null
   ): Message => ({
     nodeId,
     messageId: nodeId,
@@ -442,7 +442,7 @@ test("a reload keeps the Sources on the answer they showed", async () => {
     () =>
       new Map([
         [1, answer(1, null, 2)],
-        [2, answer(2, 1, null)],
+        [2, answer(2, 1)],
       ])
   );
   const store = useChatSessionStore.getState();
@@ -450,7 +450,7 @@ test("a reload keeps the Sources on the answer they showed", async () => {
   store.setCurrentSession("session");
   // An answer from this tab keeps its temporary node ID
   store.updateSessionData("session", {
-    messageTree: new Map([[-5, { ...answer(-5, null, null), messageId: 1 }]]),
+    messageTree: new Map([[-5, { ...answer(-5, null), messageId: 1 }]]),
   });
   store.updateCurrentSelectedNodeForDocDisplay(-5);
   store.updateCurrentRightPanel({
@@ -882,7 +882,7 @@ test("Stop targets a reloaded multi-model stream without replay", async () => {
   mountController();
   await waitFor(() => expect(waitForChatResponseEnd).toHaveBeenCalled());
   expect(resumeStream).not.toHaveBeenCalled();
-  let stopping = Promise.resolve();
+  let stopping: ReturnType<typeof stopChatSession> | undefined;
   act(() => {
     stopping = stopChatSession("session", "Check failed");
   });
@@ -938,7 +938,7 @@ test("Stop targets the replay response and waits for its incognito tail", async 
   jest.mocked(waitForChatResponseEnd).mockResolvedValue(null);
   mountController();
   await waitFor(() => expect(resumeStream).toHaveBeenCalled());
-  let stopping = Promise.resolve();
+  let stopping: ReturnType<typeof stopChatSession> | undefined;
   act(() => {
     stopping = stopChatSession("session", "Check failed");
   });

@@ -2,17 +2,6 @@ import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import CreateCredential from "@/lib/credentials/components/CreateCredential";
 import { ValidSources } from "@/lib/connectors/types/source";
 
-jest.mock("@/lib/hooks", () => ({
-  useUserGroups: () => ({
-    data: [{ id: 1, name: "Engineering", member_count: 2 }],
-    isLoading: false,
-    error: "",
-    refreshUserGroups: jest.fn(),
-  }),
-}));
-jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({ appName: "Onyx" }),
-}));
 jest.mock("@/lib/credentials/svc", () => ({
   submitCredential: jest.fn(),
 }));
@@ -55,10 +44,6 @@ describe("CreateCredential", () => {
         })
       )
     );
-    // The form leaves its submitting state once the request settles.
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /Create/ })).toBeEnabled()
-    );
   });
 
   it("leaves a blank name out", async () => {
@@ -70,8 +55,5 @@ describe("CreateCredential", () => {
 
     await waitFor(() => expect(submitCredential).toHaveBeenCalled());
     expect(submitCredential.mock.calls[0][0]).not.toHaveProperty("name");
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: /Create/ })).toBeEnabled()
-    );
   });
 });

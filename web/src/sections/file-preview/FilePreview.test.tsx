@@ -6,6 +6,7 @@ import {
   screen,
   waitFor,
   within,
+  waitForHighlightedCode,
 } from "@tests/setup/test-utils";
 import { fileResponse } from "@tests/setup/fileResponse";
 import { fetchChatFile } from "@/lib/chat/svc";
@@ -328,11 +329,7 @@ describe("text formats", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show source" }));
     expect(screen.queryByRole("img", { name: "logo.svg" })).toBeNull();
     expect(view.container.querySelector("code")).toHaveTextContent("<circle");
-    await waitFor(() =>
-      expect(
-        view.container.querySelector('code span[style*="--shiki"]')
-      ).not.toBeNull()
-    );
+    await waitForHighlightedCode("svg");
   });
 
   test("an SVG the browser cannot draw shows its source", async () => {
@@ -348,11 +345,7 @@ describe("text formats", () => {
       "<svg><broken"
     );
     expect(screen.getByRole("button", { name: "Copy content" })).toBeVisible();
-    await waitFor(() =>
-      expect(
-        view.container.querySelector('code span[style*="--shiki"]')
-      ).not.toBeNull()
-    );
+    await waitForHighlightedCode("svg");
   });
 
   test("JSON indented past the highlight limit shows plain", async () => {

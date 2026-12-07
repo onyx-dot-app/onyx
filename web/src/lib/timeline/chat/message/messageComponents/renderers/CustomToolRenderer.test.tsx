@@ -10,12 +10,20 @@ import { SvgGitHub } from "@opal/logos";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import { RenderType } from "@/lib/timeline/chat/message/messageComponents/types";
 import { CustomToolRenderer } from "@/lib/timeline/chat/message/messageComponents/renderers/CustomToolRenderer";
+import { useCodeHighlighter } from "@/lib/codeHighlight/hooks";
 
 const mockIntegration: {
   current: { preset_id: string | null; name: string } | null;
 } = {
   current: null,
 };
+
+jest.mock("@/lib/codeHighlight/hooks", () => {
+  const actual = jest.requireActual<typeof import("@/lib/codeHighlight/hooks")>(
+    "@/lib/codeHighlight/hooks"
+  );
+  return { ...actual, useCodeHighlighter: jest.fn(actual.useCodeHighlighter) };
+});
 
 jest.mock("@/lib/integrations/hooks", () => ({
   useToolIntegration: () => ({
@@ -154,6 +162,8 @@ describe("CustomToolRenderer", () => {
     renderPackets(withData("json", { tool_result: { plan: "team" } }));
     expect(screen.getByText("plan:")).toBeInTheDocument();
     expect(screen.queryByText(/tool_result/)).not.toBeInTheDocument();
+    // Fields show as a list, so no JSON highlighter loads.
+    expect(useCodeHighlighter).not.toHaveBeenCalledWith("json");
   });
 
   test("an API tool's response keeps a field named like the envelope", () => {

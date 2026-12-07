@@ -1415,10 +1415,10 @@ export default function useChatController({
                 }
               }
             } else if (
-              !Object.hasOwn(packet, "reserved_assistant_message_id") &&
-              !Object.hasOwn(packet, "user_files")
+              !Object.hasOwn(packet, "user_message_id") &&
+              !Object.hasOwn(packet, "reserved_assistant_message_id")
             ) {
-              // ID info and user file lines are read above.
+              // ID info lines are handled above
               console.warn("Unknown packet:", JSON.stringify(packet));
             }
 

@@ -17,11 +17,14 @@ jest.mock("next/navigation", () => ({
 }));
 
 const mockLoad = jest.fn();
-
-jest.mock("@opal/navigation", () => ({
-  ...jest.requireActual<typeof import("@opal/navigation")>("@opal/navigation"),
-  useNavigation: () => ({ go: jest.fn(), load: mockLoad }),
-}));
+jest.mock("@opal/navigation", () => {
+  const actual =
+    jest.requireActual<typeof import("@opal/navigation")>("@opal/navigation");
+  return {
+    ...actual,
+    useNavigation: () => ({ ...actual.useNavigation(), load: mockLoad }),
+  };
+});
 
 jest.mock("@opal/layouts/toast/store", () => ({
   toast: { error: jest.fn(), success: jest.fn() },

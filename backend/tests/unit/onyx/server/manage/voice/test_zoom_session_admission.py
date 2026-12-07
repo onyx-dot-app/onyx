@@ -110,7 +110,11 @@ def _install_transcribe_deps(
     release: AsyncMock | None = None,
 ) -> tuple[AsyncMock, AsyncMock]:
     """Patch the DB and Redis seams of websocket_transcribe for one constrained row."""
-    provider_db = SimpleNamespace(id=42, provider_type=provider_type, api_key="api-key")
+    provider_db = SimpleNamespace(
+        provider_type=provider_type,
+        model_name="scribe-live",
+        provider=SimpleNamespace(id=42, api_key="api-key"),
+    )
     acquire_mock = (
         acquire if acquire is not None else AsyncMock(return_value="session-member-1")
     )
@@ -119,10 +123,12 @@ def _install_transcribe_deps(
     monkeypatch.setattr(websocket_api, "get_sqlalchemy_engine", lambda: object())
     monkeypatch.setattr(websocket_api, "Session", lambda _engine: _FakeSession())
     monkeypatch.setattr(
-        websocket_api, "fetch_default_stt_provider", lambda _db_session: provider_db
+        websocket_api,
+        "fetch_default_stt_provider",
+        lambda _db_session, _user: provider_db,
     )
     monkeypatch.setattr(
-        websocket_api, "get_voice_provider", lambda _provider_db: provider
+        websocket_api, "get_voice_provider", lambda *_args, **_kwargs: provider
     )
     monkeypatch.setattr(websocket_api, "acquire_voice_session", acquire_mock)
     monkeypatch.setattr(websocket_api, "release_voice_session", release_mock)

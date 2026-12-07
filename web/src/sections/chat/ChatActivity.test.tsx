@@ -150,8 +150,7 @@ test("a waiting approval leads the trigger and its row scrolls to the card", asy
   serve([]);
   showReply([approval("run_command", "researcher")]);
   renderActivity();
-  // The chat's agents and status load
-  await act(async () => undefined);
+  await act(async () => {});
 
   act(() => screen.getByRole("button", { name: "Activity" }).click());
   expect(screen.getByText("Needs You")).toBeVisible();
@@ -172,8 +171,7 @@ test("a request this client already decided leaves the card at once", async () =
     localStatuses: new Map([["run_command", "approved"]]),
   });
   renderActivity();
-  // The chat's agents and status load
-  await act(async () => undefined);
+  await act(async () => {});
 
   act(() => screen.getByRole("button", { name: "Activity" }).click());
   expect(screen.getByText("Approve send_email")).toBeVisible();

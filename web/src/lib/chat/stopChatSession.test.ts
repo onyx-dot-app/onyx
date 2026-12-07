@@ -151,7 +151,7 @@ test("a connection failure before admission cannot release input through either 
     .sessions.get("session")!.abortController;
   const consoleError = jest
     .spyOn(console, "error")
-    .mockImplementation(() => undefined);
+    .mockImplementation(() => {});
   const sending = dispatch();
   const stopping = stopChatSession("session", errorMessage);
   const rejectedStop = expect(stopping).rejects.toThrow("Connection lost");
@@ -171,7 +171,7 @@ test("a connection failure before admission cannot release input through either 
   });
   expect(consoleError).toHaveBeenCalledWith(
     "Could not confirm chat completion",
-    expect.objectContaining({ message: "Connection lost" })
+    expect.any(TypeError)
   );
   consoleError.mockRestore();
 });

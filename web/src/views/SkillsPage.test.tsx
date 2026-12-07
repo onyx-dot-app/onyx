@@ -8,6 +8,7 @@ import {
 } from "@tests/setup/test-utils";
 import SkillsPage from "@/views/SkillsPage";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { mockFetch } from "@tests/setup/integrationTestUtils";
 import type { CustomSkill, SkillsList } from "@/lib/skills/types";
 
 const mockBulkUpdateSkills = jest.fn();
@@ -54,10 +55,6 @@ jest.mock("@/lib/skills/creationDraft", () => ({
     mockStageSkillCreationDraft(...args),
 }));
 
-jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({ plugin_sharing: true }),
-}));
-
 let mockIsManager = false;
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({
@@ -71,21 +68,14 @@ jest.mock("@/sections/skills/SkillReviewRequests", () => ({
   default: () => <div>Publish requests list</div>,
 }));
 
-jest.mock("@/sections/skills/SkillPublishingCard", () => ({
-  __esModule: true,
-  default: () => null,
-}));
 jest.mock("@/sections/skills/SkillLimitUsersBanner", () => ({
   __esModule: true,
   default: () => null,
 }));
-jest.mock("@/hooks/useShareableUsers", () => ({
+
+jest.mock("@/sections/skills/SkillPublishingCard", () => ({
   __esModule: true,
-  default: () => ({ data: [] }),
-}));
-jest.mock("@/hooks/useShareableGroups", () => ({
-  __esModule: true,
-  default: () => ({ data: [] }),
+  default: () => null,
 }));
 jest.mock("@/sections/modals/SkillPreviewModal", () => ({
   __esModule: true,
@@ -148,8 +138,12 @@ function builtinSkill(): SkillsList["builtins"][number] {
 
 describe("admin SkillsPage", () => {
   let skillsData: SkillsList;
+  let fetchMock: jest.SpyInstance;
+
+  afterEach(() => fetchMock.mockRestore());
 
   beforeEach(() => {
+    fetchMock = mockFetch({ [SWR_KEYS.shareableUsers(true)]: [] });
     mockIsManager = false;
     skillsData = {
       builtins: [],

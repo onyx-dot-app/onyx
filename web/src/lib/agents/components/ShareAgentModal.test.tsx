@@ -36,10 +36,6 @@ jest.mock("@/providers/UserProvider", () => ({
   })),
 }));
 
-jest.mock("@/lib/settings/hooks", () => ({
-  useSettings: () => ({ isLoading: false, enterprise: null }),
-}));
-
 jest.mock("@/lib/agents/hooks", () => ({
   useAgent: jest.fn(() => ({
     agent: {

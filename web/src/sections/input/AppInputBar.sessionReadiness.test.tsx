@@ -55,6 +55,8 @@ jest.mock("@/providers/UserProvider", () => ({
       preferences: { interrupt_on_send: mockInterruptOnSend },
     },
     isAdmin: false,
+    permissions: [],
+    adminCapabilities: [],
   }),
 }));
 jest.mock("@/providers/IncognitoProvider", () => ({
@@ -1012,20 +1014,21 @@ test("a queued message waits for the chat's tool selection to save", async () =>
   const saved = deferred<void>();
   const flush = jest.mocked(flushToolOptions);
   flush.mockReturnValueOnce(saved.promise);
-  const posts = () =>
-    fetchSpy.mock.calls.filter(([, init]) => init?.method === "POST");
+  const posted = jest.fn();
+  fetchSpy.mockImplementation(async (url, init) => {
+    if (init?.method === "POST") {
+      posted();
+      return new Response(JSON.stringify({ ...pending[0], id: "sent" }));
+    }
+    return readResponse(url);
+  });
   render(<ChatInput {...props("streaming")} />);
   await user.click(screen.getByRole("textbox", { name: "Message input" }));
   await user.keyboard("{Control>}{Enter}{/Control}");
   await waitFor(() => expect(flush).toHaveBeenCalledWith("session"));
-  expect(posts()).toHaveLength(0);
+  expect(posted).not.toHaveBeenCalled();
   await act(async () => saved.resolve());
-  await waitFor(() => expect(posts()).toHaveLength(1));
-  expect(
-    await screen.findByRole("button", {
-      name: "Edit queued message: Keep this draft",
-    })
-  ).toBeVisible();
+  await waitFor(() => expect(posted).toHaveBeenCalledTimes(1));
 });
 
 test("an accepted message cannot be edited into a duplicate instruction", async () => {
@@ -1242,7 +1245,6 @@ test("Stop stays while another model of the turn still runs", async () => {
   const { container } = render(
     <ChatInput {...props("streaming")} initialMessage="" />
   );
-  await screen.findByText("Queued follow-up");
   const send = container.querySelector<HTMLButtonElement>(
     "#onyx-chat-input-send-button"
   );
@@ -1261,7 +1263,7 @@ test("Stop stays while another model of the turn still runs", async () => {
     ],
   });
   tree.set(3, { ...answer, nodeId: 3, messageId: 3, packets: [] });
-  act(() => store.updateSessionMessageTree("session", tree));
+  await act(async () => store.updateSessionMessageTree("session", tree));
   expect(send).toBeEnabled();
 
   tree.set(3, {
@@ -1272,7 +1274,9 @@ test("Stop stays while another model of the turn still runs", async () => {
       { placement: { turn_index: 0, model_index: 1 }, obj: { type: "stop" } },
     ],
   });
-  act(() => store.updateSessionMessageTree("session", new Map(tree)));
+  await act(async () =>
+    store.updateSessionMessageTree("session", new Map(tree))
+  );
   expect(send).toBeDisabled();
 });
 

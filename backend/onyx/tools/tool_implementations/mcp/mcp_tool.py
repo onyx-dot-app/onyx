@@ -112,6 +112,8 @@ class MCPTool(Tool):
     expiry or ``oauth_server`` is set. ``oauth_server`` lets the MCP SDK
     refresh an OAuth2 token during the call."""
 
+    counts_as_action_call = True
+
     rank = ToolRank.INTEGRATION
 
     def __init__(

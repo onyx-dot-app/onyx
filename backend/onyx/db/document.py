@@ -187,18 +187,12 @@ def count_documents_by_needs_sync_or_secondary_pending(session: Session) -> int:
     The document index sync producer gates on this so a deferred-only backlog still
     generates drain tasks — a deferred doc has its needs_sync already cleared, so
     count_documents_by_needs_sync alone would miss it.
+
+    Counts the two-leg union so each leg uses its partial index. A single
+    three-way OR matches neither index and scans the whole table.
     """
-    return session.execute(
-        select(func.count())
-        .select_from(DbDocument)
-        .where(
-            or_(
-                DbDocument.last_modified > DbDocument.last_synced,
-                DbDocument.last_synced.is_(None),
-                DbDocument.secondary_only_sync_pending.is_(True),
-            )
-        )
-    ).scalar_one()
+    docs = construct_document_id_select_by_needs_sync_or_secondary_pending().subquery()
+    return session.execute(select(func.count()).select_from(docs)).scalar_one()
 
 
 def construct_document_id_select_by_needs_sync_or_secondary_pending() -> CompoundSelect:
@@ -604,6 +598,25 @@ def get_documents_by_ids(
     stmt = select(DbDocument).where(DbDocument.id.in_(document_ids))
     documents = db_session.execute(stmt).scalars().all()
     return list(documents)
+
+
+def get_external_user_emails_by_document_id(
+    db_session: Session,
+    document_ids: Sequence[str],
+) -> dict[str, list[str]]:
+    """The synced external user emails of each stored document. Documents
+    with none are left out. A row with them can exist for a document that
+    never finished indexing: the pipeline writes it before chunking, and
+    permission sync writes one for each document it lists."""
+    if not document_ids:
+        return {}
+    rows = db_session.execute(
+        select(DbDocument.id, DbDocument.external_user_emails).where(
+            DbDocument.id.in_(document_ids),
+            DbDocument.external_user_emails.is_not(None),
+        )
+    ).all()
+    return {document_id: list(emails) for document_id, emails in rows if emails}
 
 
 def _apply_last_updated_cursor_filter(

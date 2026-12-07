@@ -76,19 +76,38 @@ function answer(
     packets,
     toolCall: null,
     parentNodeId,
-    latestChildNodeId: null,
-    childrenNodeIds: [],
+    latestChildNodeId: nodeId + 1,
+    childrenNodeIds: [nodeId + 1],
     ...extra,
   };
 }
 
+/** Shows these messages; a child that is not among them is dropped. */
 function showChat(messages: Message[]) {
-  useChatSessionStore
-    .getState()
-    .updateSessionMessageTree(
-      "s",
-      new Map(messages.map((message) => [message.nodeId, message]))
-    );
+  const ids = new Set(messages.map((message) => message.nodeId));
+  useChatSessionStore.getState().updateSessionMessageTree(
+    "s",
+    new Map(
+      messages.map((message) => {
+        const children = (message.childrenNodeIds ?? []).filter((id) =>
+          ids.has(id)
+        );
+        return [
+          message.nodeId,
+          {
+            ...message,
+            childrenNodeIds: children,
+            latestChildNodeId:
+              message.latestChildNodeId !== null &&
+              message.latestChildNodeId !== undefined &&
+              ids.has(message.latestChildNodeId)
+                ? message.latestChildNodeId
+                : null,
+          },
+        ];
+      })
+    )
+  );
 }
 
 /** The tools of the waiting cards, in the order the region shows them. */
@@ -115,20 +134,15 @@ test("shows every waiting card of the branch, oldest response first", () => {
     question(1, null, [2]),
     // The reply ended: the server resolved its own requests and its agent
     // still waits. A request without an outcome still waits after the stop.
-    answer(
-      2,
-      1,
-      [
-        request("agent_tool", "Researcher"),
-        request("decided_tool"),
-        resolved("decided_tool"),
-        request("cancelled_tool"),
-        resolved("cancelled_tool", "cancelled"),
-        request("unresolved_tool"),
-        serverStop,
-      ],
-      { latestChildNodeId: 3, childrenNodeIds: [3] }
-    ),
+    answer(2, 1, [
+      request("agent_tool", "Researcher"),
+      request("decided_tool"),
+      resolved("decided_tool"),
+      request("cancelled_tool"),
+      resolved("cancelled_tool", "cancelled"),
+      request("unresolved_tool"),
+      serverStop,
+    ]),
     question(3, 2, [4]),
     answer(4, 3, [request("first_tool"), request("second_tool")]),
   ]);

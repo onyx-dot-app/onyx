@@ -323,33 +323,8 @@
   },
   "admin": {
     "decisionModels": {
-      "sharedModelSettings": "在语言模型中管理聊天设置",
       "decisionModel": {
-        "title": "决策模型",
-        "openAiDecisionsModelName": "OpenAI 决策 (GPT-6 Luna)",
-        "description": "内部搜索使用此模型对结果排序，并决定添加多少上下文。您也可以在聊天偏好设置中设置它。",
-        "clear": "清除",
-        "notConfigured": "未配置",
-        "saveFailed": "无法更新决策模型"
-      },
-      "header": {
-        "title": "决策模型",
-        "description": "管理决策模型提供商并选择可选的决策模型。"
-      },
-      "providers": {
-        "title": "提供商",
-        "description": "连接提供商或管理其决策模型。",
-        "clearBeforeRemoval": "移除此提供商前，请先清除已选的决策模型。",
-        "connect": "连接"
-      },
-      "loadFailed": "无法加载决策模型。",
-      "retry": "重试",
-      "zoom": {
-        "title": "连接 Zoom AI Services",
-        "description": "Zoom Scribe 和 Zoom AI Decisions 共用一个连接。更改会同时应用于两者。",
-        "connection": "Zoom 连接",
-        "selectConnection": "选择 Zoom 连接",
-        "removeDescription": "这将从语音和决策模型中删除共享的 Zoom 连接。"
+        "openAiDecisionsModelName": "OpenAI 决策 (GPT-6 Luna)"
       }
     },
     "addConnector": {
@@ -1304,17 +1279,13 @@
         "title": "聊天命名模型"
       },
       "searchDecisionModel": {
-        "description": "选择检索到的文档，并决定添加多少上下文。决策模型在一次调用中对其排序。语言模型按原方式进行选择。",
-        "title": "搜索决策模型",
-        "decisionSection": "决策模型"
+        "description": "选择回答使用的检索文档，以及要添加多少上下文。",
+        "title": "搜索选择模型"
       },
       "taskModels": {
         "loadFailed": "无法加载任务模型",
         "retry": {
           "label": "重试"
-        },
-        "addProvider": {
-          "label": "添加提供商"
         },
         "chatDefault": {
           "label": "聊天默认"
@@ -1441,7 +1412,7 @@
       "toasts": {
         "chatNamingUpdateFailed": "更新会话命名模型失败",
         "providerResolveFailed": "无法解析提供商",
-        "searchDecisionUpdateFailed": "无法更新搜索决策模型",
+        "searchDecisionUpdateFailed": "无法更新搜索选择模型",
         "settingsUpdateFailed": "更新设置失败",
         "systemPromptUpdateFailed": "更新系统提示词失败",
         "toolsUpdateFailed": "更新工具失败",
@@ -3971,6 +3942,7 @@
       },
       "panel": {
         "addButton": {
+          "disabledTooltip": "未找到语言模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "label": "添加覆盖"
         },
         "description": "按模型设置协商价格，单位为**每 100 万 tokens 美元**。这些价格会在计算使用成本时覆盖内置价格表。",
@@ -5415,222 +5387,6 @@
         "endpointUrl": "https://api-duandian.com"
       }
     },
-    "imageGeneration": {
-      "availableModels": {
-        "description": "已连接的 LLM 提供商上的图像模型。连接一个即可在聊天中使用。",
-        "title": "可用模型"
-      },
-      "configureSuccess": {
-        "message": "提供商配置成功"
-      },
-      "connectButton": {
-        "label": "连接"
-      },
-      "connectedModels": {
-        "title": "已连接的模型"
-      },
-      "deselectError": {
-        "message": "取消选择失败"
-      },
-      "disconnectButton": {
-        "ariaLabel": "断开 {title}"
-      },
-      "disconnectError": {
-        "message": "断开连接失败"
-      },
-      "disconnectModal": {
-        "connectAnother": {
-          "description": "连接另一个提供商以继续使用图像生成。"
-        },
-        "defaultNoReplacement": {
-          "description": "**{title}** 当前是默认的图像生成模型。"
-        },
-        "defaultWithReplacement": {
-          "description": "**{title}** 当前是默认的图像生成模型。会话历史将会保留。"
-        },
-        "header": {
-          "description": "此操作会移除为此提供商存储的凭证。",
-          "title": "断开 *{title}* 的连接"
-        },
-        "linkedHeader": {
-          "description": "LLM 提供商及其凭据将保持连接。"
-        },
-        "noDefaultOption": {
-          "description": "（禁用图像生成）",
-          "label": "无默认"
-        },
-        "nonDefault": {
-          "description": "将不再使用 **{title}** 模型生成图像。"
-        },
-        "replacement": {
-          "label": "设置新的默认模型",
-          "placeholder": "选择替代模型"
-        },
-        "sessionHistory": {
-          "description": "会话历史将会保留。"
-        },
-        "submitButton": {
-          "label": "断开连接"
-        }
-      },
-      "disconnectSuccess": {
-        "message": "已断开 {title} 的连接"
-      },
-      "editButton": {
-        "ariaLabel": "编辑 {title}"
-      },
-      "emptyState": {
-        "title": "连接一个图像生成模型，以便在对话中使用。"
-      },
-      "form": {
-        "apiKey": {
-          "idle": "输入您的 API 密钥。",
-          "label": "API 密钥",
-          "placeholder": "输入您的 API 密钥",
-          "required": "API 密钥为必填项"
-        },
-        "apiKeyTest": {
-          "error": "API 密钥无效",
-          "loading": "正在通过 {title} 测试 API 密钥...",
-          "success": "API 密钥有效。配置已保存。"
-        },
-        "apiKeyValidationFailed": {
-          "message": "API 密钥验证失败"
-        },
-        "authMethod": {
-          "idle": "选择 {appName} 与 Google Vertex AI 进行身份验证的方式。",
-          "label": "身份验证方式",
-          "required": "身份验证方式为必填项",
-          "serviceAccount": {
-            "description": "上传 GCP 服务账号密钥 JSON 文件",
-            "label": "服务账号 JSON"
-          },
-          "workloadIdentity": {
-            "description": "使用 pod 的环境 GCP 凭证（GKE Workload Identity）",
-            "label": "Workload Identity (GKE)"
-          }
-        },
-        "azureApiKey": {
-          "idle": "粘贴来自 Azure OpenAI 的 <link>API 密钥</link>，以访问您的模型。"
-        },
-        "connectHeader": {
-          "title": "连接 {title}"
-        },
-        "credentials": {
-          "idle": "上传或粘贴来自 Google Cloud 的 <link>服务账号凭证</link>。",
-          "label": "凭证文件",
-          "placeholder": "上传或粘贴您的凭证",
-          "required": "凭证文件为必填项"
-        },
-        "credentialsTest": {
-          "error": "凭证无效",
-          "loading": "正在通过 {title} 测试凭证...",
-          "success": "凭证有效。配置已保存。"
-        },
-        "editHeader": {
-          "title": "编辑 {title}"
-        },
-        "loading": {
-          "placeholder": "正在加载..."
-        },
-        "location": {
-          "idle": "用于 Vertex AI 模型的 Google Cloud 区域。可用区域请参见 <link>Google 文档</link>。",
-          "label": "位置",
-          "required": "位置为必填项"
-        },
-        "projectId": {
-          "idle": "已启用 Vertex AI 的 GCP 项目。{appName} 使用 pod 绑定的服务账号进行身份验证（GKE Workload Identity）。",
-          "label": "GCP 项目 ID",
-          "required": "项目 ID 为必填项"
-        },
-        "targetUri": {
-          "idle": "粘贴来自 <link>Azure OpenAI</link> 的端点目标 URI（包括 API 端点基址、部署名称和 API 版本）。",
-          "invalid": "目标 URI 必须是有效的 URL，并包含 api-version 和部署名称",
-          "label": "目标 URI",
-          "required": "目标 URI 为必填项"
-        },
-        "unknownError": {
-          "message": "发生未知错误"
-        }
-      },
-      "header": {
-        "description": "对话内图像生成的设置。",
-        "title": "图像生成"
-      },
-      "linkError": {
-        "message": "无法连接模型"
-      },
-      "linkSuccess": {
-        "message": "已连接 {title}"
-      },
-      "linkedModel": {
-        "description": "来自 {provider}"
-      },
-      "loadError": {
-        "message": "加载配置失败。请刷新页面。"
-      },
-      "model": {
-        "description": "选择用于在对话中生成图像的模型。",
-        "placeholder": "选择默认模型",
-        "title": "图像生成模型"
-      },
-      "modelFilter": {
-        "all": "全部",
-        "recommended": "推荐"
-      },
-      "noImageModels": {
-        "description": "请在语言模型页面连接提供图像模型的 LLM 提供商。要查看已连接提供商的所有模型，请打开“全部”标签页。",
-        "title": "没有可用的图像模型"
-      },
-      "providers": {
-        "azureGptImage1": {
-          "description": "托管在 Microsoft Azure 上的 GPT Image 1 图像生成模型。"
-        },
-        "azureGptImage15": {
-          "description": "托管在 Microsoft Azure 上的 GPT Image 1.5 图像生成模型。"
-        },
-        "azureGptImage2": {
-          "description": "托管在 Microsoft Azure 上的 GPT Image 2 图像生成模型。"
-        },
-        "azureGptImage25Flare": {
-          "description": "托管在 Microsoft Azure 上的 GPT Image 2.5 Flare 图像生成模型。"
-        },
-        "azureGptImage25Sunburst": {
-          "description": "托管在 Microsoft Azure 上的 GPT Image 2.5 Sunburst 图像生成模型。"
-        },
-        "gemini25FlashImage": {
-          "description": "Gemini 2.5 Flash Image (Nano Banana) 模型专为速度和效率而设计。"
-        },
-        "gemini3ProImage": {
-          "description": "Gemini 3 Pro Image (Nano Banana Pro) 专为专业素材生产而设计。"
-        },
-        "gemini3ProImagePreview": {
-          "description": "Google Cloud 已于 2026 年 7 月 17 日停止提供。请切换到 Gemini 3 Pro Image。"
-        },
-        "openaiGptImage1": {
-          "description": "来自 OpenAI 的高性能图像生成模型，对提示词的遵循度很高。"
-        },
-        "openaiGptImage15": {
-          "description": "OpenAI 上一代旗舰图像生成模型。"
-        },
-        "openaiGptImage2": {
-          "description": "OpenAI 上一代图像生成模型，提示词还原度高。"
-        },
-        "openaiGptImage25Flare": {
-          "description": "OpenAI 最新的图像生成模型，兼顾高质量与快速生成。"
-        },
-        "openaiGptImage25Sunburst": {
-          "description": "OpenAI 的高级图像生成模型，适用于最精确的编辑。"
-        }
-      },
-      "retiredModelWarning": {
-        "description": "请连接其他模型并将其设为默认，然后断开 {title} 的连接。",
-        "title": "{title} 已不再可用"
-      },
-      "setDefaultError": {
-        "message": "设置默认项失败"
-      }
-    },
     "indexSettings": {
       "advanced": {
         "title": "高级选项",
@@ -6308,6 +6064,10 @@
     },
     "languageModels": {
       "availableProviders": {
+        "empty": {
+          "description": "在下方连接一个提供商，即可在 {appName} 中使用其模型。",
+          "title": "未连接任何提供商。"
+        },
         "title": "可用提供商"
       },
       "configurationDisabled": {
@@ -6316,7 +6076,7 @@
       },
       "defaultModel": {
         "description": "默认用于新会话。",
-        "title": "默认模型"
+        "title": "聊天模型"
       },
       "deleteModal": {
         "defaultProviderWarning": "无法删除默认提供商。请先将其他提供商设为默认，再删除此提供商。",
@@ -6337,6 +6097,12 @@
         },
         "selfHosted": {
           "title": "自托管和自定义"
+        },
+        "decisions": {
+          "title": "决策"
+        },
+        "voice": {
+          "title": "语音"
         }
       },
       "hideProviderGrouping": {
@@ -6387,15 +6153,13 @@
         },
         "azure": {
           "targetUriField": {
-            "description": "粘贴来自 Azure OpenAI 的端点目标 URI（包括 API 端点基址、部署名称和 API 版本）。",
-            "title": "目标 URI"
+            "description": "粘贴来自 Azure OpenAI 的端点目标 URI（包括 API 端点基址、部署名称和 API 版本）。"
           },
           "toasts": {
             "targetUriParseFailed": "无法解析目标 URI — 将使用原始值。"
           },
           "validation": {
-            "targetUriInvalid": "目标 URI 必须是有效的 URL：/openai/v1/ URL，或带有 api-version 查询参数且路径中包含部署名称或 /openai/responses 的 URL",
-            "targetUriRequired": "目标 URI 为必填项"
+            "targetUriInvalid": "目标 URI 必须是有效的 URL：/openai/v1/ URL，或带有 api-version 查询参数且路径中包含部署名称或 /openai/responses 的 URL"
           }
         },
         "bedrock": {
@@ -6462,9 +6226,6 @@
           }
         },
         "custom": {
-          "addModelButton": {
-            "label": "添加模型"
-          },
           "apiKeyField": {
             "description": "如果您的模型提供商需要身份验证，请粘贴您的 API 密钥。"
           },
@@ -6507,13 +6268,6 @@
             "name": {
               "header": "模型名称"
             }
-          },
-          "models": {
-            "description": "列出您要为此提供商使用的 LLM 模型及其配置。完整的模型列表请参见 LiteLLM。",
-            "empty": {
-              "title": "尚未添加模型。"
-            },
-            "title": "模型"
           },
           "providerField": {
             "description": "支持的 LLM 提供商完整列表请参见 [LiteLLM](https://docs.litellm.ai/docs/providers)。",
@@ -6582,40 +6336,39 @@
             "placeholder": "输入模型名称"
           },
           "autoUpdate": {
-            "description": "有新模型发布时更新可用模型。",
+            "description": "自动添加新发布的聊天模型，并移除已停用的模型。",
             "title": "自动更新"
           },
           "deselectAllButton": {
             "label": "取消全选"
           },
           "empty": {
-            "title": "没有可用模型。"
+            "description": "输入提供商的信息以加载其模型。",
+            "filteredDescription": "没有与所选筛选条件匹配的模型。",
+            "addDescription": "在下方按名称添加模型。"
           },
+          "item": "模型",
           "field": {
-            "description": "选择要为此提供商启用的模型。",
+            "description": "选择可在整个应用中使用的模型。",
             "title": "模型"
           },
-          "foldButton": {
-            "label": "收起模型"
+          "filter": {
+            "label": "按功能筛选"
           },
-          "moreButton": {
-            "label": "更多模型"
+          "search": {
+            "placeholder": "搜索模型"
           },
           "refetch": {
             "label": "刷新模型",
             "errorToast": "获取模型失败"
           },
           "row": {
-            "defaultLabel": "默认模型",
             "decisionTag": {
               "decisionOnly": "决策模型。不在聊天模型选择器中显示。",
               "chatAndDecision": "支持聊天和决策任务。"
             },
             "renameButton": {
               "tooltip": "重命名"
-            },
-            "setDefaultButton": {
-              "label": "设为默认"
             }
           },
           "selectAllButton": {
@@ -6689,12 +6442,21 @@
           "description": "连接到您的 Portkey 网关并设置兼容的模型。",
           "models": {
             "empty": {
-              "title": "没有可用模型。请提供有效的基础 URL 和密钥。"
+              "description": "请提供有效的基础 URL 以加载其模型。如果你的网关需要密钥，请同时添加密钥。"
             }
           },
           "restoreDefaultButton": {
             "ariaLabel": "恢复默认 API 基础 URL",
             "tooltip": "恢复默认"
+          }
+        },
+        "truefoundry": {
+          "apiBaseField": {
+            "description": "使用 TrueFoundry 网关端点，或粘贴您自托管网关的基础 URL。",
+            "placeholder": "您的 TrueFoundry 网关基础 URL"
+          },
+          "apiKeyField": {
+            "description": "粘贴来自 [TrueFoundry](https://www.truefoundry.com/) 的 Personal Access Token 或 Virtual Account Token，以加载您的令牌可访问的模型。"
           }
         },
         "vercelAiGateway": {
@@ -6733,23 +6495,24 @@
           },
           "submitButton": {
             "invalidTooltip": "请填写所有必填字段。",
-            "pristineTooltip": "没有需要保存的更改。"
+            "pristineTooltip": "没有需要保存的更改。",
+            "noModelsTooltip": "请至少选择一个聊天模型或图像模型",
+            "noModelSelectedTooltip": "请至少选择一个模型。"
           },
           "title": {
             "configure": "配置 *{provider}*",
-            "create": "设置 {product}"
+            "create": "配置 {product}"
           },
           "updateButton": {
             "label": "更新"
+          },
+          "targetUriField": {
+            "title": "目标 URI"
           }
         },
         "toasts": {
           "providerEnableFailed": "启用提供商失败：{message}",
-          "providerEnabled": "提供商已成功启用！",
           "providerUpdateFailed": "更新提供商失败：{message}",
-          "providerUpdated": "提供商已成功更新！",
-          "setDefaultFailed": "无法将提供商设为默认",
-          "setNewDefaultFailed": "无法将新提供商设为默认",
           "testApiKeyFailed": "测试 API 密钥时出错。",
           "testCustomProviderFailed": "测试自定义提供商时出错。",
           "testProviderFailed": "测试提供商时出错。"
@@ -6757,7 +6520,9 @@
         "validation": {
           "apiBaseRequired": "API 基础 URL 为必填项",
           "apiKeyRequired": "API 密钥为必填项",
-          "modelNameRequired": "模型名称为必填项"
+          "modelNameRequired": "模型名称为必填项",
+          "targetUriRequired": "目标 URI 为必填项",
+          "apiSecretRequired": "API 机密为必填项"
         },
         "vertexAi": {
           "authMethodField": {
@@ -6807,8 +6572,13 @@
           "label": "连接"
         }
       },
-      "noProviders": {
-        "title": "设置一个 LLM 提供商即可开始对话。"
+      "pages": {
+        "aiProviders": {
+          "description": "连接托管模型的服务，并管理其密钥和访问权限。"
+        },
+        "defaultModels": {
+          "description": "选择 {appName} 默认使用的模型，并设置用于计算使用成本的费率。"
+        }
       },
       "providerCard": {
         "deleteButton": {
@@ -6816,7 +6586,8 @@
         },
         "editButton": {
           "ariaLabel": "编辑 {provider}"
-        }
+        },
+        "defaultsFor": "以下用途的默认提供商："
       },
       "toasts": {
         "providerDeleteFailed": "删除提供商失败：{message}",
@@ -6827,14 +6598,15 @@
       },
       "modelRouting": {
         "autoMode": {
-          "title": "自动模式",
-          "description": "在模型选择器中添加 Auto 项，为每条消息选择最合适的模型。",
-          "noRoutersTooltip": "未找到路由器模型。请先在网关提供商上启用一个路由器模型。",
-          "noRoutersError": "未找到路由模型，因此用户无法选择 Auto。请在网关提供商上启用路由模型。"
+          "noRoutersTooltip": "未找到路由模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
+          "noRoutersError": "未找到路由模型，因此用户无法选择 Auto。请在网关提供商上启用路由模型。",
+          "disable": {
+            "label": "停用自动模式"
+          }
         },
         "target": {
-          "title": "路由器模型",
-          "description": "负责 Auto 模式的模型路由。",
+          "title": "自动路由模型",
+          "description": "在模型选择器中添加“自动”选项，为每条消息选择最合适的模型。",
           "error": "无法加载路由器模型。",
           "retry": "重试",
           "missing": "请选择路由模型，以便用户使用自动路由模式。"
@@ -6857,6 +6629,57 @@
       "temperature": {
         "description": "允许用户按会话覆盖模型的默认温度。",
         "title": "温度控制"
+      },
+      "imageGeneration": {
+        "defaultModel": {
+          "title": "图像模型",
+          "description": "用于在会话中生成图像。",
+          "error": "无法更改默认图像模型",
+          "noDefault": {
+            "label": "停用图像生成"
+          }
+        }
+      },
+      "defaultChanges": {
+        "back": "返回",
+        "title": "选择新的默认模型",
+        "description": "此更改会移除用作默认的模型。请为每项选择一个替代模型。",
+        "deleteDescription": "此提供商包含默认模型。请为每项选择一个替代模型。",
+        "confirm": "继续",
+        "flows": {
+          "chat": {
+            "lost": "没有选中其他聊天模型。聊天将关闭。"
+          },
+          "imageGeneration": {
+            "lost": "没有其他已连接的图像模型。图像生成将关闭。"
+          },
+          "imageProcessing": {
+            "lost": "没有选择其他视觉模型。图像描述将关闭。"
+          },
+          "stt": {
+            "lost": "未选择其他语音转文字模型。听写将关闭。"
+          },
+          "tts": {
+            "lost": "未选择其他文字转语音模型。朗读将关闭。"
+          }
+        }
+      },
+      "search": {
+        "item": "提供商"
+      },
+      "sections": {
+        "chat": {
+          "empty": "未找到聊天模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
+          "title": "聊天"
+        },
+        "imageGeneration": {
+          "empty": "未找到图像模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
+          "title": "图像生成"
+        },
+        "voice": {
+          "empty": "未找到语音模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
+          "title": "语音"
+        }
       }
     },
     "mcpActions": {
@@ -9308,90 +9131,11 @@
       }
     },
     "voice": {
-      "disconnectModal": {
-        "body": {
-          "description": "**{label}** 模型将不再用于语音转文字或文字转语音，也不再是您的默认模型。会话历史将会保留。"
-        },
-        "connectAnother": {
-          "description": "连接其他提供方以继续使用语音功能。"
-        },
-        "disconnectError": {
-          "message": "断开提供方连接失败。"
-        },
-        "disconnectSuccess": {
-          "message": "{label} 已断开连接"
-        },
-        "header": {
-          "description": "这将删除为此提供方存储的凭据。",
-          "title": "断开 {label} 连接"
-        },
-        "submitButton": {
-          "label": "断开连接"
-        }
-      },
-      "header": {
-        "description": "配置语音转文字和文字转语音提供方，用于语音输入和语音回复。",
-        "title": "语音"
-      },
-      "models": {
-        "azureSpeechStt": {
-          "subtitle": "Microsoft Foundry Tools 中的语音转文字。"
-        },
-        "azureSpeechTts": {
-          "subtitle": "Microsoft Foundry Tools 中的文字转语音。"
-        },
-        "elevenlabsStt": {
-          "subtitle": "ElevenLabs 语音转文字 API。"
-        },
-        "elevenlabsTts": {
-          "subtitle": "ElevenLabs 文字转语音 API。"
-        },
-        "zoomScribe": {
-          "subtitle": "Zoom Scribe 实时语音转文字 API。"
-        },
-        "tts1": {
-          "subtitle": "OpenAI 针对速度优化的文字转语音模型。"
-        },
-        "tts1Hd": {
-          "subtitle": "OpenAI 针对质量优化的文字转语音模型。"
-        },
-        "whisper": {
-          "subtitle": "OpenAI 的通用语音识别模型。"
-        }
-      },
       "setupModal": {
-        "apiKey": {
-          "description": "粘贴来自 {provider} 的 [API 密钥]({url})，以访问您的模型。",
-          "label": "API 密钥",
-          "placeholder": "API 密钥",
-          "required": "API 密钥为必填项"
-        },
         "apiSecret": {
           "description": "粘贴来自 {provider} 的 [API 密钥机密]({url}) 以访问 Zoom AI Services。",
           "label": "API 机密",
-          "placeholder": "API 机密",
-          "required": "API 机密为必填项"
-        },
-        "cancelButton": {
-          "label": "取消"
-        },
-        "connectButton": {
-          "label": "连接"
-        },
-        "connectionTestFailed": {
-          "message": "连接测试失败"
-        },
-        "createHeader": {
-          "title": "设置 {provider}"
-        },
-        "editHeader": {
-          "title": "配置 {provider}"
-        },
-        "header": {
-          "description": "连接到 {provider} 并设置您的语音模型。"
-        },
-        "saveError": {
-          "message": "保存提供方失败"
+          "placeholder": "API 机密"
         },
         "sttLanguages": {
           "azureCapExceeded": "Azure 最多支持 {cap} 种语音语言",
@@ -9406,47 +9150,35 @@
           "label": "语音语言",
           "required": "语音语言为必填项"
         },
-        "sttModel": {
-          "label": "STT 模型"
-        },
         "targetUri": {
-          "description": "粘贴 [Azure Portal（密钥和终结点）]({portalUrl}) 中显示的终结点。{appName} 会从该 URL 中提取语音区域。示例：`https://westus.api.cognitive.microsoft.com/` 或 `https://westus.tts.speech.microsoft.com/`。",
-          "label": "目标 URI",
-          "required": "目标 URI 为必填项"
-        },
-        "ttsModel": {
-          "description": "{appName} 将默认使用此模型进行文字转语音。",
-          "label": "默认模型"
-        },
-        "updateButton": {
-          "label": "更新"
+          "description": "粘贴 [Azure Portal（密钥和终结点）]({portalUrl}) 中显示的终结点。{appName} 会从该 URL 中提取语音区域。示例：`https://westus.api.cognitive.microsoft.com/` 或 `https://westus.tts.speech.microsoft.com/`。"
         },
         "voice": {
           "description": "此音色将用于语音回复。请在 [{docsLabel}]({docsUrl}) 查看支持的语言和音色的完整列表。",
           "label": "音色",
           "loadingPlaceholder": "正在加载音色...",
-          "placeholder": "选择音色或输入音色 ID"
+          "placeholder": "选择音色"
         }
-      },
-      "speechToText": {
-        "description": "选择用于在聊天中将语音转录为文字的模型。",
-        "emptyState": {
-          "title": "连接语音转文字提供方，以在聊天中使用。"
-        },
-        "title": "语音转文字"
-      },
-      "textToSpeech": {
-        "description": "选择用于朗读聊天回复的模型。",
-        "emptyState": {
-          "title": "连接文字转语音提供方，以在聊天中使用。"
-        },
-        "title": "文字转语音"
-      },
-      "unexpectedError": {
-        "message": "发生意外错误。"
       },
       "placeholders": {
         "languages": "en-US, fr-FR"
+      },
+      "defaultModels": {
+        "error": "无法更改默认语音模型。",
+        "stt": {
+          "description": "在聊天中将语音转写为文本。",
+          "noDefault": {
+            "label": "停用语音转文本"
+          },
+          "title": "语音转文本模型"
+        },
+        "tts": {
+          "description": "朗读聊天回复。",
+          "noDefault": {
+            "label": "停用文本转语音"
+          },
+          "title": "文本转语音模型"
+        }
       }
     },
     "webSearch": {
@@ -11923,7 +11655,10 @@
           "waitHint": "请等待回复完成。",
           "ctrlKey": "Ctrl"
         },
-        "questionAttachmentsHint": "回答智能体的问题时不能包含文件。请移除文件后再回答。"
+        "questionAttachmentsHint": "回答智能体的问题时不能包含文件。请移除文件后再回答。",
+        "noModels": {
+          "askAdminTooltip": "聊天尚未就绪。请让管理员连接一个 AI 模型，然后即可开始使用。"
+        }
       },
       "baseInputBar": {
         "input": {
@@ -12309,6 +12044,9 @@
         }
       },
       "rateLimitBanner": {
+        "playground": {
+          "text": "这是 playground 的限制，您自己的 Onyx 没有此限制。<link>联系销售</link>"
+        },
         "defaultError": {
           "text": "您已达到用量上限。"
         },
@@ -13341,7 +13079,7 @@
         "tooltip": "此模型不支持修改该设置。"
       },
       "autoItem": {
-        "label": "自动",
+        "label": "自动模型",
         "description": "为每条消息选择最佳模型"
       }
     },
@@ -14396,6 +14134,19 @@
       "availableFor": "{plan}可用"
     },
     "playground": {
+      "caps": {
+        "connectorsTooltip": "已达到 playground 的连接器上限。请删除一个，或联系销售。",
+        "title": "Playground 限制",
+        "connectors": "连接器：已设置 {used} 个，上限 {limit} 个。您自己的 Onyx 没有此限制。[联系销售]({salesUrl})",
+        "connectorsReached": "您的团队已达到 playground 的连接器上限（{limit} 个）。请删除一个，或[联系销售]({salesUrl})提高上限。",
+        "sitemapPages": "在 playground 中，网页连接器的站点地图最多可列出 {limit} 个页面。您自己的 Onyx 没有此限制。",
+        "connectorFileSize": "在 playground 中，每个上传的文件最大为 {limit} MB，zip 中的每个文件单独计算。您自己的 Onyx 没有此限制。",
+        "mcpServers": "MCP 服务器：已添加 {used} 个，上限 {limit} 个。",
+        "customApis": "自定义 API（OpenAPI 或 GraphQL）：已添加 {used} 个，上限 {limit} 个。",
+        "integrationsFooter": "达到上限时，删除一个才能添加另一个。您自己的 Onyx 没有这些限制。[联系销售]({salesUrl})",
+        "mcpServersTooltip": "已达到 playground 的 MCP 服务器上限。请删除一个，或联系销售。",
+        "customApisTooltip": "已达到 playground 的自定义 API 上限。请删除一个，或联系销售。"
+      },
       "restricted": {
         "enterprise": {
           "description": "这是企业版功能，在 Playground 中不可用。您自己的 Onyx 包含此功能。[联系销售]({salesUrl})"
@@ -14470,9 +14221,22 @@
       "labels": {
         "default": "默认"
       },
-      "modelTypes": {
+      "defaultRoles": {
+        "chat": "默认聊天",
+        "imageGeneration": "默认图像",
+        "imageProcessing": "默认图像处理",
+        "chatNaming": "默认聊天命名",
+        "searchSelection": "默认搜索选择",
+        "stt": "默认 STT",
+        "tts": "默认 TTS"
+      },
+      "capabilities": {
+        "chat": "聊天",
         "decision": "决策",
-        "vision": "视觉"
+        "image": "图像",
+        "vision": "视觉",
+        "stt": "语音转文本",
+        "tts": "文本转语音"
       }
     },
     "payloadView": {
@@ -14791,28 +14555,6 @@
         "settingsLoadError": "无法加载此提供商的设置。请重试。"
       },
       "title": "连接您的 LLM 模型"
-    },
-    "nameStep": {
-      "description": "我们会在应用中显示此名称。",
-      "edit": {
-        "ariaLabel": "编辑显示名称",
-        "tooltip": "编辑"
-      },
-      "input": {
-        "placeholder": "您的姓名"
-      },
-      "title": "{appName} 该怎么称呼您？"
-    },
-    "nonAdminStep": {
-      "confirmation": {
-        "title": "全部设置完成！"
-      },
-      "save": {
-        "label": "保存"
-      },
-      "toasts": {
-        "saveNameFailed": "保存姓名失败。请重试。"
-      }
     },
     "steps": {
       "llmSetup": {
@@ -15381,7 +15123,7 @@
       "workRole": {
         "description": "填写您的职位，以便更好地定制回复。",
         "placeholder": "选择职位",
-        "title": "哪项最能描述您的工作？",
+        "title": "角色",
         "other": {
           "placeholder": "输入您的职位",
           "title": "您的工作"
@@ -15441,7 +15183,7 @@
       "preferredName": {
         "description": "{appName} 与您交流时会使用这个名字。",
         "placeholder": "添加名字",
-        "title": "{appName} 应该怎么称呼您？"
+        "title": "昵称"
       }
     },
     "promptShortcuts": {
@@ -15616,17 +15358,11 @@
         "hookExtensions": {
           "label": "Hook 扩展"
         },
-        "imageGeneration": {
-          "label": "图像生成"
-        },
         "indexSettings": {
           "label": "索引设置"
         },
         "languageModels": {
-          "label": "语言模型"
-        },
-        "decisionModels": {
-          "label": "决策模型"
+          "label": "默认模型"
         },
         "llmGateway": {
           "label": "LLM 网关"
@@ -15661,9 +15397,6 @@
         "users": {
           "label": "用户"
         },
-        "voice": {
-          "label": "语音"
-        },
         "webSearch": {
           "label": "网页搜索"
         },
@@ -15690,6 +15423,9 @@
         },
         "sandboxStatus": {
           "label": "沙箱状态"
+        },
+        "aiProviders": {
+          "label": "AI 提供商"
         }
       },
       "sections": {

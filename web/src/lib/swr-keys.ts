@@ -152,8 +152,10 @@ export const SWR_KEYS = {
   llmProviderModels: (providerId: number) =>
     `/api/llm/provider/${providerId}/models`,
   adminLlmProviders: "/api/admin/llm/provider",
-  decisionModel: "/api/admin/llm/decision-model",
   adminLlmProvidersPaged: "/api/admin/llm/provider?page_models=true",
+  // Every provider with every model, image models included.
+  adminLlmProvidersWithImageModels:
+    "/api/admin/llm/provider?include_image_gen=true",
   adminLlmProvider: (providerId: number) =>
     `/api/admin/llm/provider/${providerId}`,
   llmRouterModels: "/api/admin/llm/router-models",
@@ -171,6 +173,8 @@ export const SWR_KEYS = {
   // ── Image Generation ──────────────────────────────────────────────────────
   imageGenConfig: "/api/admin/image-generation/config",
   imageGenLlmProviders: "/api/admin/image-generation/llm-providers",
+  imageGenCatalog: (provider: string) =>
+    `/api/admin/image-generation/catalog/${encodeURIComponent(provider)}`,
 
   // ── Documents ─────────────────────────────────────────────────────────────
   documentSets: "/api/manage/document-set",
@@ -184,6 +188,7 @@ export const SWR_KEYS = {
   indexingStatus: "/api/manage/admin/connector/indexing-status",
   adminConnectorStatus: "/api/manage/admin/connector/status",
   federatedConnectors: "/api/federated",
+  playgroundCaps: "/api/manage/admin/playground-caps",
   connectorGroupRestrictions: "/api/manage/connector-group-restrictions",
   // The add-connector form's check session, client state shared by the
   // checks card, the configuration lock and the Connect button.
@@ -334,7 +339,12 @@ export const SWR_KEYS = {
   adminOAuthTestClaims: "/api/admin/oauth-test/claims",
 
   // ── Voice ─────────────────────────────────────────────────────────────────
-  voiceProviders: "/api/admin/voice/providers",
+  /** The voices a saved provider offers for text to speech. */
+  adminLlmProviderVoices: (providerId: number) =>
+    `/api/admin/llm/provider/${providerId}/voices`,
+  /** The voices a provider type offers, for a provider not saved yet. */
+  adminLlmVoicesByType: (providerType: string) =>
+    `/api/admin/llm/voices?provider_type=${encodeURIComponent(providerType)}`,
   voiceStatus: "/api/voice/status",
 
   // ── Spending Limits ───────────────────────────────────────────────────────

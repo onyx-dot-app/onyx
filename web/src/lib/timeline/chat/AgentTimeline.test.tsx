@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@tests/setup/test-utils";
+import { act, render, screen, within } from "@tests/setup/test-utils";
 import userEvent from "@testing-library/user-event";
 import {
   Packet,
@@ -132,7 +132,11 @@ describe("AgentTimeline's handover to the run card", () => {
     );
     expect(await screen.findByText("all tests passed")).toBeVisible();
 
-    view.rerender(<AgentTimeline turnGroups={longRun} chatState={{ agent }} />);
+    await act(async () =>
+      view.rerender(
+        <AgentTimeline turnGroups={longRun} chatState={{ agent }} />
+      )
+    );
 
     // The card's title names the running step, so both buttons share a name.
     expect(
@@ -143,9 +147,6 @@ describe("AgentTimeline's handover to the run card", () => {
     expect(
       commandStep().getByRole("button", { name: /Running npm/ })
     ).toHaveFocus();
-    await waitFor(() =>
-      expect(document.querySelector('span[style*="--shiki"]')).not.toBeNull()
-    );
   });
 
   it("moves the focus to the same step inside the run card", async () => {
@@ -162,14 +163,15 @@ describe("AgentTimeline's handover to the run card", () => {
       screen.getByRole("button", { name: /^(Expand|Fold) Running npm/ })
     ).toHaveFocus();
 
-    view.rerender(<AgentTimeline turnGroups={longRun} chatState={{ agent }} />);
+    await act(async () =>
+      view.rerender(
+        <AgentTimeline turnGroups={longRun} chatState={{ agent }} />
+      )
+    );
 
     expect(
       commandStep().getByRole("button", { name: /^Fold Running npm/ })
     ).toHaveFocus();
-    await waitFor(() =>
-      expect(document.querySelector('span[style*="--shiki"]')).not.toBeNull()
-    );
   });
 });
 

@@ -80,6 +80,8 @@ class PlaygroundRestrictedFeature(StrEnum):
     LLM_GATEWAY = "llm_gateway"
     SERVICE_ACCOUNT_KEYS = "service_account_keys"
     EMBEDDING = "embedding"
+    # The web connector's recursive crawl mode; single page and sitemap stay.
+    RECURSIVE_CRAWL = "recursive_crawl"
 
 
 # The one list. Remove a feature to allow it on the playground.

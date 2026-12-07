@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from pydantic import ValidationError
 
+from onyx.db.enums import LLMProviderPurpose
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.constants import WELL_KNOWN_PROVIDER_NAMES, LlmProviderNames
 from onyx.llm.factory import get_llm
@@ -116,7 +117,7 @@ def test_discovery_uses_saved_credentials_and_syncs_decision_models() -> None:
 def test_discovery_rejects_another_provider_before_reading_credentials() -> None:
     from onyx.server.manage.llm import api
 
-    stored = MagicMock(provider="openai", zoom_voice_provider_id=None)
+    stored = MagicMock(provider="openai", api_secret=None)
     with patch.object(api, "fetch_existing_llm_provider_by_id", return_value=stored):
         with pytest.raises(OnyxError, match="requires a TypeSafe"):
             api.get_typesafe_available_models(
@@ -128,7 +129,7 @@ def test_discovery_rejects_another_provider_before_reading_credentials() -> None
 def test_update_cannot_reuse_another_providers_key() -> None:
     from onyx.server.manage.llm.api import put_llm_provider
 
-    stored = MagicMock(provider="openai", zoom_voice_provider_id=None)
+    stored = MagicMock(provider="openai", api_secret=None)
     with (
         patch(
             "onyx.server.manage.llm.api.fetch_existing_llm_provider_by_id",
@@ -152,9 +153,10 @@ def test_admin_test_dispatch_restores_key_without_chat_client() -> None:
 
     stored = MagicMock(
         provider="typesafe",
+        purpose=LLMProviderPurpose.DECISION,
         api_base=None,
         custom_config=None,
-        zoom_voice_provider_id=None,
+        api_secret=None,
     )
     stored.api_key.get_value.return_value = "stored-secret"
     with (
@@ -195,7 +197,7 @@ def test_saved_credentials_cannot_move_between_providers(
 ) -> None:
     from onyx.server.manage.llm.api import test_decision_provider as test_configuration
 
-    stored = MagicMock(provider=stored_provider)
+    stored = MagicMock(provider=stored_provider, purpose=LLMProviderPurpose.DECISION)
     with (
         patch(
             "onyx.server.manage.llm.api.fetch_existing_llm_provider_by_id",
