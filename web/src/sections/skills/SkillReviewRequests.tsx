@@ -255,17 +255,17 @@ function SkillReviewModal({
   const ready = preview.data && (!isUpdate || changes.data);
   const close = busy ? undefined : onClose;
   const status = new Map(changes.data?.map((file) => [file.path, file.status]));
-  // The preview lists the supporting files; SKILL.md always comes first.
-  const paths = [
-    SKILL_MD,
-    ...[
-      ...(preview.data?.files ?? []),
-      ...(changes.data ?? []).filter((file) => file.status === "removed"),
-    ]
-      .map((file) => file.path)
-      .filter((path) => path !== SKILL_MD)
-      .sort(),
-  ];
+  // A skill's preview lists its supporting files, so its root SKILL.md
+  // comes first; a plugin's lists every file, its skills' SKILL.md included.
+  const listed = [
+    ...(preview.data?.files ?? []),
+    ...(changes.data ?? []).filter((file) => file.status === "removed"),
+  ]
+    .map((file) => file.path)
+    .filter((path) => path !== SKILL_MD)
+    .sort();
+  const paths = preview.data?.plugin ? listed : [SKILL_MD, ...listed];
+  const shown = paths.includes(selected) ? selected : (paths[0] ?? SKILL_MD);
 
   return (
     <Modal open onOpenChange={(isOpen) => !isOpen && close?.()}>
@@ -301,7 +301,7 @@ function SkillReviewModal({
                         title={path}
                         titleMaxLines={1}
                         description={change && t(`changes.status.${change}`)}
-                        state={path === selected ? "selected" : "empty"}
+                        state={path === shown ? "selected" : "empty"}
                         selectVariant="select-heavy"
                         onClick={() => setSelected(path)}
                       />
@@ -310,15 +310,15 @@ function SkillReviewModal({
                 </Section>
               }
             >
-              {status.get(selected) === "removed" ? (
+              {status.get(shown) === "removed" ? (
                 <Text as="p" font="secondary-body" color="text-03">
                   {t("files.removedNote")}
                 </Text>
               ) : (
                 <FileView
-                  key={selected}
-                  path={selected}
-                  url={SWR_KEYS.pluginVersionFile(skillId, versionId, selected)}
+                  key={shown}
+                  path={shown}
+                  url={SWR_KEYS.pluginVersionFile(skillId, versionId, shown)}
                 />
               )}
             </SplitCard>
@@ -376,15 +376,28 @@ interface FileViewProps {
   url: string;
 }
 
+/** The most lines a file shows; Download ZIP has the whole file. */
+const MAX_SHOWN_LINES = 2000;
+
+/** The first `MAX_SHOWN_LINES` lines of a text, and whether it had more. */
+function firstLines(text: string): [string, boolean] {
+  const lines = text.split("\n", MAX_SHOWN_LINES + 1);
+  return lines.length > MAX_SHOWN_LINES
+    ? [lines.slice(0, MAX_SHOWN_LINES).join("\n"), true]
+    : [text, false];
+}
+
 /** A file's diff from the published version when that differs, else its
- * text, highlighted by its extension. */
+ * text, highlighted by its extension. Both stop at `MAX_SHOWN_LINES`. */
 function FileView({ path, url }: FileViewProps) {
   const t = useTranslations("skills.reviewRequests.files");
   const { data, error } = useSWRImmutable<SkillVersionFile, Error>(
     url,
     errorHandlingFetcher
   );
-  const lines = useCodeLines(data?.text ?? "", getLanguageFromPath(path));
+  const [text, cut] = firstLines(data?.text ?? "");
+  const [publishedText, publishedCut] = firstLines(data?.published_text ?? "");
+  const lines = useCodeLines(text, getLanguageFromPath(path));
   if (error) {
     return (
       <MessageCard
@@ -402,19 +415,26 @@ function FileView({ path, url }: FileViewProps) {
       </Text>
     );
   }
-  if (data.published_text !== null) {
-    return (
-      <DiffBody
-        title={path}
-        oldText={data.published_text}
-        newText={data.text}
-      />
-    );
-  }
   return (
-    <CodePanel>
-      <CodePanel.Header title={path} copyText={data.text} />
-      <CodePanel.Lines lineNumbers lines={lines} />
-    </CodePanel>
+    <>
+      {data.published_text !== null ? (
+        <DiffBody
+          title={path}
+          oldText={publishedText}
+          newText={text}
+          copyText={data.text}
+        />
+      ) : (
+        <CodePanel>
+          <CodePanel.Header title={path} copyText={data.text} />
+          <CodePanel.Lines lineNumbers lines={lines} />
+        </CodePanel>
+      )}
+      {(cut || publishedCut) && (
+        <Text as="p" font="secondary-body" color="text-03">
+          {t("truncated", { count: MAX_SHOWN_LINES })}
+        </Text>
+      )}
+    </>
   );
 }

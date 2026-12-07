@@ -16119,7 +16119,8 @@
       "files": {
         "loadError": "이 파일을 불러올 수 없습니다.",
         "notText": "이 파일은 텍스트가 아니거나 1MB보다 큽니다. 보려면 ZIP을 다운로드하세요.",
-        "removedNote": "이 버전에서 이 파일이 제거됩니다."
+        "removedNote": "이 버전에서 이 파일이 제거됩니다.",
+        "truncated": "처음 {count, number}줄을 표시합니다. 전체 파일을 보려면 ZIP을 다운로드하세요."
       },
       "changes": {
         "status": {

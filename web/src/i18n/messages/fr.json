@@ -16119,7 +16119,8 @@
       "files": {
         "loadError": "Impossible de charger ce fichier.",
         "notText": "Ce fichier n'est pas du texte ou dépasse 1 Mo. Téléchargez le ZIP pour le voir.",
-        "removedNote": "Cette version supprime ce fichier."
+        "removedNote": "Cette version supprime ce fichier.",
+        "truncated": "Affichage des {count, number} premières lignes. Téléchargez le ZIP pour voir le fichier entier."
       },
       "changes": {
         "status": {

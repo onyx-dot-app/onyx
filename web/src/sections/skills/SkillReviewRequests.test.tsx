@@ -168,6 +168,76 @@ describe("SkillReviewRequests", () => {
     );
   });
 
+  it("lists a plugin's own files, without a root SKILL.md", async () => {
+    const user = setupUser();
+    const files = {
+      "/api/plugins/review-requests": [
+        request({ skill_id: "plugin-1", version_id: "version-5" }),
+      ],
+      "/api/plugins/plugin-1/versions/version-5": {
+        description: "A plugin.",
+        instructions_markdown: "",
+        files: [{ path: "skills/notes/SKILL.md", size: 30 }],
+        plugin: { skills: [], integrations: [], manifest: null },
+      },
+      "/api/plugins/plugin-1/versions/version-5/file?path=skills%2Fnotes%2FSKILL.md":
+        { text: "Take notes.", published_text: null },
+    };
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url in files) return files[url as keyof typeof files];
+      throw new Error(`unexpected ${url}`);
+    });
+    render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
+    await user.click(
+      await screen.findByRole("button", { name: "Review report-writer" })
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Take notes.")).toBeVisible();
+    expect(
+      within(dialog).queryByRole("button", { name: /^SKILL\.md/ })
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows at most 2,000 lines of a long file", async () => {
+    const user = setupUser();
+    const long = Array.from({ length: 2500 }, (_, i) => `row ${i + 1}`).join(
+      "\n"
+    );
+    const files: Record<string, unknown> = {
+      "/api/plugins/review-requests": [request()],
+      "/api/plugins/skill-1/versions/version-1": {
+        description: "Writes reports.",
+        instructions_markdown: "",
+        files: [],
+        plugin: null,
+      },
+      "/api/plugins/skill-1/versions/version-1/file?path=SKILL.md": {
+        text: long,
+        published_text: null,
+      },
+    };
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url in files) return files[url];
+      throw new Error(`unexpected ${url}`);
+    });
+    render(<SkillReviewRequests onReviewed={jest.fn()} />);
+    await openRequests();
+    await user.click(
+      await screen.findByRole("button", { name: "Review report-writer" })
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("row 2000")).toBeVisible();
+    expect(within(dialog).queryByText("row 2001")).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "Showing the first 2,000 lines. Download the ZIP to see the whole file."
+      )
+    ).toBeVisible();
+  });
+
   it("approves a request from the review and refreshes the skills", async () => {
     const user = setupUser();
     const onReviewed = jest.fn();

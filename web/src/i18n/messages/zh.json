@@ -16119,7 +16119,8 @@
       "files": {
         "loadError": "无法加载此文件。",
         "notText": "此文件不是文本，或大于 1 MB。请下载 ZIP 查看。",
-        "removedNote": "此版本删除了此文件。"
+        "removedNote": "此版本删除了此文件。",
+        "truncated": "显示前 {count, number} 行。下载 ZIP 查看完整文件。"
       },
       "changes": {
         "status": {
