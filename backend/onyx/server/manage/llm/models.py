@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from onyx.db.enums import LLMModelFlowType
+from onyx.db.enums import LLMModelFlowType, ModelRole
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.api_surfaces import resolve_api_surface
@@ -202,6 +202,17 @@ class LLMProviderUpsertRequest(LLMProvider):
     # only adds or updates.
     keep_existing_models: bool = False
     model_configurations: list["ModelConfigurationUpsertRequest"] = []
+    # Deployment defaults this save moves (a model) or clears (None), by role.
+    # A save that hides or removes a role's model names each such role here;
+    # the changes apply in the same transaction, and a role listed here never
+    # blocks the save.
+    default_changes: dict[ModelRole, "DefaultModelRequest | None"] = {}
+    # Image models this save connects, disconnects or renames, in the same
+    # transaction. Image models not listed stay as they are.
+    image_models: list["ImageModelRequest"] = []
+    # A model of this provider to make the chat default, if it can serve chat:
+    # a first provider's model, whose capabilities the client cannot know.
+    chat_default_candidate: str | None = None
 
     @model_validator(mode="after")
     def validate_typesafe_configuration(self) -> LLMProviderUpsertRequest:
@@ -238,6 +249,7 @@ class LLMProviderView(LLMProvider):
         include_api_key: bool = True,
         model_configurations: list["ModelConfigurationModel"] | None = None,
         next_model_configuration_offset: int | None = None,
+        include_image_generation_models: bool = False,
     ) -> "LLMProviderView":
         # ``model_configurations`` is one page of the provider's rows when the
         # caller paged them, otherwise the loaded relationship is used.
@@ -299,6 +311,7 @@ class LLMProviderView(LLMProvider):
                 use_stored_display_name=llm_provider_model.custom_config is not None,
                 custom_config=llm_provider_model.custom_config,
                 deployment_name=llm_provider_model.deployment_name,
+                include_image_generation=include_image_generation_models,
             ),
             next_model_configuration_offset=next_model_configuration_offset,
         )
@@ -377,6 +390,8 @@ class ModelConfigurationView(BaseModel):
     is_visible: bool
     supports_decisions: bool = False
     supports_chat: bool = True
+    # Linked for image generation (the image_generation flow).
+    supports_image_generation: bool = False
     max_input_tokens: int | None = None
     # The persisted override/source value, before static-provider capability
     # enrichment. Internal consumers use this to distinguish an intentional
@@ -441,6 +456,8 @@ class ModelConfigurationView(BaseModel):
                 supports_decisions=LLMModelFlowType.DECISION
                 in model_configuration_model.llm_model_flow_types,
                 supports_chat=LLMModelFlowType.CHAT
+                in model_configuration_model.llm_model_flow_types,
+                supports_image_generation=LLMModelFlowType.IMAGE_GENERATION
                 in model_configuration_model.llm_model_flow_types,
                 is_visible=model_configuration_model.is_visible,
                 max_input_tokens=model_configuration_model.max_input_tokens,
@@ -512,6 +529,8 @@ class ModelConfigurationView(BaseModel):
             supports_decisions=LLMModelFlowType.DECISION
             in model_configuration_model.llm_model_flow_types,
             supports_chat=LLMModelFlowType.CHAT
+            in model_configuration_model.llm_model_flow_types,
+            supports_image_generation=LLMModelFlowType.IMAGE_GENERATION
             in model_configuration_model.llm_model_flow_types,
             is_visible=model_configuration_model.is_visible,
             max_input_tokens=(
@@ -744,6 +763,31 @@ class DefaultModel(BaseModel):
             provider_id=model_config.llm_provider_id,
             model_name=model_config.name,
         )
+
+
+class DefaultModelRequest(BaseModel):
+    """A role's new model in a provider save. With no provider_id, the model
+    is on the provider being saved, which a new provider has no id for yet."""
+
+    provider_id: int | None = None
+    model_name: str
+
+
+class ImageModelRequest(BaseModel):
+    """One of a provider's image models, as a provider save leaves it."""
+
+    name: str
+    connected: bool
+    # The admin's name. Saved only for a connected model; an absent field
+    # keeps the stored name, and null clears it.
+    custom_display_name: str | None = None
+
+
+class DefaultModelChanges(BaseModel):
+    """Roles to move (a model) or clear (None) in one transaction: e.g.
+    before a provider that holds them is deleted."""
+
+    default_changes: dict[ModelRole, DefaultModel | None]
 
 
 class LLMProviderResponse(BaseModel, Generic[T]):
