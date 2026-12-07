@@ -158,6 +158,9 @@ def check_router_auth(
     control_plane_dep = fetch_ee_implementation_or_noop(
         "onyx.server.tenants.access", "control_plane_dep"
     )
+    control_plane_decommission_dep = fetch_ee_implementation_or_noop(
+        "onyx.server.tenants.access", "control_plane_decommission_dep"
+    )
     current_cloud_superuser = fetch_ee_implementation_or_noop(
         "onyx.auth.users", "current_cloud_superuser"
     )
@@ -185,6 +188,7 @@ def check_router_auth(
                     or depends_fn == current_chat_accessible_user
                     or depends_fn == current_user_from_websocket
                     or depends_fn == control_plane_dep
+                    or depends_fn == control_plane_decommission_dep
                     or depends_fn == current_cloud_superuser
                     or depends_fn == verify_scim_token
                     or _is_require_permission_dependency(depends_fn)

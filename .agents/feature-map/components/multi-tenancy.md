@@ -131,6 +131,20 @@ shows one page per code on `/auth/error`
 (`web/src/app/auth/error/AuthErrorContent.tsx`). A control plane that does not
 answer refuses too (`PLAYGROUND_CHECK_FAILED`): no tenant without the rules.
 
+**Decommission (Cloud).** The control plane selects idle gated tenants and
+calls `POST /tenants/decommission` (`control_plane_decommission_dep`, JWT scope
+`tenant:decommission`). `ee/onyx/server/tenants/decommission.py:check_decommission_eligibility`
+refuses a tenant with no schema, a tenant not in the `gated_tenants` set, or a
+tenant with a user chat message or Craft session in the last
+`TENANT_DECOMMISSION_IDLE_DAYS`. `dry_run` only reports. Otherwise
+`ee/onyx/background/celery/tasks/tenant_decommission/tasks.py:decommission_tenant`
+runs on the monitoring queue. It checks again, marks cc_pairs for deletion and
+runs again every 10 minutes until they are gone (3 days at most). Then it drops
+the schema on every shard, deletes the `user_tenant_mapping` and `tenant_shard`
+rows, and calls the control plane `DELETE /tenants/delete`. It keeps the
+tenant's search index. The manual scripts in `backend/scripts/tenant_cleanup`
+use the same functions.
+
 **Magic link on the playground.** The playground has no password form, so it
 signs people in with Google or with a link sent by email. The link itself is in
 [[auth-and-identity]] (`onyx/server/auth/magic_link_api.py`). Two playground

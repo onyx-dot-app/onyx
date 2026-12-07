@@ -287,6 +287,10 @@ HUBSPOT_TRACKING_URL = os.environ.get("HUBSPOT_TRACKING_URL")
 
 GATED_TENANTS_KEY = "gated_tenants"
 
+# Cloud deletes a gated tenant only when its last chat message or Craft session
+# is older than this many days, or it has never had one.
+TENANT_DECOMMISSION_IDLE_DAYS = 60
+
 # Cloud data plane URL - self-hosted instances call this to reach cloud proxy endpoints
 # Used when MULTI_TENANT=false (self-hosted mode)
 CLOUD_DATA_PLANE_URL = os.environ.get(
