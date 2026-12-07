@@ -357,6 +357,37 @@ test("a version the skill does not have shows an error, not the current contents
   ).not.toBeInTheDocument();
 });
 
+test("a stale list cannot show the current contents under another version", async () => {
+  // The cached list still marks version 1 current; the detail says 2.
+  ownerRoutes({
+    "/api/plugins/custom-1/versions": [
+      {
+        id: "version-1",
+        version_number: 1,
+        created_at: "2026-10-01T10:00:00Z",
+        created_by_email: "me@example.com",
+        is_current: true,
+        review_status: "draft",
+      },
+    ],
+    "/api/plugins/custom-1/versions/version-1": {
+      description: "The first description",
+      instructions_markdown: "# Report writer\n\nThe first instructions.",
+      files: [],
+      plugin: null,
+    },
+  });
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/skills/custom-1?tab=contents&version=version-1"
+  );
+  render(<CustomizeSkillPage skillId="custom-1" />);
+
+  expect(await screen.findByText("The first instructions.")).toBeVisible();
+  expect(screen.queryByText("Write the report.")).not.toBeInTheDocument();
+});
+
 function ownerRoutes(extra: Record<string, unknown>) {
   const owner = detail({
     user_permission: "OWNER",

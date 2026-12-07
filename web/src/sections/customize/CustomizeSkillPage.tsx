@@ -133,10 +133,16 @@ export default function CustomizeSkillPage({
   const unsaved = useUnsavedChangesGuard({ isDirty: editing && contentsDirty });
   const tab = editing ? "contents" : parseTab(searchParams.get("tab"));
   const requestedVersionId = editing ? null : searchParams.get("version");
-  // An older version shows in the Contents tab, read-only.
-  const olderVersion = versions.data?.find(
-    (version) => version.id === requestedVersionId && !version.is_current
-  );
+  // An older version shows in the Contents tab, read-only. The detail, not
+  // the separately cached list, decides which version is current, so the
+  // current contents never show under another version's URL.
+  const olderVersion = detail.data
+    ? versions.data?.find(
+        (version) =>
+          version.id === requestedVersionId &&
+          version.id !== detail.data?.current_version_id
+      )
+    : undefined;
   const olderPreview = useSWR<SkillVersionPreview>(
     olderVersion ? SWR_KEYS.pluginVersion(skillId, olderVersion.id) : null,
     errorHandlingFetcher
@@ -313,6 +319,7 @@ export default function CustomizeSkillPage({
                 <Button
                   prominence="secondary"
                   onClick={() => {
+                    void detail.mutate();
                     void versions.mutate();
                     void olderPreview.mutate();
                   }}
@@ -320,7 +327,7 @@ export default function CustomizeSkillPage({
                   {t("contents.retry")}
                 </Button>
               </Section>
-            ) : (requestedVersionId && versions.isLoading) ||
+            ) : (requestedVersionId && (versions.isLoading || !detail.data)) ||
               (olderVersion && !olderPreview.data) ? (
               <IconLoader />
             ) : !olderContents && preview.error ? (
