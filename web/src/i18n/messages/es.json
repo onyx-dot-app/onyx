@@ -14353,14 +14353,14 @@
         "default": "Predeterminado"
       },
       "defaultRoles": {
-        "chat": "Chat predeterminado",
-        "imageGeneration": "Imagen predeterminada",
-        "imageProcessing": "Procesamiento de imágenes predeterminado",
-        "chatNaming": "Nombres de chat predeterminados",
-        "searchSelection": "Decisión de búsqueda predeterminada",
+        "chat": "Modelo de chat",
+        "imageGeneration": "Modelo de imagen",
+        "imageProcessing": "Modelo de procesamiento de imágenes",
+        "chatNaming": "Modelo de nombres de chat",
+        "searchSelection": "Modelo de decisión de búsqueda",
+        "stt": "Modelo de voz a texto",
         "memoryDreaming": "Memoria predeterminada",
-        "stt": "STT predeterminado",
-        "tts": "TTS predeterminado"
+        "tts": "Modelo de texto a voz"
       },
       "capabilities": {
         "chat": "Chat",

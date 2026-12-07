@@ -14353,14 +14353,14 @@
         "default": "Default"
       },
       "defaultRoles": {
-        "chat": "Default Chat",
-        "imageGeneration": "Default Image",
-        "imageProcessing": "Default Image Processing",
-        "chatNaming": "Default Chat Naming",
-        "searchSelection": "Default Search Decision",
+        "chat": "Chat Model",
+        "imageGeneration": "Image Model",
+        "imageProcessing": "Image Processing Model",
+        "chatNaming": "Chat Naming Model",
+        "searchSelection": "Search Decision Model",
+        "stt": "Speech to Text Model",
         "memoryDreaming": "Default Memory",
-        "stt": "Default STT",
-        "tts": "Default TTS"
+        "tts": "Text to Speech Model"
       },
       "capabilities": {
         "chat": "Chat",

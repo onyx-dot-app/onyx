@@ -14353,14 +14353,14 @@
         "default": "默认"
       },
       "defaultRoles": {
-        "chat": "默认聊天",
-        "imageGeneration": "默认图像",
-        "imageProcessing": "默认图像处理",
-        "chatNaming": "默认聊天命名",
-        "searchSelection": "默认搜索决策",
+        "chat": "聊天模型",
+        "imageGeneration": "图像模型",
+        "imageProcessing": "图像处理模型",
+        "chatNaming": "聊天命名模型",
+        "searchSelection": "搜索决策模型",
+        "stt": "语音转文本模型",
         "memoryDreaming": "默认记忆",
-        "stt": "默认 STT",
-        "tts": "默认 TTS"
+        "tts": "文本转语音模型"
       },
       "capabilities": {
         "chat": "聊天",
