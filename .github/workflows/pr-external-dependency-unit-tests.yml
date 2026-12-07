@@ -140,8 +140,8 @@ jobs:
             [ -n "$selected" ] || selected="$all"
           fi
           # These directories need their own job setup, so each runs alone:
-          # auth starts the mock OIDC server, craft_helm needs Helm, and utils
-          # needs Chromium. The other directories run as one pool, which
+          # auth starts the mock OIDC server, craft_helm needs Helm, utils
+          # needs Chromium, and smb (connectors/smb) needs Samba. The other directories run as one pool, which
           # pytest-split cuts into jobs of equal duration with
           # backend/tests/external_dependency_unit/.test_durations.
           solo_dirs="auth craft_helm utils"
@@ -165,6 +165,12 @@ jobs:
             else
               pool_paths="$pool_paths $root/$dir"
               pool_dirs=$((pool_dirs + 1))
+            fi
+            # The Windows file share tests need the Samba domain controller,
+            # so they run alone and the pool skips them.
+            if [ "$dir" = connectors ]; then
+              add_jobs smb smb "$root/connectors/smb" 1
+              pool_paths="$pool_paths --ignore=$root/connectors/smb"
             fi
           done
           if [ "$pool_dirs" -gt 0 ]; then
@@ -298,6 +304,17 @@ jobs:
           curl -sf "$ready" >/dev/null \
             || { echo "mock OIDC server never became ready"; exit 1; }
 
+      # A file server and an Active Directory domain for the Windows file
+      # share connector tests. Fail if it never becomes ready, otherwise the
+      # tests would fail for a reason that is not theirs.
+      - name: Start Samba domain controller
+        if: matrix.test-dir.dir == 'smb'
+        working-directory: backend/tests/external_dependency_unit/connectors/smb
+        run: |
+          echo "127.0.0.1 dc1.onyx.test" | sudo tee -a /etc/hosts
+          mkdir -p .certs
+          docker compose up -d --build --wait --wait-timeout 300
+
       - name: Run Tests for ${{ matrix.test-dir.name }}
         shell: script -q -e -c "bash --noprofile --norc -eo pipefail {0}"
         env:
@@ -356,6 +373,20 @@ jobs:
           done
 
           cd ../..
+
+          # The Samba harness is a separate Compose project. Include stopped
+          # containers, because a failed start can leave it exited.
+          if [ -f backend/tests/external_dependency_unit/connectors/smb/docker-compose.yml ]; then
+            smb_containers=$(docker compose \
+              -f backend/tests/external_dependency_unit/connectors/smb/docker-compose.yml \
+              ps -aq)
+            for container in $smb_containers; do
+              container_name=$(docker inspect --format='{{.Name}}' "$container" | sed 's/^\///')
+              echo "Collecting logs from $container_name..."
+              docker logs "$container" > "docker-logs/${container_name}.log" 2>&1
+            done
+          fi
+
           echo "Docker logs collected in docker-logs directory"
 
       - name: Upload Docker logs
