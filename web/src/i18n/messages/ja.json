@@ -14353,14 +14353,14 @@
         "default": "デフォルト"
       },
       "defaultRoles": {
-        "chat": "チャットモデル",
-        "imageGeneration": "画像モデル",
-        "imageProcessing": "画像処理モデル",
-        "chatNaming": "チャット命名モデル",
-        "searchSelection": "検索判定モデル",
-        "stt": "音声認識モデル",
+        "chat": "デフォルトのチャット",
+        "imageGeneration": "デフォルトの画像",
+        "imageProcessing": "デフォルトの画像処理",
+        "chatNaming": "デフォルトのチャット命名",
+        "searchSelection": "デフォルトの検索判定",
+        "stt": "デフォルトの STT",
         "memoryDreaming": "デフォルトのメモリ",
-        "tts": "音声合成モデル"
+        "tts": "デフォルトの TTS"
       },
       "capabilities": {
         "chat": "チャット",

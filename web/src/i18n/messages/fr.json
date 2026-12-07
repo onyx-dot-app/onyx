@@ -14353,14 +14353,14 @@
         "default": "Par défaut"
       },
       "defaultRoles": {
-        "chat": "Modèle de chat",
-        "imageGeneration": "Modèle d'image",
-        "imageProcessing": "Modèle de traitement d'images",
-        "chatNaming": "Modèle de nommage des chats",
-        "searchSelection": "Modèle de décision de recherche",
-        "stt": "Modèle de parole en texte",
+        "chat": "Chat par défaut",
+        "imageGeneration": "Image par défaut",
+        "imageProcessing": "Traitement d'images par défaut",
+        "chatNaming": "Nommage des chats par défaut",
+        "searchSelection": "Décision de recherche par défaut",
+        "stt": "STT par défaut",
         "memoryDreaming": "Mémoire par défaut",
-        "tts": "Modèle de texte en parole"
+        "tts": "TTS par défaut"
       },
       "capabilities": {
         "chat": "Chat",

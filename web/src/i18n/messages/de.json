@@ -14353,14 +14353,14 @@
         "default": "Standard"
       },
       "defaultRoles": {
-        "chat": "Chatmodell",
-        "imageGeneration": "Bildmodell",
-        "imageProcessing": "Bildverarbeitungsmodell",
-        "chatNaming": "Modell für Chat-Benennung",
-        "searchSelection": "Suchentscheidungsmodell",
-        "stt": "Sprache-zu-Text-Modell",
+        "chat": "Standard-Chat",
+        "imageGeneration": "Standardbild",
+        "imageProcessing": "Standard-Bildverarbeitung",
+        "chatNaming": "Standard-Chatbenennung",
+        "searchSelection": "Standard-Suchentscheidung",
+        "stt": "Standard-STT",
         "memoryDreaming": "Standard-Gedächtnis",
-        "tts": "Text-zu-Sprache-Modell"
+        "tts": "Standard-TTS"
       },
       "capabilities": {
         "chat": "Chat",
