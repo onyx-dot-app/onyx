@@ -19,6 +19,9 @@ and the prune job removes the documents of deleted files. Onyx keeps the folder 
 
 The service account defines the scope. Onyx leaves out a folder below the path prefix that the account cannot list.
 If the account cannot list the path prefix, or the share root when there is no path prefix, the run fails.
+Onyx also skips a file that the account cannot read. If you remove read access to a file that Onyx already indexed,
+and the account can still list its folder, Onyx keeps the indexed content. To remove that content from Onyx,
+add the folder to **Excluded Folders**.
 
 <Warning>
   Without permission sync, Onyx does not apply the NTFS permissions of the files.
