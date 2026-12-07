@@ -599,6 +599,9 @@ class _FakeJsmSourceOps:
         self._project_error = project_error
         self.list_projects_calls = 0
 
+    def _is_cloud(self) -> bool:
+        return False
+
     def list_projects(self, *, fast: bool = False) -> list[dict[str, Any]]:
         self.list_projects_calls += 1
         return self._projects
