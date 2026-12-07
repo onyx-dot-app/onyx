@@ -278,17 +278,24 @@ def dream_user_memory(
 
     # One locked edit for the whole dream.
     with edit_memory(user_id, None) as edit:
-        for path, text in list(edit.files.items()):
-            if edit.revisions.get(path) != read.get(path) or text is None:
-                continue
-            edit.files[path] = _without_duplicate_entries(text)
+        # Before, so a change can name a line that was repeated; after, since
+        # an add, update or merge can repeat a line already in the file.
+        _remove_duplicate_entries(edit, read)
         for operation in plan.operations[:MAX_DREAM_OPERATIONS]:
             reason = _apply(operation, edit, read)
             if reason is None:
                 result.applied.append(operation)
             else:
                 result.skipped.append(f"{operation.op} {operation.path}: {reason}")
+        _remove_duplicate_entries(edit, read)
     return result
+
+
+def _remove_duplicate_entries(edit: MemoryEdit, read: dict[str, int]) -> None:
+    """Drop repeated bullet lines from each file the dream may change."""
+    for path, text in list(edit.files.items()):
+        if edit.revisions.get(path) == read.get(path) and text is not None:
+            edit.files[path] = _without_duplicate_entries(text)
 
 
 def _invoke(

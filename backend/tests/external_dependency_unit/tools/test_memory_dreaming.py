@@ -104,6 +104,32 @@ def test_a_dream_removes_exact_duplicate_entries(
     assert memory_content(user.id, "MEMORY.md", db_session) == "- Likes tea\n- Uses bun"
 
 
+def test_a_dream_add_of_an_existing_entry_leaves_one_copy(
+    user: User, db_session: Session
+) -> None:
+    """A repeated line would make later edits of it fail ("appears 2 times")."""
+    write_memory_file(
+        user.id, "MEMORY.md", "- Has started learning the cello", None, db_session
+    )
+    create_chat(db_session, user.id, "Cello lesson went great today!")
+    dream_user_memory(
+        user.id,
+        _llm(
+            [
+                {
+                    "op": "add",
+                    "path": "MEMORY.md",
+                    "entry": "- Has started learning the cello",
+                }
+            ]
+        ),
+    )
+    assert (
+        memory_content(user.id, "MEMORY.md", db_session)
+        == "- Has started learning the cello"
+    )
+
+
 def test_a_merge_fits_a_file_near_its_limit(user: User, db_session: Session) -> None:
     filler = "- " + "x" * (MAX_MEMORY_INDEX_CHARS - 52)
     first, second = "- Uses bun", "- Prefers bun over npm"
