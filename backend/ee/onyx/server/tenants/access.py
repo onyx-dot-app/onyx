@@ -33,10 +33,9 @@ async def control_plane_dep(request: Request) -> None:
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "Invalid API key")
 
     api_key = request.headers.get("X-API-KEY")
-    # Compare bytes: compare_digest raises on non-ASCII str, and Starlette
-    # decodes header values as latin-1.
+    # compare_digest raises on non-ASCII str, so compare the encoded strings.
     if api_key is None or not secrets.compare_digest(
-        api_key.encode("latin-1"), EXPECTED_API_KEY.encode("utf-8")
+        api_key.encode("utf-8"), EXPECTED_API_KEY.encode("utf-8")
     ):
         logger.warning("Invalid API key")
         raise OnyxError(OnyxErrorCode.UNAUTHENTICATED, "Invalid API key")

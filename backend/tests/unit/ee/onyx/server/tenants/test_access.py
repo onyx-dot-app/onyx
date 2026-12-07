@@ -81,11 +81,12 @@ def test_control_plane_dep_rejects_wrong_api_key(
     assert exc_info.value.error_code == OnyxErrorCode.UNAUTHENTICATED
 
 
+@pytest.mark.parametrize("api_key", ["api-key", "api-key\u00e9"])
 def test_control_plane_dep_accepts_valid_credentials(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, api_key: str
 ) -> None:
     secret = "x" * 32
-    monkeypatch.setattr(access, "EXPECTED_API_KEY", "api-key")
+    monkeypatch.setattr(access, "EXPECTED_API_KEY", api_key)
     monkeypatch.setattr(access, "DATA_PLANE_SECRET", secret)
-    request = _control_plane_request("api-key", _control_plane_token(secret))
+    request = _control_plane_request(api_key, _control_plane_token(secret))
     asyncio.run(access.control_plane_dep(request))
