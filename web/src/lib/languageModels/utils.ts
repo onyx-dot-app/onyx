@@ -1,4 +1,5 @@
 import type { ComponentType } from "react";
+import { modelTitle } from "@/lib/languageModels/names";
 import type { IconFunctionComponent } from "@opal/types";
 import { SvgCpu } from "@opal/icons";
 import { MinimalAgent } from "@/lib/agents/types";
@@ -205,7 +206,7 @@ export function getDisplayName(
     const mc = p.model_configurations.find(
       (m) => m.id === agent.default_model_configuration_id
     );
-    if (mc) return mc.effectiveDisplayName;
+    if (mc) return modelTitle(mc);
   }
   return undefined;
 }

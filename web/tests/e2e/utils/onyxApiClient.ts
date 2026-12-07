@@ -606,7 +606,7 @@ export class OnyxApiClient {
           model_configurations: [
             {
               name: CI_OPENAI_MODEL,
-              custom_display_name: providerName,
+              display_name: providerName,
               is_visible: true,
             },
           ],
@@ -702,7 +702,7 @@ export class OnyxApiClient {
           personas: [],
           model_configurations: MOCK_LLM_MODELS.map((model) => ({
             name: model.name,
-            custom_display_name: model.displayName,
+            display_name: model.displayName,
             is_visible: true,
             max_input_tokens: MOCK_LLM_MAX_INPUT_TOKENS,
             supports_image_input: true,

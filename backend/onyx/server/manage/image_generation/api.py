@@ -46,6 +46,9 @@ from onyx.llm.model_catalog import (
     iter_image_generation_models,
 )
 from onyx.llm.utils import collect_credential_values
+from onyx.llm.well_known_providers.llm_provider_options import (
+    starter_display_name,
+)
 from onyx.server.manage.image_generation.models import (
     ImageGenerationConfigCreate,
     ImageGenerationConfigLink,
@@ -335,10 +338,11 @@ def list_llm_provider_image_models(
             models.append(
                 ImageGenerationProviderModel(
                     name=name,
-                    display_name=(
-                        (stored.custom_display_name or stored.display_name)
+                    display_name=stored.display_name if stored else None,
+                    starter_display_name=(
+                        None
                         if stored
-                        else None
+                        else starter_display_name(llm_provider.provider, name)
                     ),
                     is_recommended=is_recommended_image_model(
                         llm_provider.provider, name
@@ -415,7 +419,11 @@ def link_config(
         llm_provider_id=llm_provider.id,
         model_name=model_name,
         is_default=config_link.is_default,
-        custom_display_name=config_link.custom_display_name,
+        display_name=(
+            (config_link.display_name or "").strip() or None
+            if "display_name" in config_link.model_fields_set
+            else starter_display_name(llm_provider.provider, model_name)
+        ),
     )
     db_session.commit()
     invalidate_provider_listing_cache()
@@ -439,9 +447,11 @@ def rename_config(
             OnyxErrorCode.NOT_FOUND,
             f"ImageGenerationConfig with image_provider_id {image_provider_id} not found",
         )
-    name = rename.custom_display_name
+    name = rename.display_name
+    stripped = name.strip() if name else ""
     rename_image_generation_model__no_commit(
-        config, name.strip() if name and name.strip() else None
+        config,
+        stripped if stripped and stripped != config.model_configuration.name else None,
     )
     db_session.commit()
     invalidate_provider_listing_cache()

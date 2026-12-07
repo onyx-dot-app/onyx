@@ -226,7 +226,7 @@ choice, score) with probabilities, through
 providers (the `DecisionProvider` enum in `llm/decisions/models.py`) save
 through `db/llm.py:upsert_decision_provider`, which creates or edits only
 decision rows. It stores the selected models with only the DECISION
-capability, hidden, with their admin names (`custom_display_names`), and
+capability, hidden, with their admin names (`display_names`), and
 removes a deselected model, except one with a cost override, which keeps its
 row without the capability. It applies the save's `default_changes` in the same
 transaction. On the web,

@@ -14,7 +14,10 @@ export interface ImageGenerationConfigView {
  *  `image_provider_id`. */
 export interface ImageGenerationProviderModel {
   name: string;
+  /** The stored name of a saved model; null shows `name`. */
   display_name: string | null;
+  /** The suggested name of a model with no saved row. */
+  starter_display_name?: string | null;
   is_recommended: boolean;
   image_provider_id: string | null;
 }

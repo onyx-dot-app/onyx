@@ -26,13 +26,13 @@ function imageModelsRequest(
 ): {
   name: string;
   connected: boolean;
-  custom_display_name?: string | null;
+  display_name?: string | null;
 }[] {
   return Object.entries(changes ?? {}).map(([name, change]) => ({
     name,
     connected: change.connect,
-    ...(change.customDisplayName !== undefined && {
-      custom_display_name: change.customDisplayName,
+    ...(change.displayName !== undefined && {
+      display_name: change.displayName,
     }),
   }));
 }
@@ -185,11 +185,8 @@ export const decisionProviderRequests: ProviderRequests = {
       body: JSON.stringify({
         ...decisionConnection(connection),
         selected_model_names: selected.map((model) => model.name),
-        custom_display_names: Object.fromEntries(
-          selected.map((model) => [
-            model.name,
-            model.custom_display_name ?? null,
-          ])
+        display_names: Object.fromEntries(
+          selected.map((model) => [model.name, model.display_name ?? null])
         ),
         default_changes: defaultChanges,
       }),

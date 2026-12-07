@@ -90,9 +90,11 @@ function buildModelConfigurations(
 
   return modelsForPurpose(Array.from(modelMap.values()), purpose).map((m) =>
     clampModelSettings(
-      purpose === "decision" && savedDecisionModels.has(m.name)
-        ? { ...m, is_visible: true }
-        : m
+      withStarterName(
+        purpose === "decision" && savedDecisionModels.has(m.name)
+          ? { ...m, is_visible: true }
+          : m
+      )
     )
   );
 }
@@ -229,9 +231,19 @@ export interface DefaultModelRequest {
 /** A staged change to one image model of the provider. */
 export interface ImageModelChange {
   connect: boolean;
-  /** A new name: a string, null to restore the catalog name, or undefined
+  /** A new name: a string, null to show the model's own name, or undefined
    *  when unchanged. Saved only if the model is connected. */
-  customDisplayName?: string | null;
+  displayName?: string | null;
+}
+
+/**
+ * A model as a form holds it: a model with no saved row (no id) starts from
+ * its starter name, which is what it saves as unless the admin renames or
+ * clears it. A saved model keeps its stored name.
+ */
+export function withStarterName<T extends ModelConfiguration>(model: T): T {
+  if (model.id != null || model.display_name != null) return model;
+  return { ...model, display_name: model.starter_display_name ?? null };
 }
 
 /** Bound stored policy by current capability, which can shrink after a save. */
@@ -280,16 +292,22 @@ export function mergeFetchedModelConfigurations(
 ): ModelConfiguration[] {
   // Discovery lists the models of every section; a form keeps its own.
   const sectionModels = modelsForPurpose(fetched, purpose);
-  if (existing.length === 0) return sectionModels.map(clampModelSettings);
+  if (existing.length === 0)
+    return sectionModels.map((model) =>
+      clampModelSettings(withStarterName(model))
+    );
   const priorByName = new Map(existing.map((m) => [m.name, m]));
   return sectionModels.map((model) => {
     const prior = priorByName.get(model.name);
-    if (!prior) return clampModelSettings({ ...model, is_visible: false });
+    if (!prior)
+      return clampModelSettings(
+        withStarterName({ ...model, is_visible: false })
+      );
     // Unsaved edits live only in form state, so a refetch has to carry them.
     return clampModelSettings({
       ...model,
       is_visible: prior.is_visible,
-      custom_display_name: prior.custom_display_name,
+      display_name: prior.display_name,
       reasoning_effort_max: prior.reasoning_effort_max,
       reasoning_effort_default: prior.reasoning_effort_default,
       temperature_default: prior.temperature_default,

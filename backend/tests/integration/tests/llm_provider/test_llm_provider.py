@@ -17,6 +17,7 @@ from onyx.llm.model_catalog import model_supports_chat
 from onyx.llm.model_name_parser import parse_litellm_model_name
 from onyx.llm.well_known_providers.llm_provider_options import (
     fetch_default_model_for_provider,
+    starter_display_name,
 )
 from onyx.server.manage.llm.models import ModelConfigurationUpsertRequest
 from tests.integration.common_utils.constants import API_SERVER_URL
@@ -60,12 +61,8 @@ def assert_response_is_equivalent(
             model_key = f"{provider_name}/{model_key}"
         parsed = parse_litellm_model_name(model_key)
 
-        # Include region in display name for Bedrock cross-region models (matches from_model)
-        display_name = (
-            f"{parsed.display_name} ({parsed.region})"
-            if parsed.region
-            else parsed.display_name
-        )
+        # A model saved without a name takes its starter name.
+        display_name = starter_display_name(provider_name, req.name)
 
         filled_with_max_input_tokens = ModelConfigurationUpsertRequest(
             name=req.name,
@@ -95,9 +92,8 @@ def assert_response_is_equivalent(
             "is_recommended_default": req.name
             == fetch_default_model_for_provider(provider_name),
             "display_name": display_name,
-            # Only the decision-model endpoint sets a display-name code.
-            "display_name_code": None,
-            "provider_display_name": parsed.provider_display_name,
+            # Saved models carry no starter name.
+            "starter_display_name": None,
             "vendor": parsed.vendor,
             "region": parsed.region,
             "version": parsed.version,

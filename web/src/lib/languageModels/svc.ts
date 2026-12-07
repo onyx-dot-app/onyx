@@ -267,12 +267,12 @@ export const fetchBedrockModels = async (
     const data: BedrockModelResponse[] = await response.json();
     const models: ModelConfiguration[] = data.map((modelData) => ({
       name: modelData.name,
-      display_name: modelData.display_name,
+      // A discovered model has no saved row: its name is a starter only.
+      starter_display_name: modelData.display_name,
       is_visible: false,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: false,
-      effectiveDisplayName: modelData.display_name || modelData.name,
     }));
 
     return { models };
@@ -320,12 +320,12 @@ export const fetchOllamaModels = async (
     const data: OllamaModelResponse[] = await response.json();
     const models: ModelConfiguration[] = data.map((modelData) => ({
       name: modelData.name,
-      display_name: modelData.display_name,
+      // A discovered model has no saved row: its name is a starter only.
+      starter_display_name: modelData.display_name,
       is_visible: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: false,
-      effectiveDisplayName: modelData.display_name || modelData.name,
     }));
 
     return { models };
@@ -359,11 +359,12 @@ export async function fetchTypeSafeModels(params: {
     throw new Error(error.detail || error.message || response.statusText);
   }
   const models: OpenRouterModelResponse[] = await response.json();
-  return models.map((model) => ({
+  return models.map(({ display_name, ...model }) => ({
     ...model,
+    // A discovered model has no saved row: its name is a starter only.
+    starter_display_name: display_name,
     is_visible: true,
     supports_reasoning: false,
-    effectiveDisplayName: model.display_name || model.name,
   }));
 }
 
@@ -410,7 +411,8 @@ export const fetchOpenRouterModels = async (
     const data: OpenRouterModelResponse[] = await response.json();
     const models: ModelConfiguration[] = data.map((modelData) => ({
       name: modelData.name,
-      display_name: modelData.display_name,
+      // A discovered model has no saved row: its name is a starter only.
+      starter_display_name: modelData.display_name,
       is_visible: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
@@ -418,7 +420,6 @@ export const fetchOpenRouterModels = async (
       is_router: modelData.is_router,
       supports_chat: modelData.supports_chat,
       supports_decisions: modelData.supports_decisions,
-      effectiveDisplayName: modelData.display_name || modelData.name,
     }));
 
     return { models };
@@ -473,12 +474,12 @@ export const fetchLMStudioModels = async (
     const data: LMStudioModelResponse[] = await response.json();
     const models: ModelConfiguration[] = data.map((modelData) => ({
       name: modelData.name,
-      display_name: modelData.display_name,
+      // A discovered model has no saved row: its name is a starter only.
+      starter_display_name: modelData.display_name,
       is_visible: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: modelData.supports_reasoning,
-      effectiveDisplayName: modelData.display_name || modelData.name,
     }));
 
     return { models };
@@ -532,12 +533,12 @@ export const fetchBifrostModels = async (
     const data: BifrostModelResponse[] = await response.json();
     const models: ModelConfiguration[] = data.map((modelData) => ({
       name: modelData.name,
-      display_name: modelData.display_name,
+      // A discovered model has no saved row: its name is a starter only.
+      starter_display_name: modelData.display_name,
       is_visible: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: modelData.supports_reasoning,
-      effectiveDisplayName: modelData.display_name || modelData.name,
     }));
 
     return { models };
@@ -610,12 +611,12 @@ const fetchOpenAIShapedModels = async (
     const data: OpenAICompatibleModelResponse[] = await response.json();
     const models: ModelConfiguration[] = data.map((modelData) => ({
       name: modelData.name,
-      display_name: modelData.display_name,
+      // A discovered model has no saved row: its name is a starter only.
+      starter_display_name: modelData.display_name,
       is_visible: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: modelData.supports_reasoning,
-      effectiveDisplayName: modelData.display_name || modelData.name,
     }));
 
     return { models };
@@ -668,12 +669,11 @@ export const fetchLiteLLMProxyModels = async (
     const data: LiteLLMProxyModelResponse[] = await response.json();
     const models: ModelConfiguration[] = data.map((modelData) => ({
       name: modelData.model_name,
-      display_name: modelData.model_name,
+      starter_display_name: null,
       is_visible: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: modelData.supports_reasoning,
-      effectiveDisplayName: modelData.model_name,
     }));
 
     return { models };
@@ -836,7 +836,8 @@ export const fetchNebiusTokenfactoryModels = async (
     const data: NebiusTokenfactoryModelResponse[] = await response.json();
     const models: ModelConfiguration[] = data.map((modelData) => ({
       name: modelData.name,
-      display_name: modelData.display_name,
+      // A discovered model has no saved row: its name is a starter only.
+      starter_display_name: modelData.display_name,
       is_visible: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
@@ -845,7 +846,6 @@ export const fetchNebiusTokenfactoryModels = async (
       country_code: modelData.country_code,
       requests_per_minute: modelData.requests_per_minute,
       supported_features: modelData.supported_features,
-      effectiveDisplayName: modelData.display_name || modelData.name,
     }));
 
     return { models };
@@ -899,12 +899,12 @@ export const fetchVercelAIGatewayModels = async (
       supports_chat: modelData.supports_chat,
       supports_decisions: modelData.supports_decisions,
       name: modelData.name,
-      display_name: modelData.display_name,
+      // A discovered model has no saved row: its name is a starter only.
+      starter_display_name: modelData.display_name,
       is_visible: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: modelData.supports_reasoning,
-      effectiveDisplayName: modelData.display_name || modelData.name,
     }));
 
     return { models };
@@ -955,12 +955,12 @@ export const fetchPortkeyModels = async (
     const data: PortkeyModelResponse[] = await response.json();
     const models: ModelConfiguration[] = data.map((modelData) => ({
       name: modelData.name,
-      display_name: modelData.display_name,
+      // A discovered model has no saved row: its name is a starter only.
+      starter_display_name: modelData.display_name,
       is_visible: true,
       max_input_tokens: modelData.max_input_tokens,
       supports_image_input: modelData.supports_image_input,
       supports_reasoning: modelData.supports_reasoning,
-      effectiveDisplayName: modelData.display_name || modelData.name,
     }));
 
     return { models };

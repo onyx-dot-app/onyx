@@ -211,14 +211,54 @@ def get_vertexai_model_names(chat_models: list[str] | None = None) -> list[str]:
     )
 
 
+def starter_display_name(
+    provider_name: str,
+    model_name: str,
+    llm_recommendations: LLMRecommendations | None = None,
+) -> str | None:
+    """The name a model starts with when it is first saved: a curated name
+    (the recommendations, the voice catalog, the model catalog, then the
+    enrichment map), else one built from the id. None when that is the id
+    itself, since a model with no name shows its id."""
+    from onyx.llm.model_name_parser import parse_litellm_model_name
+
+    recommended = next(
+        (
+            model.display_name
+            for model in (
+                llm_recommendations or get_recommendations()
+            ).get_visible_models(provider_name)
+            if model.name == model_name and model.display_name
+        ),
+        None,
+    )
+    voice_model = voice_catalog_model(provider_name, model_name)
+    name = (
+        recommended
+        or (voice_model.display_name if voice_model else None)
+        or catalog_display_name(provider_name, model_name)
+    )
+    if name is None:
+        key = (
+            model_name
+            if model_name.startswith(f"{provider_name}/")
+            else f"{provider_name}/{model_name}"
+        )
+        parsed = parse_litellm_model_name(key)
+        # A Bedrock cross-region model keeps its region in the name.
+        name = (
+            f"{parsed.display_name} ({parsed.region})"
+            if parsed.region
+            else parsed.display_name
+        )
+    return name if name and name != model_name else None
+
+
 def model_configurations_for_provider(
     provider_name: str, llm_recommendations: LLMRecommendations
 ) -> list[ModelConfigurationView]:
     recommended_visible_models = llm_recommendations.get_visible_models(provider_name)
     recommended_visible_models_names = [m.name for m in recommended_visible_models]
-    display_name_by_name = {
-        m.name: m.display_name for m in recommended_visible_models if m.display_name
-    }
     default_model = llm_recommendations.get_default_model(provider_name)
     default_model_name = default_model.name if default_model else None
 
@@ -240,11 +280,7 @@ def model_configurations_for_provider(
     def known_model(model_name: str) -> ModelConfigurationView:
         supports_chat = model_supports_chat(provider_name, model_name)
         supports_decisions = model_supports_decisions(provider_name, model_name)
-        display_name = display_name_by_name.get(model_name)
-        # A decision-only model has no recommendation entry; its catalog name
-        # matches the one a saved row shows.
-        if display_name is None and supports_decisions and not supports_chat:
-            display_name = catalog_display_name(provider_name, model_name)
+        # A catalog model has no saved row: no name yet, only its starter.
         return ModelConfigurationView(
             name=model_name,
             is_visible=model_name in recommended_visible_models_names,
@@ -259,7 +295,9 @@ def model_configurations_for_provider(
                 [model_name],
                 resolve_api_surface(provider_name, None),
             ),
-            display_name=display_name,
+            starter_display_name=starter_display_name(
+                provider_name, model_name, llm_recommendations
+            ),
         )
 
     return [
@@ -275,7 +313,7 @@ def model_configurations_for_provider(
             supports_chat=False,
             supports_stt=voice_model.direction == "stt",
             supports_tts=voice_model.direction == "tts",
-            display_name=voice_model.display_name,
+            starter_display_name=voice_model.display_name,
         )
         for voice_model in voice_models_for_provider(provider_name)
     ]

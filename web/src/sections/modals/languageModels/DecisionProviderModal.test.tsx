@@ -43,7 +43,6 @@ const provider: LLMProviderView = {
     {
       name: "chat-model",
       display_name: "Chat Model",
-      effectiveDisplayName: "Chat Model",
       is_visible: true,
       max_input_tokens: null,
       supports_chat: true,
@@ -54,7 +53,6 @@ const provider: LLMProviderView = {
     {
       name: "gpt-6-luna",
       display_name: "OpenAI Decisions",
-      effectiveDisplayName: "OpenAI Decisions",
       is_visible: false,
       max_input_tokens: null,
       supports_chat: true,

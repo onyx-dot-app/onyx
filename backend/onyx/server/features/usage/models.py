@@ -47,9 +47,7 @@ class CostOverride(BaseModel):
             model_configuration_id=row.model_configuration_id,
             model_name=model_configuration.name,
             model_display_name=(
-                model_configuration.custom_display_name
-                or model_configuration.display_name
-                or model_configuration.name
+                model_configuration.display_name or model_configuration.name
             ),
             llm_provider_id=llm_provider.id,
             llm_provider_name=llm_provider.name,

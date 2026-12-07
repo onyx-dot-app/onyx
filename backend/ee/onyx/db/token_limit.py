@@ -106,7 +106,6 @@ def fetch_model_configuration_names(
         select(
             ModelConfiguration.id,
             func.coalesce(
-                ModelConfiguration.custom_display_name,
                 ModelConfiguration.display_name,
                 ModelConfiguration.name,
             ),

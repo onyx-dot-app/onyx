@@ -12,7 +12,7 @@ function makeModelConfiguration(id: number, name: string): ModelConfiguration {
     max_input_tokens: null,
     supports_image_input: false,
     supports_reasoning: false,
-    effectiveDisplayName: name,
+    display_name: name,
   };
 }
 

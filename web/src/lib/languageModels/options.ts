@@ -1,4 +1,5 @@
 import type { FunctionComponent } from "react";
+import { modelTitle } from "@/lib/languageModels/names";
 import type {
   SelectDivider,
   SelectOption,
@@ -130,7 +131,7 @@ export function buildLlmOptions(
             llmProvider.name || unnamedProviderLabel(llmProvider.provider),
           modelName: mc.name,
           modelConfigurationId: mc.id ?? null,
-          displayName: mc.effectiveDisplayName,
+          displayName: modelTitle(mc),
           vendor: mc.vendor || null,
           maxInputTokens: mc.max_input_tokens,
           region: mc.region || null,
@@ -265,11 +266,10 @@ export function findDefaultModelDisplayName(
 ): string | null {
   if (!defaultModel) return null;
   const provider = llmProviders?.find((p) => p.id === defaultModel.provider_id);
-  return (
-    provider?.model_configurations.find(
-      (mc) => mc.name === defaultModel.model_name
-    )?.effectiveDisplayName ?? null
+  const model = provider?.model_configurations.find(
+    (mc) => mc.name === defaultModel.model_name
   );
+  return model ? modelTitle(model) : null;
 }
 
 /**

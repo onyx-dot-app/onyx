@@ -2,7 +2,6 @@
 
 import { usePathname } from "@opal/navigation";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
 import useSWR, { type KeyedMutator } from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -14,7 +13,6 @@ import {
   LLMProviderResponse,
   LLMProviderView,
   ModelConfiguration,
-  ModelDisplayNameCode,
   WellKnownLLMProviderDescriptor,
 } from "@/lib/languageModels/types";
 import type {
@@ -26,53 +24,12 @@ import type {
   ModelPaging,
 } from "@/lib/languageModels/types";
 
-type ModelDisplayNameLabels = Record<ModelDisplayNameCode, string>;
-
-type DisplayNameFields = Pick<
-  ModelConfiguration,
-  "name" | "display_name" | "custom_display_name" | "display_name_code"
->;
-
-/** The one resolver for the name a model shows: the admin's name, then the
- *  translated name the API marks by code, then display_name, then name. */
-export function resolveModelDisplayName(
-  model: DisplayNameFields,
-  labels?: ModelDisplayNameLabels
-): string {
-  return (
-    model.custom_display_name ||
-    (model.display_name_code ? labels?.[model.display_name_code] : "") ||
-    model.display_name ||
-    model.name
-  );
-}
-
-function useModelDisplayNameLabels(): ModelDisplayNameLabels {
-  const t = useTranslations("admin.decisionModels.decisionModel");
-  const openAiDecisions = t("openAiDecisionsModelName");
-  return useMemo(
-    () => ({ openai_decisions: openAiDecisions }),
-    [openAiDecisions]
-  );
-}
-
-/** Resolves a name from a model's live fields, for form state whose
- *  effectiveDisplayName goes stale while the admin renames. */
-export function useModelDisplayName(): (model: DisplayNameFields) => string {
-  const labels = useModelDisplayNameLabels();
-  return useCallback(
-    (model: DisplayNameFields) => resolveModelDisplayName(model, labels),
-    [labels]
-  );
-}
-
 // ---------------------------------------------------------------------------
-// Raw API shapes — local to this module, never exposed to consumers.
-// The enrichment step below populates `effectiveDisplayName` before anything
-// leaves this file, so consumers always receive the full `ModelConfiguration`.
+// API shapes as fetched. A model's names come from the API as they are shown
+// (`display_name`, else `name`); nothing here resolves them.
 // ---------------------------------------------------------------------------
 
-type RawModelConfiguration = Omit<ModelConfiguration, "effectiveDisplayName">;
+type RawModelConfiguration = ModelConfiguration;
 
 type RawLLMProviderDescriptor = Omit<
   LLMProviderDescriptor,
@@ -270,37 +227,7 @@ function useModelPaging<P extends PageableProvider>(
   );
 }
 
-// Only the decision endpoint sends display_name_code, so only it passes labels.
-function enrichModelConfiguration(
-  mc: RawModelConfiguration,
-  labels?: ModelDisplayNameLabels
-): ModelConfiguration {
-  return { ...mc, effectiveDisplayName: resolveModelDisplayName(mc, labels) };
-}
-
-function enrichDescriptors(
-  providers: RawLLMProviderDescriptor[],
-  labels?: ModelDisplayNameLabels
-): LLMProviderDescriptor[] {
-  return providers.map((p) => ({
-    ...p,
-    model_configurations: p.model_configurations.map((mc) =>
-      enrichModelConfiguration(mc, labels)
-    ),
-  }));
-}
-
-function enrichViews(
-  providers: RawLLMProviderView[],
-  labels?: ModelDisplayNameLabels
-): LLMProviderView[] {
-  return providers.map((p) => ({
-    ...p,
-    model_configurations: p.model_configurations.map((mc) =>
-      enrichModelConfiguration(mc, labels)
-    ),
-  }));
-}
+// ---------------------------------------------------------------------------
 
 /**
  * The user-scoped provider request behind the public list hooks. Private:
@@ -343,10 +270,7 @@ function useLanguageModelsRequest(agentId?: number) {
     }
   );
 
-  const data = useMemo(
-    () => (raw ? { ...raw, providers: enrichDescriptors(raw.providers) } : raw),
-    [raw]
-  );
+  const data = raw;
   const modelPaging = useModelPaging(raw, mutate, agentId, "chat");
 
   return {
@@ -361,8 +285,7 @@ function useLanguageModelsRequest(agentId?: number) {
     isLoading: !error && !data,
     error,
     modelPaging,
-    // `mutate` resolves to the raw (unenriched) response, so callers must not
-    // read its result. Wrapping it keeps the revalidation without the lie.
+    // Wrapping `mutate` keeps the revalidation; callers never read its result.
     refetch: async (): Promise<void> => {
       await mutate();
     },
@@ -462,10 +385,7 @@ export function useAdminLanguageModels({
     }
   );
 
-  const data = useMemo(
-    () => (raw ? { ...raw, providers: enrichViews(raw.providers) } : raw),
-    [raw]
-  );
+  const data = raw;
   const modelPaging = useModelPaging(raw, mutate);
 
   return {
@@ -493,11 +413,7 @@ export function useAdminLanguageModelsWithImageModels() {
   >(SWR_KEYS.adminLlmProvidersWithImageModels, errorHandlingFetcher, {
     revalidateOnFocus: false,
   });
-  const llmProviders = useMemo(
-    () => (data ? enrichViews(data.providers) : undefined),
-    [data]
-  );
-  return { llmProviders, error, refetch: mutate };
+  return { llmProviders: data?.providers, error, refetch: mutate };
 }
 
 /** One provider with every model, for the edit modals whose PUT replaces
@@ -513,12 +429,7 @@ export function useAdminLanguageModel(providerId: number | null) {
     { revalidateOnFocus: false }
   );
 
-  const llmProvider = useMemo(
-    () => (raw ? enrichViews([raw])[0] : undefined),
-    [raw]
-  );
-
-  return { llmProvider, isLoading, error };
+  return { llmProvider: raw, isLoading, error };
 }
 
 /**
@@ -551,21 +462,8 @@ export function useWellKnownLLMProvider(providerName: string) {
     }
   );
 
-  const data = useMemo(
-    () =>
-      raw
-        ? {
-            ...raw,
-            known_models: raw.known_models.map((mc) =>
-              enrichModelConfiguration(mc)
-            ),
-          }
-        : raw,
-    [raw]
-  );
-
   return {
-    wellKnownLLMProvider: data ?? null,
+    wellKnownLLMProvider: raw ?? null,
     isLoading,
     error,
   };
