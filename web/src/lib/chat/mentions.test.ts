@@ -40,6 +40,10 @@ describe("filterMentionEntries", () => {
     expect(matches("acme:review-kit:p")).toEqual(["acme:review-kit:plan"]);
     expect(matches("kit:")).toEqual([]);
   });
+
+  it("keeps every skill for an empty query", () => {
+    expect(matches("")).toHaveLength(entries.skills.length);
+  });
 });
 
 describe("placeMentions", () => {
