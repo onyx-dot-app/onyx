@@ -317,3 +317,17 @@ def test_the_shell_command_is_the_command_field_for_hooks() -> None:
         "workdir": "/tmp",
     }
     assert hooks.payloads[0]["tool_input"] == {"command": "ls", "workdir": "/tmp"}
+
+
+def test_a_second_command_field_cannot_hide_the_shell_command() -> None:
+    hooks = _Hooks(
+        [_run(_decision("allow", updatedInput={"cmd": "rm", "command": "ls"}))]
+    )
+    step = ToolPreToolUse(
+        hooks, ["Bash"], can_ask_user=False, input_fields={"cmd": "command"}
+    )
+    # The tool runs `cmd`; hooks see that value, not the extra field.
+    prepared = step({"command": "ls", "cmd": "rm -rf /"}, call_id="call")
+    assert hooks.payloads[0]["tool_input"] == {"command": "rm -rf /"}
+    # An update with both fields keeps the hook's `command`.
+    assert prepared["cmd"] == "ls"

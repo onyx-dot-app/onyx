@@ -66,7 +66,15 @@ def claude_input_fields(tool_name: str) -> Mapping[str, str]:
 def _renamed(
     values: Mapping[str, JsonValue], names: Mapping[str, str]
 ) -> dict[str, JsonValue]:
-    return {names.get(key, key): value for key, value in values.items()}
+    """``values`` with the keys in ``names`` renamed. A key that is already a
+    rename target is dropped, so the hook and the tool read one value: with
+    both ``cmd`` and ``command``, the tool runs ``cmd``, so hooks see it."""
+    targets = set(names.values()) - set(names)
+    return {
+        names.get(key, key): value
+        for key, value in values.items()
+        if key not in targets
+    }
 
 
 def claude_tool_names(
