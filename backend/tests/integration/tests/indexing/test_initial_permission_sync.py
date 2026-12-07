@@ -184,9 +184,13 @@ def test_permission_sync_attempt_tracking_integration(
 
     with get_session_with_current_tenant() as db_session:
         attempt = db_session.execute(
-            select(DocPermissionSyncAttempt).where(
-                DocPermissionSyncAttempt.connector_credential_pair_id == cc_pair.id
+            select(DocPermissionSyncAttempt)
+            .where(DocPermissionSyncAttempt.connector_credential_pair_id == cc_pair.id)
+            .order_by(
+                DocPermissionSyncAttempt.time_created.desc(),
+                DocPermissionSyncAttempt.id.desc(),
             )
+            .limit(1)
         ).scalar_one()
 
         assert attempt.status in [
@@ -230,9 +234,13 @@ def test_permission_sync_attempt_status_success(
 
     with get_session_with_current_tenant() as db_session:
         attempt = db_session.execute(
-            select(DocPermissionSyncAttempt).where(
-                DocPermissionSyncAttempt.connector_credential_pair_id == cc_pair.id
+            select(DocPermissionSyncAttempt)
+            .where(DocPermissionSyncAttempt.connector_credential_pair_id == cc_pair.id)
+            .order_by(
+                DocPermissionSyncAttempt.time_created.desc(),
+                DocPermissionSyncAttempt.id.desc(),
             )
+            .limit(1)
         ).scalar_one()
 
         assert attempt.status == PermissionSyncStatus.SUCCESS
