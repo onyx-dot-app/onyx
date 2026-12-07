@@ -16794,6 +16794,9 @@
       "title": "インテグレーション",
       "loadFailed": "インテグレーションを読み込めませんでした。",
       "open": "{name} を開く",
+      "available": {
+        "none": "使用できるインテグレーションはすべてインストール済みです。"
+      },
       "empty": {
         "title": "インテグレーションはまだありません",
         "description": "管理者にインテグレーションの追加を依頼してください。",
@@ -16855,6 +16858,7 @@
       },
       "noMatches": {
         "title": "一致するプラグインはありません",
+        "description": "別の検索をお試しください。",
         "clear": "すべてのプラグインを表示"
       },
       "integrations": "{needed} 件中 {available} 件の連携が利用可能",
@@ -16954,7 +16958,11 @@
     },
     "catalog": {
       "all": "すべて",
-      "install": "{name} をインストール"
+      "install": "{name} をインストール",
+      "viewMore": {
+        "title": "もっと見る",
+        "label": "もっと見る: {group}"
+      }
     }
   },
   "scheduledTasks": {

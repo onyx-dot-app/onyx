@@ -16794,6 +16794,9 @@
       "title": "集成",
       "loadFailed": "无法加载你的集成。",
       "open": "打开 {name}",
+      "available": {
+        "none": "你已安装所有可用的集成。"
+      },
       "empty": {
         "title": "还没有集成",
         "description": "请让管理员添加集成。",
@@ -16855,6 +16858,7 @@
       },
       "noMatches": {
         "title": "没有匹配的插件",
+        "description": "请尝试其他搜索。",
         "clear": "显示所有插件"
       },
       "integrations": "{needed} 个集成中有 {available} 个可用",
@@ -16954,7 +16958,11 @@
     },
     "catalog": {
       "all": "全部",
-      "install": "安装 {name}"
+      "install": "安装 {name}",
+      "viewMore": {
+        "title": "查看更多",
+        "label": "查看更多：{group}"
+      }
     }
   },
   "scheduledTasks": {

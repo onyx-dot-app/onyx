@@ -76,7 +76,7 @@ test("lists the installed skills in groups and hides built-ins that chat does no
   open();
   // The Installed pill is open, in the same header as the catalog.
   expect(
-    await screen.findByRole("button", { name: /^Installed \(\d+\)$/ })
+    await screen.findByRole("link", { name: /^Installed \(\d+\)$/ })
   ).toBeVisible();
   expect(
     within(
@@ -226,8 +226,12 @@ test("a synced skill names its marketplace and whether it is personal", async ()
   ).toBeInTheDocument();
 });
 
-test("a source that a search empties shows the other sources again", async () => {
-  window.history.replaceState(null, "", "/app/customize/skills");
+test("a source that a search empties shows All, and opens again when the search clears", async () => {
+  window.history.replaceState(
+    null,
+    "",
+    `/app/customize/skills?source=${encodeURIComponent(copy.groups.shared)}`
+  );
   mockFetch({
     "/api/plugins/chat-skills": [],
     "/api/plugins": {
@@ -247,16 +251,47 @@ test("a source that a search empties shows the other sources again", async () =>
   render(<CustomizeSkillsPage />);
   const user = setupUser();
 
-  // The pill comes before the section title of the same name.
-  const [pill] = await screen.findAllByRole("button", {
-    name: copy.groups.shared,
-  });
-  await user.click(pill!);
+  expect(await screen.findByText("weekly-report")).toBeVisible();
   expect(screen.queryByText("standup")).not.toBeInTheDocument();
   // The search leaves Shared with you empty, so All shows the match.
   await user.type(screen.getByRole("searchbox"), "standup");
 
   expect(await screen.findByText("standup")).toBeVisible();
+  expect(
+    screen.getByRole("button", { name: messages.customize.catalog.all })
+  ).toHaveAttribute("data-interactive-state", "selected");
+  // The URL keeps the source, so clearing the search opens it again.
+  await user.clear(screen.getByRole("searchbox"));
+  expect(screen.getByText("weekly-report")).toBeVisible();
+  expect(screen.queryByText("standup")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("button", { name: copy.groups.shared })
+  ).toHaveAttribute("data-interactive-state", "selected");
+});
+
+test("the Installed pill counts every installed skill, whatever the search", async () => {
+  open([], "/app/customize/skills");
+  const user = setupUser();
+  await screen.findByRole("button", { name: "Open standup" });
+
+  await user.type(screen.getByRole("searchbox"), "standup");
+  expect(screen.getByRole("link", { name: "Installed (1)" })).toBeVisible();
+});
+
+test("on the installed view, a search that matches nothing says so", async () => {
+  open();
+  const user = setupUser();
+  await screen.findByText("weekly-report");
+
+  await user.type(screen.getByRole("searchbox"), "nothing like this");
+  expect(screen.getByText(copy.noMatches.title)).toBeVisible();
+  expect(
+    screen.queryByText(messages.customize.installed.empty)
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Installed (1)" })).toBeVisible();
+
+  await user.click(screen.getByRole("button", { name: copy.noMatches.clear }));
+  expect(screen.getByText("weekly-report")).toBeVisible();
 });
 
 test("a link to a skill that is gone says so, not the catalog", async () => {

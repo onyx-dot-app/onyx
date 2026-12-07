@@ -27,6 +27,8 @@ import {
 } from "@opal/icons";
 import { ICON_TINTS, tintedIcon, type IconTint } from "@opal/components";
 import type { IconFunctionComponent } from "@opal/types";
+import { pluginSkillHref, skillHref } from "@/lib/customize/paths";
+import type { SkillListItem } from "@/lib/customize/skills";
 import type { Skill } from "@/lib/skills/types";
 
 interface SkillGlyph {
@@ -202,4 +204,22 @@ export function skillIcon(
     ICONS.set(key, icon);
   }
   return icon;
+}
+
+/** A skill or a plugin's skill as each Customize list shows it: its key,
+ * icon, name and page. */
+export function skillItemLink(item: SkillListItem) {
+  return item.type === "skill"
+    ? {
+        key: item.skill.id,
+        icon: skillIcon(item.skill),
+        name: item.skill.name,
+        href: skillHref(item.skill.id),
+      }
+    : {
+        key: `${item.plugin.id}/${item.entry.path}`,
+        icon: skillIcon({ id: item.entry.path, ...item.entry }),
+        name: item.entry.name,
+        href: pluginSkillHref(item.plugin.id, item.entry.path),
+      };
 }

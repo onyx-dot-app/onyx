@@ -1,5 +1,7 @@
+import { searchItems } from "@/lib/customize/catalog";
 import {
   groupSkills,
+  skillSearchText,
   type SkillListItem,
   type SkillListOptions,
 } from "@/lib/customize/skills";
@@ -14,7 +16,6 @@ const ME = "user-me";
 const OPTIONS: SkillListOptions = {
   userId: ME,
   chatBuiltInIds: new Set(["pptx"]),
-  query: "",
   status: "all",
   locale: "en",
 };
@@ -53,13 +54,18 @@ function idOf(item: SkillListItem): string {
     : `${item.plugin.id}/${item.entry.path}`;
 }
 
-function ids(options: Partial<SkillListOptions> = {}) {
+function ids({
+  query = "",
+  ...options
+}: Partial<SkillListOptions> & { query?: string } = {}) {
   const groups = groupSkills(LIST, { ...OPTIONS, ...options });
+  const search = (items: readonly SkillListItem[]) =>
+    searchItems(items, query, "en", skillSearchText).map(idOf);
   return {
-    mine: groups.mine.map(idOf),
-    organization: groups.organization.map(idOf),
-    shared: groups.shared.map(idOf),
-    builtin: groups.builtin.map(idOf),
+    mine: search(groups.mine),
+    organization: search(groups.organization),
+    shared: search(groups.shared),
+    builtin: search(groups.builtin),
   };
 }
 
@@ -146,9 +152,12 @@ test("an installed plugin's skills are From plugins; an uninstalled one's are wi
     "off/skills/review",
   ]);
   expect(
-    groupSkills(
-      { builtins: [], customs: [plugin("on", true)] },
-      { ...OPTIONS, query: "review" }
-    ).plugins.map(idOf)
+    searchItems(
+      groupSkills({ builtins: [], customs: [plugin("on", true)] }, OPTIONS)
+        .plugins,
+      "review",
+      "en",
+      skillSearchText
+    ).map(idOf)
   ).toEqual(["on/skills/review"]);
 });

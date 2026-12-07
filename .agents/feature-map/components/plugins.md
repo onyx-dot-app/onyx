@@ -90,18 +90,31 @@ Group or user restriction needs EE.
   The sidebar lists the first 10 installed items of the open tab in one
   Installed section, then View all to `/installed` when there are more
   (`sections/customize/CustomizeSidebarContent.tsx`, from the same SWR hooks
-  as the pages, so no extra requests). Each tab page is a catalog of what the
+  as the pages, so no extra requests). Each tab page and the sidebar group
+  their list once per change of the data (`groupSkills`, `groupPlugins`,
+  `groupIntegrations`), and the page filters the groups by the search
+  (`lib/customize/catalog.ts:searchItems`), so the Installed (N) pill counts
+  what the user installed, whatever the search. Each tab page is a catalog of what the
   user has not installed, drawn for all three tabs by one component
   (`sections/customize/CustomizeList.tsx:CustomizeCatalog`; each page only maps
   its data to card groups): source pills under the title (All, then Shared
   with you, which also holds organization items, then each other source; pills
-  that overflow scroll and fade at the right edge). The admin Skills, Plugins
+  that overflow scroll and fade at the right edge, then Installed (N) when the
+  user installed anything). The admin Skills, Plugins
   and Integrations pages share `sections/customize/CustomizeList.tsx:AdminListLayout` for the
-  header and pills. The Installed view, opened from View all in the sidebar and shown
-  there as a selected Installed (N) pill, is the route
+  header and pills. The Installed view, opened from the Installed pill or View all in the
+  sidebar, is the route
   `/app/customize/{tab}/installed` (`lib/customize/paths.ts:installedHref`):
   the same header, with the installed items as cards in sections by group
-  (integrations by kind) and a filter button over those groups. The catalog has one section per source (its title opens the source; at most 9 cards),
+  (integrations by kind) and a filter button over those groups. A search that
+  empties either view shows the tab's no-matches state. While the chosen
+  source or group is empty or unknown (a search, or data still loading), All
+  shows; the choice stays, so it opens again when it has items. The open
+  source is in the URL (`?source=`, `lib/customize/paths.ts:customizeTabHref`),
+  so it survives a visit to an item and the browser's Back. A subpage's list
+  link (`sections/customize/useListCrumb.ts`) always opens the tab root; the
+  browser's Back returns to the open source. The catalog has one section per source (its title opens the source; at most 9 cards,
+  or 8 and a View more card that opens the source),
   and cards in three columns with the icon, name, description and a + button.
   The Plugins catalog takes each plugin of
   `lib/plugins/directory.ts:memberPluginEntries` that is not installed, with

@@ -4,10 +4,15 @@ export type CustomizeTab = (typeof CUSTOMIZE_TABS)[number];
 
 export const CUSTOMIZE_PATH = "/app/customize";
 
+/** A Customize tab, open on one catalog source when `source` is set. */
 export function customizeTabHref(
-  tab: CustomizeTab
-): `/app/customize/${CustomizeTab}` {
-  return `/app/customize/${tab}`;
+  tab: CustomizeTab,
+  source?: string
+):
+  | `/app/customize/${CustomizeTab}`
+  | `/app/customize/${CustomizeTab}?source=${string}` {
+  const path = `/app/customize/${tab}` as const;
+  return source ? `${path}?source=${encodeURIComponent(source)}` : path;
 }
 
 /** The full list of what the user installed from a Customize tab. */

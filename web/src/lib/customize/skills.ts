@@ -26,7 +26,6 @@ export interface SkillListOptions {
   userId: string | null;
   /** The built-ins that chat offers (`useChatBuiltInSkillIds`). */
   chatBuiltInIds: ReadonlySet<string>;
-  query: string;
   status: SkillStatusFilter;
   locale: string;
 }
@@ -51,11 +50,6 @@ function matchesStatus(skill: Skill, options: SkillListOptions): boolean {
   );
 }
 
-function matchesQuery(text: string, options: SkillListOptions): boolean {
-  const query = options.query.trim().toLocaleLowerCase(options.locale);
-  return query === "" || text.toLocaleLowerCase(options.locale).includes(query);
-}
-
 /** Most recently updated first, then by name. */
 function compare(a: Skill, b: Skill, locale: string): number {
   return (
@@ -72,7 +66,15 @@ function itemName(item: SkillListItem): string {
   return item.type === "skill" ? item.skill.name : item.entry.name;
 }
 
-export function visibleSkills(
+/** What a search of the Skills tab matches; a plugin's skill also matches
+ * its plugin's name. */
+export function skillSearchText(item: SkillListItem): string {
+  return item.type === "skill"
+    ? `${item.skill.name} ${item.skill.description}`
+    : `${item.entry.name} ${item.entry.description} ${item.plugin.name}`;
+}
+
+function visibleSkills(
   list: SkillsList,
   chatBuiltInIds: ReadonlySet<string>
 ): Skill[] {
@@ -102,14 +104,8 @@ export function groupSkills(
         ? "plugins"
         : skillGroup(skill, options.userId);
       for (const entry of skill.plugin.skills)
-        if (
-          matchesQuery(
-            `${entry.name} ${entry.description} ${skill.name}`,
-            options
-          )
-        )
-          groups[group].push({ type: "pluginSkill", plugin: skill, entry });
-    } else if (matchesQuery(`${skill.name} ${skill.description}`, options))
+        groups[group].push({ type: "pluginSkill", plugin: skill, entry });
+    } else
       groups[skillGroup(skill, options.userId)].push({ type: "skill", skill });
   }
   for (const group of SKILL_GROUPS)

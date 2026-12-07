@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { SidebarTab } from "@opal/components";
 import { SidebarLayouts } from "@opal/layouts";
@@ -15,24 +16,19 @@ import {
   installedHref,
   integrationHref,
   pluginHref,
-  pluginSkillHref,
   skillHref,
   type CustomizeTab,
   type PluginPagePath,
 } from "@/lib/customize/paths";
 import { usePluginEntries } from "@/lib/customize/hooks";
 import { groupPlugins, PLUGIN_GROUPS } from "@/lib/customize/plugins";
-import {
-  groupSkills,
-  SKILL_GROUPS,
-  type SkillGroup,
-} from "@/lib/customize/skills";
+import { groupSkills, SKILL_GROUPS } from "@/lib/customize/skills";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import { useChatBuiltInSkillIds } from "@/lib/skills/hooks";
-import { useUser } from "@/providers/UserProvider";
 import { awaitsReview } from "@/lib/skills/sharing";
+import { useUser } from "@/providers/UserProvider";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
-import { skillIcon } from "@/sections/customize/skillIcon";
+import { skillIcon, skillItemLink } from "@/sections/customize/skillIcon";
 import { integrationLogo } from "@/sections/integrations/integrationLogo";
 
 export const CUSTOMIZE_TAB_ICONS = {
@@ -124,47 +120,41 @@ function InstalledSkills() {
   const pathname = usePathname();
   const openSkill = useSearchParams().get("skill");
   const { user } = useUser();
+  const userId = user?.id ?? null;
   const chatBuiltInIds = useChatBuiltInSkillIds();
   const { data, isLoading } = useUserSkills();
-  const groups = data
-    ? groupSkills(data, {
-        userId: user?.id ?? null,
-        chatBuiltInIds,
-        query: "",
-        status: "on",
-        locale,
-      })
-    : null;
-  const inGroups = (list: readonly SkillGroup[]) =>
-    list.flatMap((group) => groups?.[group] ?? []);
+  const items = useMemo(() => {
+    if (!data) return [];
+    const groups = groupSkills(data, {
+      userId,
+      chatBuiltInIds,
+      status: "on",
+      locale,
+    });
+    return SKILL_GROUPS.flatMap((group) => groups[group]);
+  }, [data, userId, chatBuiltInIds, locale]);
   return (
     <InstalledList
       tab="skills"
       loading={isLoading}
       // Built-in skills are only in the installed view, where they open
       // their preview.
-      total={inGroups(SKILL_GROUPS).length}
-      items={inGroups(SKILL_GROUPS.filter((group) => group !== "builtin")).map(
-        (item): InstalledItem =>
-          item.type === "skill"
-            ? {
-                key: item.skill.id,
-                icon: skillIcon(item.skill),
-                name: item.skill.name,
-                href: skillHref(item.skill.id),
-                selected: pathname === skillHref(item.skill.id),
-                pendingReview: awaitsReview(item.skill),
-              }
-            : {
-                key: `${item.plugin.id}/${item.entry.path}`,
-                icon: skillIcon({ id: item.entry.path, ...item.entry }),
-                name: item.entry.name,
-                href: pluginSkillHref(item.plugin.id, item.entry.path),
-                selected:
-                  pathname === skillHref(item.plugin.id) &&
+      total={items.length}
+      items={items
+        .filter(
+          (item) => item.type !== "skill" || item.skill.source !== "builtin"
+        )
+        .map(
+          (item): InstalledItem => ({
+            ...skillItemLink(item),
+            selected:
+              item.type === "skill"
+                ? pathname === skillHref(item.skill.id)
+                : pathname === skillHref(item.plugin.id) &&
                   openSkill === item.entry.path,
-              }
-      )}
+            pendingReview: item.type === "skill" && awaitsReview(item.skill),
+          })
+        )}
     />
   );
 }
@@ -177,12 +167,10 @@ function InstalledPlugins() {
     entries,
     userEmail,
   } = usePluginEntries("customize");
-  const groups = groupPlugins(entries, {
-    userEmail,
-    query: "",
-    status: "on",
-    locale,
-  });
+  const groups = useMemo(
+    () => groupPlugins(entries, { userEmail, status: "on", locale }),
+    [entries, userEmail, locale]
+  );
   return (
     <InstalledList
       tab="plugins"
@@ -204,7 +192,10 @@ function InstalledIntegrations() {
   const locale = useLocale();
   const pathname = usePathname();
   const { data, isLoading } = useMemberIntegrations();
-  const installed = groupIntegrations(data ?? [], "", locale).on;
+  const installed = useMemo(
+    () => groupIntegrations(data ?? [], locale).on,
+    [data, locale]
+  );
   return (
     <InstalledList
       tab="integrations"

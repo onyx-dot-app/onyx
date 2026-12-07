@@ -23,11 +23,12 @@
   of the skills the user has not installed (`sections/customize/CustomizeList.tsx`,
   which Integrations and Plugins use too): source pills under the title (All,
   Shared with you, which also holds organization skills, then the other
-  groups), and on All one section per source whose title opens that source and
-  shows at most 9 cards. A card has the icon, name, description and a + button
+  groups, then Installed (N) when the user installed anything), and on All one
+  section per source whose title opens that source and shows at most 9 cards
+  (8 and a View more card that opens the source when it has more). A card has the icon, name, description and a + button
   that installs in one click. Each skill of a plugin the user has not
   installed is a card under the plugin's source group ("from <plugin>"), and
-  its + installs the whole plugin; the Plugins page still lists the plugin. View all in the sidebar opens
+  its + installs the whole plugin; the Plugins page still lists the plugin. The Installed pill and View all in the sidebar open
   `/app/customize/skills/installed` (`lib/customize/paths.ts:installedHref`):
   the installed skills as cards in groups, with the header search and a group
   filter. A marketplace card also names its marketplace. Share and Uninstall
@@ -54,7 +55,8 @@
   opens `MemberPluginDetailPage` as a subpage with `basePath` set to the
   skill URL and `?skill=<path>`; a built-in opens a preview. A custom
   skill's icon is a themed glyph picked from its name and description
-  (`sections/customize/skillIcon.tsx`). The Admin Panel lists custom skills
+  (`sections/customize/skillIcon.tsx`, which also owns a list item's key,
+  icon, name and page for the catalog and the sidebar: `skillItemLink`). The Admin Panel lists custom skills
   only.
 - **Built-in skills** are always on. A built-in that depends on an unavailable
   service, such as image generation with no provider or the browser with

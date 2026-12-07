@@ -15,7 +15,6 @@ type GroupedPlugins = Record<PluginGroup, MemberPluginEntry[]>;
 
 interface PluginListOptions {
   userEmail: string | null;
-  query: string;
   status: SkillStatusFilter;
   locale: string;
 }
@@ -31,27 +30,16 @@ function pluginGroup(
   return entry.section;
 }
 
-function matches(
-  entry: MemberPluginEntry,
-  options: PluginListOptions
-): boolean {
-  const query = options.query.trim().toLocaleLowerCase(options.locale);
-  return (
-    (options.status === "all" ||
-      pluginSwitch(entry).enabled === (options.status === "on")) &&
-    (query === "" ||
-      [
-        entry.name,
-        entry.description ?? "",
-        ...(entry.skill.plugin?.skills ?? []).map((skill) => skill.name),
-        entry.ownerEmail ?? "",
-        entry.marketplace?.name ?? "",
-        ...entry.skill.group_summaries.map((summary) => summary.group_name),
-      ]
-        .join(" ")
-        .toLocaleLowerCase(options.locale)
-        .includes(query))
-  );
+/** What a search of the Plugins tab matches. */
+export function pluginSearchText(entry: MemberPluginEntry): string {
+  return [
+    entry.name,
+    entry.description ?? "",
+    ...(entry.skill.plugin?.skills ?? []).map((skill) => skill.name),
+    entry.ownerEmail ?? "",
+    entry.marketplace?.name ?? "",
+    ...entry.skill.group_summaries.map((summary) => summary.group_name),
+  ].join(" ");
 }
 
 export function groupPlugins(
@@ -66,7 +54,10 @@ export function groupPlugins(
     private: [],
   };
   for (const entry of entries)
-    if (matches(entry, options))
+    if (
+      options.status === "all" ||
+      pluginSwitch(entry).enabled === (options.status === "on")
+    )
       groups[pluginGroup(entry, options.userEmail)].push(entry);
   return groups;
 }

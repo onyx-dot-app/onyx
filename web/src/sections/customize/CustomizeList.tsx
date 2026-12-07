@@ -8,6 +8,7 @@ import {
   useState,
   type MouseEventHandler,
   type ReactNode,
+  type Ref,
 } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -23,10 +24,26 @@ import {
   type DropdownMenuItem,
 } from "@opal/components";
 import { CardGrid, IllustrationContent, Section } from "@opal/layouts";
-import { SvgChevronRight, SvgFilter, SvgPlus, SvgSettings } from "@opal/icons";
+import SvgNoResult from "@opal/illustrations/no-result";
+import {
+  SvgChevronRight,
+  SvgFilter,
+  SvgMoreHorizontal,
+  SvgPlus,
+  SvgSettings,
+} from "@opal/icons";
 import { richNodes } from "@opal/utils";
-import { useNavigation, usePathname } from "@opal/navigation";
-import { customizeTabHref, type CustomizeTab } from "@/lib/customize/paths";
+import {
+  useNavigation,
+  usePathname,
+  useSearchParams,
+  type LinkProps,
+} from "@opal/navigation";
+import {
+  customizeTabHref,
+  installedHref,
+  type CustomizeTab,
+} from "@/lib/customize/paths";
 import type { IconFunctionComponent, RichNodes, RichStr } from "@opal/types";
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 import MoreMenu from "@/sections/customize/MoreMenu";
@@ -88,10 +105,12 @@ interface CatalogPillsProps {
   /** The pills after All. */
   sources: { value: string; title: string }[];
   onChange: (value: string | null) => void;
-  /** The title of a last pill, selected, for the `/installed` view. */
-  installed?: string;
+  /** A last pill that links to what the user installed. */
+  installed?: { title: string; selected: boolean; link: LinkProps };
   /** Shown after the pills, such as a link to manage the sources. */
   trailing?: ReactNode;
+  /** Set to the selected pill. */
+  selectedRef?: Ref<HTMLElement>;
 }
 
 /** All and the sources of a catalog, as large pills under the page title. */
@@ -101,6 +120,7 @@ function CatalogPills({
   onChange,
   installed,
   trailing,
+  selectedRef,
 }: CatalogPillsProps) {
   const t = useTranslations("customize.catalog");
   const scroller = useRef<HTMLDivElement>(null);
@@ -111,7 +131,15 @@ function CatalogPills({
       ? [
           { value: ALL_TAB, title: t("all") },
           ...sources,
-          ...(installed ? [{ value: INSTALLED_TAB, title: installed }] : []),
+          ...(installed
+            ? [
+                {
+                  value: INSTALLED_TAB,
+                  title: installed.title,
+                  link: installed.link,
+                },
+              ]
+            : []),
         ]
       : [];
   // Pills cut off at the right edge fade out, so the row reads as one that
@@ -134,7 +162,7 @@ function CatalogPills({
     };
   }, [options.length]);
   if (options.length === 0 && !trailing) return null;
-  const selected = installed ? INSTALLED_TAB : (value ?? ALL_TAB);
+  const selected = installed?.selected ? INSTALLED_TAB : (value ?? ALL_TAB);
   return (
     <Section flexDirection="row" alignItems="center" height="auto" gap={1}>
       {/* The pills scroll sideways; the trailing control stays at the end. */}
@@ -169,10 +197,15 @@ function CatalogPills({
                 rounding="full"
                 variant="select-heavy"
                 state={option.value === selected ? "selected" : "empty"}
-                onClick={() => {
-                  if (option.value !== INSTALLED_TAB)
-                    onChange(option.value === ALL_TAB ? null : option.value);
-                }}
+                ref={option.value === selected ? selectedRef : undefined}
+                {...("link" in option
+                  ? option.link
+                  : {
+                      onClick: () =>
+                        onChange(
+                          option.value === ALL_TAB ? null : option.value
+                        ),
+                    })}
               >
                 {option.title}
               </SelectButton>
@@ -189,7 +222,8 @@ function CatalogPills({
   );
 }
 
-/** Items a source shows under All before its title link opens the rest. */
+/** Cards a source shows under All; a longer source shows one fewer and a
+ * View more card that opens it. */
 const SECTION_PREVIEW = 9;
 
 interface CatalogItemProps {
@@ -305,7 +339,11 @@ interface CustomizeCatalogProps {
   available: CatalogGroup[];
   /** What the user installed, by group; `/installed` lists them. */
   installed: CatalogGroup[];
-  /** Shown in place of the catalog when nothing is left to add. */
+  /** How many items the user installed, whatever the search; the Installed
+   * pill shows it. */
+  installedTotal: number;
+  /** Shown in place of the catalog when nothing is left to add and there is
+   * no search. */
   empty: ReactNode;
   /** A gear to this tab's admin page. */
   adminLink?: boolean;
@@ -327,6 +365,7 @@ export function CustomizeCatalog({
   onQueryChange,
   available,
   installed,
+  installedTotal,
   empty,
   adminLink = false,
   controls,
@@ -338,18 +377,40 @@ export function CustomizeCatalog({
   const t = useTranslations("customize");
   const navigation = useNavigation();
   const showInstalled = usePathname().endsWith("/installed");
-  const [chosenSource, setSource] = useState<string | null>(null);
+  // The open source is in the URL, so it is still open after a visit to one
+  // of its items and in the browser's history.
+  const chosenSource = useSearchParams().get("source");
   const [chosenFilter, setFilter] = useState("all");
   const sources = available.filter((group) => group.items.length > 0);
   const groups = installed.filter((group) => group.items.length > 0);
-  // A source or group that a search or an install empties shows All, not a
-  // blank page.
+  // While the chosen source or group is empty or unknown, for example during
+  // a search or before its data loads, All shows; it opens again when it has
+  // items.
   const source = sources.some((group) => group.title === chosenSource)
     ? chosenSource
     : null;
   const filter = groups.some((group) => group.title === chosenFilter)
     ? chosenFilter
     : "all";
+  function openSource(next: string | null) {
+    navigation.go(customizeTabHref(tab, next ?? undefined), {
+      scroll: false,
+      shallow: true,
+    });
+  }
+  // A source opened from a card or a title takes the keyboard focus to its
+  // pill, since the card or title that had it goes away.
+  const selectedPill = useRef<HTMLElement>(null);
+  const focusSelectedPill = useRef(false);
+  useEffect(() => {
+    if (!focusSelectedPill.current || source === null) return;
+    focusSelectedPill.current = false;
+    selectedPill.current?.focus();
+  }, [source]);
+  function openSourceFromList(next: string) {
+    focusSelectedPill.current = true;
+    openSource(next);
+  }
   const shownGroups = showInstalled
     ? groups.filter((group) => filter === "all" || group.title === filter)
     : sources.filter((group) => source === null || group.title === source);
@@ -364,17 +425,15 @@ export function CustomizeCatalog({
         <CatalogPills
           value={source}
           sources={sources.map(({ title }) => ({ value: title, title }))}
-          onChange={(next) => {
-            setSource(next);
-            if (showInstalled) navigation.go(customizeTabHref(tab));
-          }}
-          // The Installed view opens from View all in the sidebar; there
-          // its pill shows where the user is.
+          onChange={openSource}
+          selectedRef={selectedPill}
           installed={
-            showInstalled
-              ? t("installed.link", {
-                  count: groups.reduce((n, g) => n + g.items.length, 0),
-                })
+            installedTotal > 0 || showInstalled
+              ? {
+                  title: t("installed.link", { count: installedTotal }),
+                  selected: showInstalled,
+                  link: navigation.linkTo(installedHref(tab)),
+                }
               : undefined
           }
           trailing={trailing}
@@ -408,7 +467,18 @@ export function CustomizeCatalog({
     >
       {children}
       {(showInstalled ? groups : sources).length === 0 ? (
-        showInstalled ? (
+        query.trim() ? (
+          <CustomizeEmpty
+            illustration={SvgNoResult}
+            title={t(`${tab}.noMatches.title`)}
+            description={t(`${tab}.noMatches.description`)}
+            action={
+              <Button prominence="secondary" onClick={() => onQueryChange("")}>
+                {t(`${tab}.noMatches.clear`)}
+              </Button>
+            }
+          />
+        ) : showInstalled ? (
           <Text as="p" font="main-ui-body" color="text-03">
             {t("installed.empty")}
           </Text>
@@ -417,9 +487,10 @@ export function CustomizeCatalog({
         )
       ) : (
         shownGroups.map((group) => {
-          // Under All, each source's title opens it, and it shows its first
-          // items only.
+          // Under All, each source's title and View more card open it, and it
+          // shows its first items only.
           const preview = !showInstalled && source === null;
+          const more = preview && group.items.length > SECTION_PREVIEW;
           return (
             <Section
               key={group.title}
@@ -437,7 +508,7 @@ export function CustomizeCatalog({
                 >
                   <TextButton
                     font="heading-section"
-                    onClick={() => setSource(group.title)}
+                    onClick={() => openSourceFromList(group.title)}
                   >
                     {richNodes(
                       <>
@@ -456,11 +527,20 @@ export function CustomizeCatalog({
               )}
               <CardGrid columns="one-to-three" gap={3}>
                 {(preview
-                  ? group.items.slice(0, SECTION_PREVIEW)
+                  ? group.items.slice(0, SECTION_PREVIEW - (more ? 1 : 0))
                   : group.items
                 ).map((item) => (
                   <CatalogItem key={item.id} {...item} />
                 ))}
+                {more && (
+                  <CatalogItem
+                    icon={SvgMoreHorizontal}
+                    title={t("catalog.viewMore.title")}
+                    description={group.title}
+                    label={t("catalog.viewMore.label", { group: group.title })}
+                    onOpen={() => openSourceFromList(group.title)}
+                  />
+                )}
               </CardGrid>
             </Section>
           );

@@ -1,4 +1,5 @@
-import { groupPlugins } from "@/lib/customize/plugins";
+import { searchItems } from "@/lib/customize/catalog";
+import { groupPlugins, pluginSearchText } from "@/lib/customize/plugins";
 import type { MemberPluginEntry } from "@/lib/plugins/directory";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
 
@@ -86,16 +87,19 @@ function ids(
 ) {
   const groups = groupPlugins(ENTRIES, {
     userEmail: ME,
-    query: options.query ?? "",
     status: options.status ?? "all",
     locale: "en",
   });
+  const search = (entries: readonly MemberPluginEntry[]) =>
+    searchItems(entries, options.query ?? "", "en", pluginSearchText).map(
+      (plugin) => plugin.id
+    );
   return {
-    mine: groups.mine.map((plugin) => plugin.id),
-    organization: groups.organization.map((plugin) => plugin.id),
-    shared: groups.shared.map((plugin) => plugin.id),
-    marketplace: groups.marketplace.map((plugin) => plugin.id),
-    private: groups.private.map((plugin) => plugin.id),
+    mine: search(groups.mine),
+    organization: search(groups.organization),
+    shared: search(groups.shared),
+    marketplace: search(groups.marketplace),
+    private: search(groups.private),
   };
 }
 

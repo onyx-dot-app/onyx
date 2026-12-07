@@ -16794,6 +16794,9 @@
       "title": "Integrationen",
       "loadFailed": "Ihre Integrationen konnten nicht geladen werden.",
       "open": "{name} öffnen",
+      "available": {
+        "none": "Sie haben jede Integration installiert, die Sie verwenden können."
+      },
       "empty": {
         "title": "Noch keine Integrationen",
         "description": "Bitten Sie Ihren Administrator, eine Integration hinzuzufügen.",
@@ -16855,6 +16858,7 @@
       },
       "noMatches": {
         "title": "Keine passenden Plugins",
+        "description": "Versuchen Sie eine andere Suche.",
         "clear": "Alle Plugins anzeigen"
       },
       "integrations": "{available} von {needed} Integrationen verfügbar",
@@ -16954,7 +16958,11 @@
     },
     "catalog": {
       "all": "Alle",
-      "install": "{name} installieren"
+      "install": "{name} installieren",
+      "viewMore": {
+        "title": "Mehr anzeigen",
+        "label": "Mehr anzeigen: {group}"
+      }
     }
   },
   "scheduledTasks": {

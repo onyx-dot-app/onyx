@@ -1,12 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Button } from "@opal/components";
+import { Text } from "@opal/components";
 import { SvgUnPlugged } from "@opal/illustrations";
-import SvgNoResult from "@opal/illustrations/no-result";
 import { useNavigation, useParams, usePathname } from "@opal/navigation";
-import { groupIntegrations } from "@/lib/customize/integrations";
+import { searchItems } from "@/lib/customize/catalog";
+import {
+  groupIntegrations,
+  integrationSearchText,
+} from "@/lib/customize/integrations";
 import { addIntegrationHref, integrationHref } from "@/lib/customize/paths";
 import { setIntegrationEnabled } from "@/lib/integrations/svc";
 import { connectAction } from "@/lib/integrations/connect";
@@ -47,9 +50,23 @@ export default function CustomizeIntegrationsPage() {
   const kindLabel = useTranslations("customize.integrations.kind");
   const change = useIntegrationChange();
 
-  const integrations = data ?? [];
-  const all = groupIntegrations(integrations, "", locale);
-  const matches = groupIntegrations(integrations, query, locale);
+  // Grouped only when the list changes; the search filters the groups.
+  const groups = useMemo(
+    () => groupIntegrations(data ?? [], locale),
+    [data, locale]
+  );
+  const installedMatches = searchItems(
+    groups.on,
+    query,
+    locale,
+    integrationSearchText
+  );
+  const availableMatches = searchItems(
+    groups.available,
+    query,
+    locale,
+    integrationSearchText
+  );
   const catalog = useIntegrationCatalog(canAdd);
   const presets = catalog.items;
   const search = query.trim().toLocaleLowerCase(locale);
@@ -71,10 +88,12 @@ export default function CustomizeIntegrationsPage() {
     label: t("open", { name: integration.name }),
     onOpen: () => navigation.go(integrationHref(integration.id)),
   });
-  const kinds = [...new Set(matches.on.map((item) => kindLabel(item.shape)))];
+  const kinds = [
+    ...new Set(installedMatches.map((item) => kindLabel(item.shape))),
+  ];
   const installed: CatalogGroup[] = kinds.sort().map((title) => ({
     title,
-    items: matches.on
+    items: installedMatches
       .filter((item) => kindLabel(item.shape) === title)
       .map(card),
   }));
@@ -97,7 +116,7 @@ export default function CustomizeIntegrationsPage() {
               ),
             add: { label: catalogCopy("add", { name: item.name }) },
           }))
-        : matches.available
+        : availableMatches
             .filter((integration) => catalogGroup(integration) === group)
             .map((integration) => ({
               ...card(integration),
@@ -124,12 +143,13 @@ export default function CustomizeIntegrationsPage() {
       onQueryChange={setQuery}
       available={available}
       installed={installed}
+      installedTotal={groups.on.length}
       loading={isLoading || catalog.loading}
       error={error || catalog.failed ? t("loadFailed") : false}
       adminLink={canAdd}
       controls={canAdd && <AddIntegrationMenu from="customize" />}
       empty={
-        all.available.length === 0 && presets.length === 0 ? (
+        groups.on.length === 0 ? (
           <CustomizeEmpty
             illustration={SvgUnPlugged}
             title={t("empty.title")}
@@ -138,16 +158,9 @@ export default function CustomizeIntegrationsPage() {
             }
           />
         ) : (
-          <CustomizeEmpty
-            illustration={SvgNoResult}
-            title={t("noMatches.title")}
-            description={t("noMatches.description")}
-            action={
-              <Button prominence="secondary" onClick={() => setQuery("")}>
-                {t("noMatches.clear")}
-              </Button>
-            }
-          />
+          <Text as="p" font="main-ui-body" color="text-03">
+            {t("available.none")}
+          </Text>
         )
       }
     />

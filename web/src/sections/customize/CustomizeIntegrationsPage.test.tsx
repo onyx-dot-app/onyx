@@ -85,7 +85,7 @@ test("each installed card shows its kind", async () => {
   render(<CustomizeIntegrationsPage />);
 
   expect(
-    await screen.findByRole("button", { name: /^Installed \(\d+\)$/ })
+    await screen.findByRole("link", { name: /^Installed \(\d+\)$/ })
   ).toBeVisible();
   const asana = await screen.findByRole("button", { name: "Open Asana" });
   expect(within(asana).getByText("MCP")).toBeVisible();
@@ -100,7 +100,7 @@ test("each installed card shows its kind", async () => {
   expect(screen.queryByRole("switch")).not.toBeInTheDocument();
 });
 
-test("the page is the catalog, with no Installed pill", async () => {
+test("the page is the catalog, and its Installed pill opens the installed view", async () => {
   mockFetch({ "/api/integrations": integrations });
   const user = setupUser();
   render(<CustomizeIntegrationsPage />);
@@ -121,10 +121,123 @@ test("the page is the catalog, with no Installed pill", async () => {
   expect(screen.getByRole("button", { name: "All" })).toBeVisible();
   expect(screen.getAllByText("Shared with you")).toHaveLength(2);
 
-  // The Installed view opens from View all in the sidebar, not a pill.
+  const installedPill = screen.getByRole("link", { name: "Installed (1)" });
+  expect(installedPill).toHaveAttribute(
+    "href",
+    "/app/customize/integrations/installed"
+  );
+  await user.click(installedPill);
+  expect(window.location.pathname).toBe(
+    "/app/customize/integrations/installed"
+  );
+});
+
+test("with nothing installed, the catalog has no Installed pill", async () => {
+  mockFetch({
+    "/api/integrations": integrations.filter(
+      (item) => item.access.state !== "on"
+    ),
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  await screen.findByRole("button", { name: "Open Box" });
   expect(
-    screen.queryByRole("button", { name: /^Installed \(/ })
+    screen.queryByRole("link", { name: /^Installed \(/ })
   ).not.toBeInTheDocument();
+});
+
+test("under All, a source of more than nine shows eight cards and View more", async () => {
+  const shared = messages.customize.skills.groups.shared;
+  const many = (count: number) =>
+    Array.from({ length: count }, (_, index) =>
+      makeMemberIntegration({ id: index + 1, name: `Tool ${index + 1}` })
+    );
+  mockFetch({ "/api/integrations": many(10) });
+  const user = setupUser();
+  const { rerender, unmount } = render(<CustomizeIntegrationsPage />);
+
+  const section = await screen.findByRole("region", { name: shared });
+  expect(
+    within(section).getAllByRole("button", { name: /^Open Tool / })
+  ).toHaveLength(8);
+  await user.click(
+    within(section).getByRole("button", { name: `View more: ${shared}` })
+  );
+  // The source opens in the URL with all of its cards, and its pill takes
+  // the focus from the View more card, which goes away.
+  expect(window.location.search).toBe("?source=Shared%20with%20you");
+  rerender(<CustomizeIntegrationsPage />);
+  expect(screen.getAllByRole("button", { name: /^Open Tool / })).toHaveLength(
+    10
+  );
+  expect(
+    screen.queryByRole("button", { name: /^View more/ })
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: shared })).toHaveFocus();
+  unmount();
+
+  // Nine fit in full.
+  window.history.replaceState(null, "", "/app/customize/integrations");
+  mockFetch({ "/api/integrations": many(9) });
+  render(<CustomizeIntegrationsPage />);
+  expect(
+    within(await screen.findByRole("region", { name: shared })).getAllByRole(
+      "button",
+      { name: /^Open Tool / }
+    )
+  ).toHaveLength(9);
+  expect(
+    screen.queryByRole("button", { name: /^View more/ })
+  ).not.toBeInTheDocument();
+});
+
+test("the open source is still open after a visit to one of its items", async () => {
+  const user = setupUser();
+  mockFetch({ "/api/integrations": integrations });
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations?source=Shared%20with%20you"
+  );
+  const { unmount } = render(<CustomizeIntegrationsPage />);
+
+  const box = await screen.findByRole("button", { name: "Open Box" });
+  // Only the open source shows, with no title link to open it.
+  expect(
+    screen.getByRole("button", { name: "Shared with you" })
+  ).toHaveAttribute("data-interactive-state", "selected");
+  expect(screen.queryByRole("region")).not.toBeInTheDocument();
+  await user.click(box);
+  expect(window.location.pathname).toBe("/app/customize/integrations/2");
+  unmount();
+
+  // Back to the catalog: the item page left the source in the history entry.
+  window.history.back();
+  await new Promise((resolve) =>
+    window.addEventListener("popstate", resolve, { once: true })
+  );
+  render(<CustomizeIntegrationsPage />);
+  await screen.findByRole("button", { name: "Open Box" });
+  expect(
+    screen.getByRole("button", { name: "Shared with you" })
+  ).toHaveAttribute("data-interactive-state", "selected");
+});
+
+test("with every integration installed, the catalog says so", async () => {
+  mockFetch({
+    "/api/integrations": integrations.filter(
+      (item) => item.access.state === "on"
+    ),
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  expect(
+    await screen.findByText(messages.customize.integrations.available.none)
+  ).toBeVisible();
+  expect(
+    screen.queryByText(messages.customize.integrations.empty.title)
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Installed (1)" })).toBeVisible();
 });
 
 test("+ on an integration that needs no sign-in installs it in one click", async () => {

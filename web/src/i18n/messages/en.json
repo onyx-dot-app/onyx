@@ -16794,6 +16794,9 @@
       "title": "Integrations",
       "loadFailed": "Could not load your integrations.",
       "open": "Open {name}",
+      "available": {
+        "none": "You installed every integration that you can use."
+      },
       "empty": {
         "title": "No integrations yet",
         "description": "Ask your admin to add an integration.",
@@ -16855,6 +16858,7 @@
       },
       "noMatches": {
         "title": "No matching plugins",
+        "description": "Try another search.",
         "clear": "Show all plugins"
       },
       "integrations": "{available} of {needed} integrations available",
@@ -16954,7 +16958,11 @@
     },
     "catalog": {
       "all": "All",
-      "install": "Install {name}"
+      "install": "Install {name}",
+      "viewMore": {
+        "title": "View more",
+        "label": "View more: {group}"
+      }
     }
   },
   "scheduledTasks": {

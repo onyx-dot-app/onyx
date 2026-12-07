@@ -16794,6 +16794,9 @@
       "title": "Intégrations",
       "loadFailed": "Impossible de charger vos intégrations.",
       "open": "Ouvrir {name}",
+      "available": {
+        "none": "Vous avez installé toutes les intégrations que vous pouvez utiliser."
+      },
       "empty": {
         "title": "Aucune intégration pour le moment",
         "description": "Demandez à votre administrateur d’ajouter une intégration.",
@@ -16855,6 +16858,7 @@
       },
       "noMatches": {
         "title": "Aucun plugin correspondant",
+        "description": "Essayez une autre recherche.",
         "clear": "Afficher tous les plugins"
       },
       "integrations": "{available} intégrations disponibles sur {needed}",
@@ -16954,7 +16958,11 @@
     },
     "catalog": {
       "all": "Tout",
-      "install": "Installer {name}"
+      "install": "Installer {name}",
+      "viewMore": {
+        "title": "Voir plus",
+        "label": "Voir plus : {group}"
+      }
     }
   },
   "scheduledTasks": {

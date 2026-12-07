@@ -16794,6 +16794,9 @@
       "title": "عمليات التكامل",
       "loadFailed": "تعذر تحميل عمليات التكامل.",
       "open": "فتح {name}",
+      "available": {
+        "none": "لقد ثبّت كل عمليات التكامل التي يمكنك استخدامها."
+      },
       "empty": {
         "title": "لا توجد عمليات تكامل بعد",
         "description": "اطلب من المسؤول إضافة تكامل.",
@@ -16855,6 +16858,7 @@
       },
       "noMatches": {
         "title": "لا توجد إضافات مطابقة",
+        "description": "جرّب بحثًا آخر.",
         "clear": "عرض كل الإضافات"
       },
       "integrations": "{available} من {needed} من التكاملات متاحة",
@@ -16954,7 +16958,11 @@
     },
     "catalog": {
       "all": "الكل",
-      "install": "تثبيت {name}"
+      "install": "تثبيت {name}",
+      "viewMore": {
+        "title": "عرض المزيد",
+        "label": "عرض المزيد: {group}"
+      }
     }
   },
   "scheduledTasks": {

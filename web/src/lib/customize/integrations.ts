@@ -20,12 +20,15 @@ export function integrationGroup(
   }
 }
 
+/** What a search of the Integrations tab matches. */
+export function integrationSearchText(integration: MemberIntegration): string {
+  return `${integration.name} ${integration.description ?? ""}`;
+}
+
 export function groupIntegrations(
   integrations: readonly MemberIntegration[],
-  query: string,
   locale: string
 ): Record<IntegrationGroup, MemberIntegration[]> {
-  const search = query.trim().toLocaleLowerCase(locale);
   const groups: Record<IntegrationGroup, MemberIntegration[]> = {
     on: [],
     available: [],
@@ -38,10 +41,7 @@ export function groupIntegrations(
       required(b) - required(a) ||
       a.name.localeCompare(b.name, locale, { sensitivity: "base" })
   );
-  for (const integration of sorted) {
-    const text = `${integration.name} ${integration.description ?? ""}`;
-    if (search && !text.toLocaleLowerCase(locale).includes(search)) continue;
+  for (const integration of sorted)
     groups[integrationGroup(integration)].push(integration);
-  }
   return groups;
 }

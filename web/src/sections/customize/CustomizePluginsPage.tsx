@@ -10,7 +10,12 @@ import { PageLoader } from "@opal/loaders";
 import { SvgGitHub } from "@opal/logos";
 import { useNavigation, useParams, useSearchParams } from "@opal/navigation";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import { PLUGIN_GROUPS, groupPlugins } from "@/lib/customize/plugins";
+import { searchItems } from "@/lib/customize/catalog";
+import {
+  PLUGIN_GROUPS,
+  groupPlugins,
+  pluginSearchText,
+} from "@/lib/customize/plugins";
 import { usePanel, usePluginEntries } from "@/lib/customize/hooks";
 import {
   isPluginId,
@@ -95,17 +100,22 @@ export default function CustomizePluginsPage() {
     if (needsAttention(skill.plugin?.needs ?? [])) setTurnedOn(skill);
   });
   // The admin panel lists every plugin; elsewhere installed plugins are
-  // groups and the rest are the catalog.
+  // groups and the rest are the catalog. Grouped only when the entries
+  // change; the search filters the groups.
   const [groups, notInstalled] = useMemo(() => {
-    const options = { userEmail, query, locale };
+    const options = { userEmail, locale };
     return [
       groupPlugins(entries, {
         ...options,
         status: panel === "admin" ? "all" : "on",
       }),
-      groupPlugins(entries, { ...options, status: "off" }),
+      panel === "admin"
+        ? null
+        : groupPlugins(entries, { ...options, status: "off" }),
     ];
-  }, [entries, userEmail, query, locale, panel]);
+  }, [entries, userEmail, locale, panel]);
+  const search = (list: readonly MemberPluginEntry[]) =>
+    searchItems(list, query, locale, pluginSearchText);
 
   // A plugin from a marketplace comes from that marketplace; every other one
   // is the organization's.
@@ -115,7 +125,9 @@ export default function CustomizePluginsPage() {
 
   // The table keeps the entries' order: by name.
   const shownIds = new Set(
-    PLUGIN_GROUPS.flatMap((group) => groups[group].map((entry) => entry.id))
+    PLUGIN_GROUPS.flatMap((group) =>
+      search(groups[group]).map((entry) => entry.id)
+    )
   );
   const allAdminRows = entries.filter((entry) => shownIds.has(entry.id));
   const adminSources = [...new Set(allAdminRows.map(sourceOf))].sort(
@@ -329,7 +341,7 @@ export default function CustomizePluginsPage() {
   const installed: CatalogGroup[] = PLUGIN_GROUPS.map((group) => ({
     title: t(`skills.groups.${group}`),
     // Two marketplaces can hold a plugin of one name.
-    items: groups[group].map((entry) =>
+    items: search(groups[group]).map((entry) =>
       card(
         entry,
         entry.marketplace
@@ -345,7 +357,7 @@ export default function CustomizePluginsPage() {
   // both "Shared with you", the first source after All.
   const sharedTitle = t("skills.groups.shared");
   const toAdd = PLUGIN_GROUPS.flatMap((group) =>
-    notInstalled[group].map((entry) => ({
+    search(notInstalled?.[group] ?? []).map((entry) => ({
       entry,
       title:
         group === "marketplace" && entry.marketplace
@@ -381,13 +393,17 @@ export default function CustomizePluginsPage() {
       onQueryChange={setQuery}
       available={available}
       installed={installed}
+      installedTotal={PLUGIN_GROUPS.reduce(
+        (total, group) => total + groups[group].length,
+        0
+      )}
       trailing={manageMarketplaces}
       loading={skills.isLoading}
       error={skills.error ? t("plugins.loadFailed") : false}
       adminLink={isAdmin}
       controls={addMenu}
       empty={
-        entries.length === 0 || query.trim() ? (
+        entries.length === 0 ? (
           emptyState
         ) : (
           <Text as="p" font="main-ui-body" color="text-03">
