@@ -8,7 +8,7 @@ from onyx.agents.tools import ToolInvocation
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import ToolResult
-from onyx.tools.models import MemoryResult, ToolContext
+from onyx.tools.models import SEARCH_CHATS_DEFAULT_RESULTS, MemoryResult, ToolContext
 from onyx.tools.tool_implementations.memory.search_chats_tool import SearchChatsTool
 
 
@@ -46,8 +46,8 @@ def test_each_family_gets_its_own_arguments() -> None:
 @pytest.mark.parametrize(
     "family, arguments, max_results",
     [
-        (ToolFamily.OPENAI, {"query": "dry cleaning"}, 8),
-        (ToolFamily.CLAUDE, {"query": "dry cleaning"}, 8),
+        (ToolFamily.OPENAI, {"query": "dry cleaning"}, SEARCH_CHATS_DEFAULT_RESULTS),
+        (ToolFamily.CLAUDE, {"query": "dry cleaning"}, SEARCH_CHATS_DEFAULT_RESULTS),
         (ToolFamily.CLAUDE, {"query": "dry cleaning", "max_results": 3}, 3),
         # A blank query is an error and searches nothing.
         (ToolFamily.OPENAI, {"query": " "}, None),

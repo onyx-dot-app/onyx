@@ -17,6 +17,7 @@ from onyx.tools.interface import (
     tool_definition_from_arguments,
 )
 from onyx.tools.models import (
+    SEARCH_CHATS_DEFAULT_RESULTS,
     CodeModeExposure,
     MemoryResult,
     SearchChatsArguments,
@@ -24,8 +25,6 @@ from onyx.tools.models import (
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
-
-DEFAULT_MAX_RESULTS = 8
 
 
 def search_chats(
@@ -80,7 +79,7 @@ class SearchChatsTool(Tool):
         max_results = (
             args.max_results
             if isinstance(args, SearchChatsArguments)
-            else DEFAULT_MAX_RESULTS
+            else SEARCH_CHATS_DEFAULT_RESULTS
         )
         if not args.query.strip():
             return ToolResult(

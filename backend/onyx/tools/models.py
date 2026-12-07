@@ -131,6 +131,10 @@ class SearchChatsQueryArguments(BaseModel):
     )
 
 
+# Past-chat matches a search returns unless the model asks for another count.
+SEARCH_CHATS_DEFAULT_RESULTS = 12
+
+
 class SearchChatsArguments(BaseModel):
     """Claude models: keywords and a result count, as claude.ai's
     conversation_search takes."""
@@ -142,7 +146,10 @@ class SearchChatsArguments(BaseModel):
         ),
     )
     max_results: int = Field(
-        default=8, ge=1, le=10, description="How many matches to return."
+        default=SEARCH_CHATS_DEFAULT_RESULTS,
+        ge=1,
+        le=20,
+        description="How many matches to return.",
     )
 
 

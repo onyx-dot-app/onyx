@@ -183,13 +183,15 @@ def search_past_messages(
         ),
         TSQUERY,
     )
+    # Smaller excerpts often cut off the answer in a long message: on LoCoMo,
+    # 2 fragments of 40 words scored about 8 points lower than 4 of 80.
     excerpt = case(
         (func.length(ChatMessage.message) <= _WHOLE_MESSAGE_CHARS, ChatMessage.message),
         else_=func.ts_headline(
             "english",
             ChatMessage.message,
             ts_query,
-            "MaxFragments=2, MinWords=12, MaxWords=40, "
+            "MaxFragments=4, MinWords=20, MaxWords=80, "
             'FragmentDelimiter=" … ", StartSel="", StopSel=""',
         ),
     )
