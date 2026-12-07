@@ -2,6 +2,7 @@ import io
 import json
 import math
 import re
+import shlex
 import zipfile
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import suppress
@@ -102,10 +103,12 @@ def _unique_object(pairs: list[tuple[str, JsonValue]]) -> dict[str, JsonValue]:
     return result
 
 
-# A path that a hook command reads from the plugin's files.
-_PLUGIN_ROOT_PATH: Final = re.compile(
-    r"\$\{?CLAUDE_PLUGIN_ROOT\}?/([^\s\"'`;|&<>()$\\]+)"
-)
+# Where a hook command reads a path from the plugin's files, and the shell
+# characters that end that path in a command word.
+_PLUGIN_ROOT: Final = re.compile(r"\$\{?CLAUDE_PLUGIN_ROOT\}?/")
+_PATH_END: Final = re.compile(r"[;|&<>()`$]")
+# Hook configs nest event, group and hook; deeper values are not hooks.
+_MAX_HOOK_CONFIG_DEPTH: Final = 16
 _NESTED_TOO_DEEPLY: Final = "The marketplace files are nested too deeply."
 SKILLS_AND_MCP_ONLY_REASON: Final = (
     "Onyx runs only skills, commands, command hooks and MCP servers."
@@ -208,17 +211,26 @@ def _plugin_files(
             hook_configs.discard("")
             server_paths |= hook_configs
             server_paths.discard("")
-            hook_texts = [
-                content.decode("utf-8", "replace")
-                for content in copy_repository_paths(
-                    repository,
-                    root,
-                    repository_file_paths(repository, root, sorted(hook_configs)),
-                ).values()
+            hook_values: list[JsonValue] = []
+            for content in copy_repository_paths(
+                repository,
+                root,
+                repository_file_paths(repository, root, sorted(hook_configs)),
+            ).values():
+                # read_plugin_bundle reports a config that does not parse.
+                with suppress(ValueError, RecursionError):
+                    hook_values.append(json.loads(content))
+            # Inline configs: an object, or objects in a list.
+            hook_values += [
+                value
+                for value in (
+                    declared_hooks
+                    if isinstance(declared_hooks, list)
+                    else [declared_hooks]
+                )
+                if isinstance(value, dict)
             ]
-            if isinstance(declared_hooks, dict):
-                hook_texts.append(json.dumps(declared_hooks))
-            hook_paths = _plugin_root_paths(hook_texts)
+            hook_paths = _plugin_root_paths(hook_values)
             kept = listed_skill_paths(
                 repository,
                 root,
@@ -642,14 +654,34 @@ def build_entries(
         del current
 
 
-def _plugin_root_paths(hook_texts: Sequence[str]) -> set[str]:
-    """The paths in the plugin that hook configs reach through
-    CLAUDE_PLUGIN_ROOT, such as the script of ``python3
-    ${CLAUDE_PLUGIN_ROOT}/hooks/check.py``."""
+def _plugin_root_paths(hook_configs: Sequence[JsonValue]) -> set[str]:
+    """The paths in the plugin that the commands of hook configs reach
+    through CLAUDE_PLUGIN_ROOT, such as the script of ``python3
+    "${CLAUDE_PLUGIN_ROOT}/hooks/my check.py"``. Only ``command`` fields
+    count, and a quoted path keeps its spaces."""
+    commands: list[str] = []
+    stack: list[tuple[JsonValue, int]] = [(config, 0) for config in hook_configs]
+    while stack:
+        value, depth = stack.pop()
+        if depth > _MAX_HOOK_CONFIG_DEPTH:
+            continue
+        if isinstance(value, dict):
+            command = value.get("command")
+            if isinstance(command, str):
+                commands.append(command)
+            stack += [(item, depth + 1) for item in value.values()]
+        elif isinstance(value, list):
+            stack += [(item, depth + 1) for item in value]
     paths: set[str] = set()
-    for text in hook_texts:
-        for match in _PLUGIN_ROOT_PATH.finditer(text):
-            with suppress(ValueError):
-                paths.add(relative_bundle_path(match.group(1)))
+    for command in commands:
+        try:
+            words = shlex.split(command)
+        except ValueError:
+            words = command.split()
+        for word in words:
+            for match in _PLUGIN_ROOT.finditer(word):
+                path = _PATH_END.split(word[match.end() :], maxsplit=1)[0]
+                with suppress(ValueError):
+                    paths.add(relative_bundle_path(path))
     paths.discard("")
     return paths

@@ -969,6 +969,10 @@ def test_a_listed_root_entry_keeps_the_files_its_hooks_run() -> None:
                                 "type": "command",
                                 "command": "$CLAUDE_PLUGIN_ROOT/scripts/lint && true",
                             },
+                            {
+                                "type": "command",
+                                "command": 'sh "${CLAUDE_PLUGIN_ROOT}/hooks/my café.sh"',
+                            },
                         ]
                     }
                 ]
@@ -976,18 +980,48 @@ def test_a_listed_root_entry_keeps_the_files_its_hooks_run() -> None:
         }
     ).encode()
     files = {
-        CLAUDE: catalog({"name": "kit", "source": "./", "skills": ["./skills/kit"]}),
+        CLAUDE: catalog(
+            {
+                "name": "kit",
+                "source": "./",
+                "skills": ["./skills/kit"],
+                # An inline config in a list, and a description that names a
+                # path but is not a command.
+                "hooks": [
+                    {
+                        "description": "${CLAUDE_PLUGIN_ROOT}/docs/notes.md",
+                        "hooks": {
+                            "Stop": [
+                                {
+                                    "hooks": [
+                                        {
+                                            "type": "command",
+                                            "command": "${CLAUDE_PLUGIN_ROOT}/bin/stop",
+                                        }
+                                    ]
+                                }
+                            ]
+                        },
+                    }
+                ],
+            }
+        ),
         "skills/kit/SKILL.md": skill_md("kit"),
         "hooks/hooks.json": hooks,
         "hooks/check.py": b"print('ok')",
+        "hooks/my café.sh": b"true",
+        "bin/stop": b"true",
+        "docs/notes.md": b"not kept",
         "scripts/lint/run.sh": b"true",
         "scripts/other.sh": b"not kept",
     }
     entry = _ready(_complete(files), "kit")
     assert _bundle_paths(entry) == [
         ".claude-plugin/plugin.json",
+        "bin/stop",
         "hooks/check.py",
         "hooks/hooks.json",
+        "hooks/my café.sh",
         "scripts/lint/run.sh",
         "skills/kit/SKILL.md",
     ]
