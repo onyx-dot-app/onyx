@@ -1,10 +1,13 @@
 """Each memory line links to the chats that taught it."""
 
+from datetime import date, datetime, timezone
+
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from onyx.db.chat import delete_chat_session
 from onyx.db.memory import list_memory_line_sources, write_memory_file
-from onyx.db.models import User
+from onyx.db.models import MemoryLineSource, User
 from onyx.tools.models import MemoryArguments
 from onyx.tools.tool_implementations.memory.memory_tool import run_memory_command
 from tests.external_dependency_unit.tools.conftest import create_chat
@@ -30,6 +33,13 @@ def test_a_saved_line_links_to_its_chat(user: User, db_session: Session) -> None
 def test_a_rewritten_line_keeps_its_sources(user: User, db_session: Session) -> None:
     first = create_chat(db_session, user.id, "I live in Berlin.", title="Move")
     _run(user, first, command="append", path="MEMORY.md", content="- Lives in Berlin")
+    # The line was saved a while ago; a rewrite keeps that date.
+    db_session.execute(
+        update(MemoryLineSource)
+        .where(MemoryLineSource.user_id == user.id)
+        .values(created_at=datetime(2026, 1, 5, tzinfo=timezone.utc))
+    )
+    db_session.commit()
     second = create_chat(db_session, user.id, "Now Munich.", title="Update")
     # A change to part of a line.
     _run(
@@ -42,6 +52,8 @@ def test_a_rewritten_line_keeps_its_sources(user: User, db_session: Session) -> 
     )
     assert _chats(user, db_session, "- Lives in Munich") == ["Move", "Update"]
     assert _chats(user, db_session, "- Lives in Berlin") == []
+    [entry] = list_memory_line_sources(user.id, db_session)["MEMORY.md"]
+    assert entry.added_at.date() == date(2026, 1, 5)
 
 
 def test_a_removed_line_and_a_deleted_chat_lose_their_links(

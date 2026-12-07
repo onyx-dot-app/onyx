@@ -219,34 +219,42 @@ class MemoryEdit:
 
     def _write_line_sources(self, chat_session_id: UUID | None) -> None:
         """A new line's sources are this edit's chat (none for a dream) and
-        the sources of the lines it replaced. A removed line loses its
-        sources."""
+        the sources of the lines it replaced, and it keeps the earliest date
+        they were added. A removed line loses its sources."""
         changed = list(self.new_hashes)
         if not changed:
             return
         known: dict[tuple[str, str], set[UUID | None]] = {}
+        first_added: dict[tuple[str, str], datetime.datetime] = {}
         for row in self.db_session.scalars(
             select(MemoryLineSource).where(
                 MemoryLineSource.user_id == self.user_id,
                 MemoryLineSource.path.in_(changed),
             )
         ):
-            known.setdefault((row.path, row.line), set()).add(row.chat_session_id)
+            key = (row.path, row.line)
+            known.setdefault(key, set()).add(row.chat_session_id)
+            first_added[key] = min(first_added.get(key, row.created_at), row.created_at)
         # A replacement can cover whole lines or part of one line.
         inherited: dict[tuple[str, str], set[UUID | None]] = {}
+        inherited_added: dict[tuple[str, str], datetime.datetime] = {}
         for path, old, new in self.replacements:
             removed = _lines(self._before.get(path)) - _lines(self.files.get(path))
             added = _lines(self.files.get(path)) - _lines(self._before.get(path))
-            sources = set().union(
-                *(
-                    known.get((path, line), set())
-                    for line in removed
-                    if old in line or line in old
-                )
-            )
+            replaced = [
+                (path, line) for line in removed if old in line or line in old
+            ]
+            sources = set().union(*(known.get(key, set()) for key in replaced))
+            dates = [first_added[key] for key in replaced if key in first_added]
             for line in added:
                 if new and (new in line or line in new):
                     inherited.setdefault((path, line), set()).update(sources)
+                    if dates:
+                        earliest = min(dates)
+                        key = (path, line)
+                        inherited_added[key] = min(
+                            earliest, inherited_added.get(key, earliest)
+                        )
         for path in changed:
             kept = _lines(self.files.get(path))
             self.db_session.execute(
@@ -257,15 +265,17 @@ class MemoryEdit:
                 )
             )
             for line in kept - _lines(self._before.get(path)):
+                added_at = inherited_added.get((path, line))
                 for source in inherited.get((path, line), set()) | {chat_session_id}:
-                    self.db_session.add(
-                        MemoryLineSource(
-                            user_id=self.user_id,
-                            path=path,
-                            line=line,
-                            chat_session_id=source,
-                        )
+                    row = MemoryLineSource(
+                        user_id=self.user_id,
+                        path=path,
+                        line=line,
+                        chat_session_id=source,
                     )
+                    if added_at is not None:
+                        row.created_at = added_at
+                    self.db_session.add(row)
 
 
 def _lines(text: str | None) -> set[str]:
