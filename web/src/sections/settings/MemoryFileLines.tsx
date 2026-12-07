@@ -63,6 +63,11 @@ function LineSources({ sources, onOpenChat }: LineSourcesProps) {
   );
 }
 
+/** An entry without its trailing metadata, such as `[added: 2026-12-07]`. */
+export function withoutMetadata(line: string): string {
+  return line.replace(/\s*\[[^\]]*:[^\]]*\]$/, "");
+}
+
 interface MemoryFileLinesProps {
   file: MemoryFile;
   /** Called before a source link opens its chat, e.g. to close a modal. */
@@ -86,13 +91,13 @@ export default function MemoryFileLines({
             <Section
               key={index}
               flexDirection="row"
-              alignItems="start"
-              justifyContent="between"
+              alignItems="center"
+              justifyContent="start"
               gap={0.5}
               height="auto"
             >
-              <Section alignItems="stretch" height="auto" grow={1}>
-                <CompactMarkdown>{line}</CompactMarkdown>
+              <Section alignItems="stretch" width="fit" height="auto">
+                <CompactMarkdown>{withoutMetadata(line)}</CompactMarkdown>
               </Section>
               {sources && sources.chats.length > 0 && (
                 <LineSources sources={sources} onOpenChat={onOpenChat} />
