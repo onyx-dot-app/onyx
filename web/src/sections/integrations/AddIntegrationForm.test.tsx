@@ -72,6 +72,22 @@ function failure(status: number): Response {
   return new Response(JSON.stringify({ detail: "No" }), { status });
 }
 
+// The file's first render loads the form's whole module tree, about ten times
+// a warm test's cost. Under CI load that pushed the first test past its 5 s
+// limit, so it is paid once here instead.
+beforeAll(() => {
+  mockFetch({ "/api/admin/integrations": [], "/api/integrations": [] });
+  const { unmount } = render(
+    <AddIntegrationForm
+      from="customize"
+      start={{ kind: "mcp_server" }}
+      onClose={() => {}}
+    />
+  );
+  unmount();
+  jest.restoreAllMocks();
+});
+
 beforeEach(() => {
   window.history.replaceState(null, "", "/admin/integrations");
   mockProbe.mockReset();
@@ -97,8 +113,14 @@ async function fillConnect(
   urlLabel: string,
   url: string
 ): Promise<void> {
-  await user.type(screen.getByRole("textbox", { name: add.name.title }), name);
-  await user.type(screen.getByRole("textbox", { name: urlLabel }), url);
+  // Waits for the form, and pastes rather than types: each typed key
+  // re-renders the form, which under CI load ran past Jest's 5 s limit.
+  await user.click(
+    await screen.findByRole("textbox", { name: add.name.title })
+  );
+  await user.paste(name);
+  await user.click(screen.getByRole("textbox", { name: urlLabel }));
+  await user.paste(url);
   await user.click(screen.getByRole("button", { name: add.continue }));
 }
 

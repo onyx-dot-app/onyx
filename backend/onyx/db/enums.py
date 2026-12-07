@@ -788,15 +788,40 @@ class HierarchyNodeType(str, PyEnum):
 
 
 class LLMModelFlowType(str, PyEnum):
+    """A capability of a model. Which model does a job is a ModelRole."""
+
     CHAT = "chat"
     VISION = "vision"
-    CONTEXTUAL_RAG = "contextual_rag"
     REASONING = "reasoning"
+    DECISION = "decision"
+    IMAGE_GENERATION = "image_generation"
+    STT = "stt"
+    TTS = "tts"
+
+
+class LLMProviderPurpose(str, PyEnum):
+    """The one section of AI Providers an llm_provider row serves. A chat row
+    holds chat, vision, reasoning and image models; a decision row only
+    decision models; a voice row only STT and TTS models. Two sections of one
+    vendor are two rows, each with its own key, name and access."""
+
+    CHAT = "chat"
+    DECISION = "decision"
+    VOICE = "voice"
+
+
+class ModelRole(str, PyEnum):
+    """A job the deployment gives one model, e.g. answering chats. The model's
+    capabilities (its LLMModelFlowType rows) must service the role; see
+    ROLE_REQUIREMENTS in onyx/db/llm.py."""
+
+    CHAT = "chat"
+    IMAGE_PROCESSING = "image_processing"
     CHAT_NAMING = "chat_naming"
     SEARCH_SELECTION = "search_selection"
-    DECISION = "decision"
-    CRAFT = "craft"
     IMAGE_GENERATION = "image_generation"
+    STT = "stt"
+    TTS = "tts"
 
 
 class HookPoint(str, PyEnum):

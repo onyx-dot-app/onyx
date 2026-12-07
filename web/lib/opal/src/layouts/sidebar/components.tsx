@@ -504,7 +504,14 @@ function SidebarRoot({
   // a sidebar (and inside a non-foldable one) never collapse.
   const effectiveFolded = (isMobile || isSmallScreen || canFold) && folded;
   // A peek shows the panel open, over the page, while the sidebar stays folded.
-  const panelFolded = effectiveFolded && !peeking;
+  // Under a rail the column clips the panel away whole, so its contents never
+  // fold.
+  const panelFolded = !railed && effectiveFolded && !peeking;
+  // Its unfolded rows would otherwise keep their actions in the tab order. The
+  // overlays hide through `visibility` instead, which leaves a host-shown fold
+  // button usable.
+  const panelHidden =
+    railed && !overlaid && effectiveFolded && !peeking && !docking;
 
   // The same value in two forms: context for the parts that need JS (the
   // folded-only tooltip), and `data-folded` for the parts CSS can do on its
@@ -515,6 +522,7 @@ function SidebarRoot({
         ref={panelRef}
         className="opal-sidebar-root__inner"
         data-folded={String(panelFolded)}
+        inert={panelHidden || undefined}
       >
         {children}
       </div>

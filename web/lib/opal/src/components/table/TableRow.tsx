@@ -8,6 +8,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { SvgHandle } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
 import { Interactive } from "@opal/core";
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -90,6 +91,7 @@ function SortableTableRow({
   children,
   ...props
 }: TableRowProps) {
+  const ancestorDims = useAncestorDims();
   const resolvedSize = useTableSize();
   const strings = useOpalStrings();
 
@@ -123,7 +125,7 @@ function SortableTableRow({
         data-prominence={prominence}
         data-drag-handle={showDragHandle || undefined}
         data-selected={selected || undefined}
-        data-disabled={disabled || undefined}
+        data-disabled={(disabled && !ancestorDims) || undefined}
         onClick={prominence === undefined ? onClick : undefined}
         {...attributes}
         {...props}
@@ -176,6 +178,7 @@ export default function TableRow({
   ref,
   ...props
 }: TableRowProps) {
+  const ancestorDims = useAncestorDims();
   if (sortableId) {
     return (
       <SortableTableRow
@@ -205,7 +208,7 @@ export default function TableRow({
         className="tbl-row group/row"
         data-prominence={prominence}
         data-selected={selected || undefined}
-        data-disabled={disabled || undefined}
+        data-disabled={(disabled && !ancestorDims) || undefined}
         onClick={prominence === undefined ? onClick : undefined}
         {...props}
       />
