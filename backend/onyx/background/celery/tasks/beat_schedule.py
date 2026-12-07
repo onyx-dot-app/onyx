@@ -311,7 +311,8 @@ beat_task_templates: list[dict] = [
         "options": {
             "priority": OnyxCeleryPriority.LOW,
             "expires": BEAT_EXPIRES_DEFAULT,
-            "queue": OnyxCeleryQueues.PRIMARY,
+            # The worker that runs the marketplace syncs registers it.
+            "queue": OnyxCeleryQueues.SANDBOX,
         },
     },
     {

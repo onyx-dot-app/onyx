@@ -203,7 +203,7 @@ interface CatalogItemProps {
    * the item cannot install in one click. */
   add?: { label: string; disabled?: boolean; onClick?: () => void };
   /** A short status after the title, such as "Partly supported". */
-  badge?: string;
+  badge?: string | RichStr;
 }
 
 /** One catalog or installed item: its icon, name, summary and, for an item
