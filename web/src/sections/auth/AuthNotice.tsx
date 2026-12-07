@@ -1,9 +1,10 @@
 import { Text } from "@opal/components";
 import { Section } from "@opal/layouts";
+import type { RichStr } from "@opal/types";
 
 interface AuthNoticeProps {
-  title: string;
-  description: string;
+  title: string | RichStr;
+  description: string | RichStr;
   /** Shown under the description. */
   details?: React.ReactNode;
   /** The next steps: buttons or a short form, stacked at full width. */
