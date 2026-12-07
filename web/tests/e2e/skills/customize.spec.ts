@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { InputBar } from "@tests/e2e/chat/InputBar";
+import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
 import { SkillsLibraryPage } from "@tests/e2e/pages/SkillsLibraryPage";
 import {
@@ -85,8 +85,9 @@ test.describe("Customize page", () => {
     const name = uniqueSkillName("mention");
     const created = await createSkill(page.request, name, "Do the task.");
     try {
-      await page.goto("/app");
-      await new InputBar(page).openManageSkills(name);
+      const chat = new ChatPage(page);
+      await chat.goto(undefined, { skills: true });
+      await chat.inputBar.openManageSkills(name);
       await expect(page).toHaveURL(/\/app\/customize\/skills$/);
     } finally {
       await deleteSkill(page.request, created.id);
