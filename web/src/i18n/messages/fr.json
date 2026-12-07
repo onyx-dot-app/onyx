@@ -6521,9 +6521,7 @@
         },
         "toasts": {
           "providerEnableFailed": "Échec de l'activation du fournisseur : {message}",
-          "providerEnabled": "Fournisseur activé avec succès !",
           "providerUpdateFailed": "Échec de la mise à jour du fournisseur : {message}",
-          "providerUpdated": "Fournisseur mis à jour avec succès !",
           "testApiKeyFailed": "Une erreur est survenue pendant le test de la clé d'API.",
           "testCustomProviderFailed": "Une erreur est survenue pendant le test du fournisseur personnalisé.",
           "testProviderFailed": "Une erreur est survenue pendant le test du fournisseur."

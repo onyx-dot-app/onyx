@@ -6521,9 +6521,7 @@
         },
         "toasts": {
           "providerEnableFailed": "فشل تفعيل الموفر: {message}",
-          "providerEnabled": "تم تفعيل الموفر بنجاح!",
           "providerUpdateFailed": "فشل تحديث الموفر: {message}",
-          "providerUpdated": "تم تحديث الموفر بنجاح!",
           "testApiKeyFailed": "حدث خطأ أثناء اختبار مفتاح API.",
           "testCustomProviderFailed": "حدث خطأ أثناء اختبار الموفر المخصص.",
           "testProviderFailed": "حدث خطأ أثناء اختبار الموفر."
