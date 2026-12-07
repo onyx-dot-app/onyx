@@ -231,7 +231,8 @@ and the fields of the event, such as `tool_name` and `tool_input`. Onyx does not
 A hook's `timeout` is in seconds, 60 by default and at most 600.
 Onyx keeps 64 KiB of each of standard output and standard error, and reads at most 100 hooks of a plugin.
 A chat without a sandbox runs no hook, for example a Slack chat or an incognito chat. In such a chat,
-a hook with `"onFailure": "block"` blocks its event.
+a hook with `"onFailure": "block"` blocks its event. If the chat's sandbox cannot start,
+each hook ends with an error and follows the same rule.
 
 <Warning>
   Hooks are not a security control. They run as the same user as the agent's own commands,
