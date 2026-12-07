@@ -68,8 +68,9 @@ def _timeout(value: JsonValue) -> float | None:
     return float(value)
 
 
-# A preset hook names one tool exactly: it sets that tool's arguments.
-_EXACT_TOOL_NAME: Final = re.compile(r"[A-Za-z0-9_\-]+")
+# A preset hook names one tool exactly: it sets that tool's arguments. GraphQL
+# actions have a dot in their names (``query.account``).
+_EXACT_TOOL_NAME: Final = re.compile(r"[A-Za-z0-9_.\-]+")
 
 
 def _preset_arguments(value: JsonValue) -> dict[str, str] | str:

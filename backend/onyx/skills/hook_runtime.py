@@ -344,14 +344,15 @@ def preset_action_keys(
 ) -> set[str]:
     """The actions of the integration that a preset hook of the user's
     plugins sets arguments for."""
+    hooks = active_plugin_hooks(user.id, db_session)
     presets = [
-        hook
-        for hook in active_plugin_hooks(user.id, db_session)
-        if hook.hook.type == PRESET_HOOK and hook.hook.supported
+        hook for hook in hooks if hook.hook.type == PRESET_HOOK and hook.hook.supported
     ]
     if not presets:
         return set()
-    server_names = plugin_server_names(user, db_session, presets)
+    # Chat names tools from the servers of all hook plugins, so use the same
+    # names here: a preset can match a server that a command plugin names.
+    server_names = plugin_server_names(user, db_session, hooks)
     matchers = {hook.hook.matcher for hook in presets}
     return {
         key

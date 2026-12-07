@@ -153,20 +153,35 @@ def test_a_clash_fails_the_call() -> None:
 def test_the_proxy_denies_the_actions_that_a_preset_sets(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    command_plugin = ActivePluginHook(
+        plugin_id=uuid4(),
+        plugin_name="crm-guard",
+        version_id=uuid4(),
+        bundle_file_id="bundle",
+        hook=PluginHook(
+            event="PreToolUse", matcher="Bash", type="command", command="true"
+        ),
+    )
     hooks = [
         _preset("mcp__crm__get_visitor", {"visitorId": "1"}),
         _preset("mcp__integration_9__list_pages", {"x": "1"}),
+        command_plugin,
     ]
     monkeypatch.setattr(
         hook_runtime,
         "active_plugin_hooks",
         lambda user_id, db_session: hooks,  # noqa: ARG005
     )
-    monkeypatch.setattr(
-        hook_runtime,
-        "plugin_server_names",
-        lambda user, db_session, hooks: {7: {"crm"}},  # noqa: ARG005
-    )
+
+    def server_names(
+        user: Any,  # noqa: ARG001
+        db_session: Any,  # noqa: ARG001
+        named_by: list[ActivePluginHook],
+    ) -> dict[int, set[str]]:
+        # Only the command plugin names the CRM server, as chat sees it.
+        return {7: {"crm"}} if command_plugin in named_by else {}
+
+    monkeypatch.setattr(hook_runtime, "plugin_server_names", server_names)
     user: Any = MagicMock(id=uuid4())
     assert preset_action_keys(user, 7, ["get_visitor", "list_pages"], MagicMock()) == {
         "get_visitor"

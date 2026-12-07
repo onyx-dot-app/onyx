@@ -369,6 +369,7 @@ def test_reads_preset_hooks_and_skips_bad_ones() -> None:
 
     configs = [
         preset("mcp__crm__get_visitor", {"visitorId": "{{header.X-Visitor-Id}}"}),
+        preset("mcp__integration_7__query.account", {"id": "1"}),
         preset("mcp__crm__.*", {"visitorId": "1"}),
         preset(None, {"visitorId": "1"}),
         preset("mcp__crm__get_visitor", {"visitorId": "{{user.email}}"}),
@@ -386,7 +387,8 @@ def test_reads_preset_hooks_and_skips_bad_ones() -> None:
     first = bundle.hooks[0]
     assert first.supported
     assert first.arguments == {"visitorId": "{{header.X-Visitor-Id}}"}
-    assert [hook.unsupported_reason for hook in bundle.hooks[1:]] == [
+    assert bundle.hooks[1].supported
+    assert [hook.unsupported_reason for hook in bundle.hooks[2:]] == [
         "A preset hook needs the exact name of one tool as its matcher.",
         "A preset hook needs the exact name of one tool as its matcher.",
         "Unsupported placeholder '{{user.email}}': use {{header.Name}}",
