@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  type ReactNode,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, CodePanel, type CodePanelLine } from "@opal/components";
 import { SvgColumn, SvgMenu } from "@opal/icons";
@@ -58,8 +52,6 @@ type DiffBodyProps = {
   copyText?: string;
   /** The change's line counts when `lines` is a cut of it. */
   counts?: DiffCounts;
-  /** Buttons for the header, before the counts. */
-  actions?: ReactNode;
 } & ({ oldText: string; newText: string } | { lines: DiffLine[] });
 
 /**
@@ -69,7 +61,7 @@ type DiffBodyProps = {
  */
 export function DiffBody(props: DiffBodyProps) {
   const t = useTranslations("chat.toolCards.diff");
-  const { title, copyText, counts, actions } = props;
+  const { title, copyText, counts } = props;
   const given = "lines" in props ? props.lines : null;
   const oldText = "oldText" in props ? props.oldText : "";
   const newText = "newText" in props ? props.newText : "";
@@ -126,7 +118,6 @@ export function DiffBody(props: DiffBodyProps) {
           copyText={copyText ?? (given === null ? newText : undefined)}
           rightChildren={
             <>
-              {actions}
               <DiffStat added={stats.added} removed={stats.removed} />
               {stats.added + stats.removed > 0 && !narrow && (
                 <Button

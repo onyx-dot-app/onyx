@@ -12310,26 +12310,11 @@
           "checked": {
             "status": "Checked memory"
           },
-          "reading": {
-            "status": "Reading {path}"
-          },
-          "read": {
-            "status": "Read {path}"
-          },
-          "missing": {
-            "status": "{path} not found"
-          },
           "updating": {
-            "status": "Updating {path}"
+            "status": "Updating memory"
           },
           "updated": {
-            "status": "Updated {path}"
-          },
-          "deleting": {
-            "status": "Deleting {path}"
-          },
-          "deleted": {
-            "status": "Deleted {path}"
+            "status": "Updated memory"
           },
           "failed": {
             "status": "Memory not saved"
@@ -12346,8 +12331,8 @@
           "searchFailed": {
             "status": "Could not search past chats"
           },
-          "openFile": {
-            "tooltip": "Open {path}"
+          "view": {
+            "tooltip": "View memory"
           }
         },
         "memoryTag": {
@@ -12356,6 +12341,9 @@
           },
           "deleted": {
             "text": "Deleted this file"
+          },
+          "renamed": {
+            "text": "Renamed this file"
           },
           "removed": {
             "text": "Removed an entry"

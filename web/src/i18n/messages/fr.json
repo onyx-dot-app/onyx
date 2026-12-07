@@ -12310,26 +12310,11 @@
           "checked": {
             "status": "Mémoire vérifiée"
           },
-          "reading": {
-            "status": "Lecture de {path}"
-          },
-          "read": {
-            "status": "{path} lu"
-          },
-          "missing": {
-            "status": "{path} introuvable"
-          },
           "updating": {
-            "status": "Mise à jour de {path}"
+            "status": "Mise à jour de la mémoire"
           },
           "updated": {
-            "status": "{path} mis à jour"
-          },
-          "deleting": {
-            "status": "Suppression de {path}"
-          },
-          "deleted": {
-            "status": "{path} supprimé"
+            "status": "Mémoire mise à jour"
           },
           "failed": {
             "status": "Mémoire non enregistrée"
@@ -12346,8 +12331,8 @@
           "searchFailed": {
             "status": "Impossible de rechercher dans les chats précédents"
           },
-          "openFile": {
-            "tooltip": "Ouvrir {path}"
+          "view": {
+            "tooltip": "Voir la mémoire"
           }
         },
         "memoryTag": {
@@ -12356,6 +12341,9 @@
           },
           "deleted": {
             "text": "Ce fichier a été supprimé"
+          },
+          "renamed": {
+            "text": "Ce fichier a été renommé"
           },
           "removed": {
             "text": "Une entrée a été retirée"

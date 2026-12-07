@@ -12310,26 +12310,11 @@
           "checked": {
             "status": "Erinnerungen geprüft"
           },
-          "reading": {
-            "status": "Liest {path}"
-          },
-          "read": {
-            "status": "{path} gelesen"
-          },
-          "missing": {
-            "status": "{path} nicht gefunden"
-          },
           "updating": {
-            "status": "Aktualisiert {path}"
+            "status": "Erinnerung wird aktualisiert"
           },
           "updated": {
-            "status": "{path} aktualisiert"
-          },
-          "deleting": {
-            "status": "Löscht {path}"
-          },
-          "deleted": {
-            "status": "{path} gelöscht"
+            "status": "Erinnerung aktualisiert"
           },
           "failed": {
             "status": "Erinnerung nicht gespeichert"
@@ -12346,8 +12331,8 @@
           "searchFailed": {
             "status": "Frühere Chats konnten nicht durchsucht werden"
           },
-          "openFile": {
-            "tooltip": "{path} öffnen"
+          "view": {
+            "tooltip": "Erinnerungen ansehen"
           }
         },
         "memoryTag": {
@@ -12356,6 +12341,9 @@
           },
           "deleted": {
             "text": "Diese Datei wurde gelöscht"
+          },
+          "renamed": {
+            "text": "Diese Datei wurde umbenannt"
           },
           "removed": {
             "text": "Ein Eintrag wurde entfernt"

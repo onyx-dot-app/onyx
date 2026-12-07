@@ -34,7 +34,9 @@ function MemoryChangeLine({ change }: MemoryChangeLineProps) {
       >
         {change.command === "delete"
           ? t("deleted.text")
-          : (change.added ?? t("removed.text"))}
+          : change.command === "rename"
+            ? t("renamed.text")
+            : (change.added ?? t("removed.text"))}
       </Text>
     </Section>
   );

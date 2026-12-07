@@ -12310,26 +12310,11 @@
           "checked": {
             "status": "تم التحقق من الذاكرة"
           },
-          "reading": {
-            "status": "جارٍ قراءة {path}"
-          },
-          "read": {
-            "status": "تمت قراءة {path}"
-          },
-          "missing": {
-            "status": "لم يتم العثور على {path}"
-          },
           "updating": {
-            "status": "جارٍ تحديث {path}"
+            "status": "جارٍ تحديث الذاكرة"
           },
           "updated": {
-            "status": "تم تحديث {path}"
-          },
-          "deleting": {
-            "status": "جارٍ حذف {path}"
-          },
-          "deleted": {
-            "status": "تم حذف {path}"
+            "status": "تم تحديث الذاكرة"
           },
           "failed": {
             "status": "لم يتم حفظ الذاكرة"
@@ -12346,8 +12331,8 @@
           "searchFailed": {
             "status": "تعذّر البحث في المحادثات السابقة"
           },
-          "openFile": {
-            "tooltip": "فتح {path}"
+          "view": {
+            "tooltip": "عرض الذاكرة"
           }
         },
         "memoryTag": {
@@ -12356,6 +12341,9 @@
           },
           "deleted": {
             "text": "تم حذف هذا الملف"
+          },
+          "renamed": {
+            "text": "تمت إعادة تسمية هذا الملف"
           },
           "removed": {
             "text": "تمت إزالة إدخال"

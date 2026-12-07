@@ -2,6 +2,7 @@ import { render, screen } from "@tests/setup/test-utils";
 import { RunStep } from "@/lib/timeline/components/RunStep";
 import type { TimelineEntryStatus } from "@/lib/timeline/types";
 import {
+  MemoryCommand,
   MemoryToolPacket,
   PacketType,
 } from "@/app/app/services/streamingModels";
@@ -65,8 +66,8 @@ function renderRow(packets: MemoryToolPacket[], status: TimelineEntryStatus) {
 }
 
 test.each<{ end: End; title: string }>([
-  { end: "running", title: "Updating MEMORY.md" },
-  { end: "saved", title: "Updated MEMORY.md" },
+  { end: "running", title: "Updating memory" },
+  { end: "saved", title: "Updated memory" },
   // Rejected (a stale write, an incognito chat) or failed: nothing saved.
   { end: "ended", title: "Memory not saved" },
   { end: "error", title: "Memory not saved" },
@@ -84,13 +85,35 @@ test("a memory call the stream left open is not titled as updated", () => {
 
 test("a memory call the user stopped keeps its running title", () => {
   renderRow(call("running"), "stopped");
-  expect(screen.getByText("Updating MEMORY.md")).toBeInTheDocument();
+  expect(screen.getByText("Updating memory")).toBeInTheDocument();
 });
 
-test("a saved change links to its whole file", () => {
+function savedCall(
+  command: MemoryCommand,
+  path: string | null,
+  added: string | null
+): MemoryToolPacket[] {
+  return [
+    { placement, obj: { type: PacketType.MEMORY_TOOL_START, command, path } },
+    {
+      placement,
+      obj: {
+        type: PacketType.MEMORY_TOOL_DELTA,
+        command,
+        path,
+        removed: null,
+        added,
+      },
+    },
+    { placement, obj: { type: PacketType.SECTION_END } },
+  ];
+}
+
+// The step as the timeline shows it: its title, header accessory and body.
+function renderStep(packets: MemoryToolPacket[]) {
   render(
     <MemoryToolRenderer
-      packets={call("saved")}
+      packets={packets}
       nestedCalls={[]}
       state={{}}
       onComplete={() => {}}
@@ -98,10 +121,88 @@ test("a saved change links to its whole file", () => {
       animate={false}
       stopPacketSeen
     >
-      {(steps) => <>{steps[0]?.content}</>}
+      {(steps) => (
+        <>
+          <RunStep
+            status="done"
+            title={steps[0]?.status ?? undefined}
+            doneTitle={steps[0]?.doneStatus ?? undefined}
+            headerAccessory={steps[0]?.headerAccessory}
+          />
+          <div data-testid="body">{steps[0]?.content}</div>
+        </>
+      )}
     </MemoryToolRenderer>
   );
+}
+
+test.each<{
+  command: MemoryCommand;
+  path: string | null;
+  added: string | null;
+  title: string;
+}>([
+  {
+    command: "view",
+    path: "projects/onyx.md",
+    added: null,
+    title: "Checked memory",
+  },
+  { command: "view", path: null, added: null, title: "Checked memory" },
+  {
+    command: "insert",
+    path: "projects/onyx.md",
+    added: "- Ships Fridays",
+    title: "Updated memory",
+  },
+  {
+    command: "rename",
+    path: "trips/italy.md",
+    added: null,
+    title: "Updated memory",
+  },
+  {
+    command: "delete",
+    path: "projects/onyx.md",
+    added: null,
+    title: "Updated memory",
+  },
+])(
+  "a done $command step is titled $title without a file or a diff",
+  ({ command, path, added, title }) => {
+    renderStep(savedCall(command, path, added));
+    expect(screen.getByText(title)).toBeInTheDocument();
+    expect(screen.queryByText(/\.md/)).not.toBeInTheDocument();
+    expect(screen.queryByText("- Ships Fridays")).not.toBeInTheDocument();
+    expect(screen.getByTestId("body")).toBeEmptyDOMElement();
+    // The step opens the memory window, to see what it read or changed.
+    expect(
+      screen.getByRole("button", { name: "View memory" })
+    ).toBeInTheDocument();
+  }
+);
+
+test("a running read is titled without its file", () => {
+  renderRow(
+    [
+      {
+        placement,
+        obj: {
+          type: PacketType.MEMORY_TOOL_START,
+          command: "view",
+          path: "projects/onyx.md",
+        },
+      },
+    ],
+    "streaming"
+  );
+  expect(screen.getByText("Checking memory")).toBeInTheDocument();
+});
+
+test("a failed write offers no memory window", () => {
+  renderStep(call("ended"));
+  expect(screen.getByText("Memory not saved")).toBeInTheDocument();
   expect(
-    screen.getByRole("button", { name: "Open MEMORY.md" })
-  ).toBeInTheDocument();
+    screen.queryByRole("button", { name: "View memory" })
+  ).not.toBeInTheDocument();
 });

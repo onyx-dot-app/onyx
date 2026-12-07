@@ -12310,26 +12310,11 @@
           "checked": {
             "status": "メモリを確認しました"
           },
-          "reading": {
-            "status": "{path} を読み込み中"
-          },
-          "read": {
-            "status": "{path} を読み込みました"
-          },
-          "missing": {
-            "status": "{path} が見つかりません"
-          },
           "updating": {
-            "status": "{path} を更新中"
+            "status": "メモリを更新中"
           },
           "updated": {
-            "status": "{path} を更新しました"
-          },
-          "deleting": {
-            "status": "{path} を削除中"
-          },
-          "deleted": {
-            "status": "{path} を削除しました"
+            "status": "メモリを更新しました"
           },
           "failed": {
             "status": "メモリは保存されませんでした"
@@ -12346,8 +12331,8 @@
           "searchFailed": {
             "status": "過去のチャットを検索できませんでした"
           },
-          "openFile": {
-            "tooltip": "{path} を開く"
+          "view": {
+            "tooltip": "メモリを表示"
           }
         },
         "memoryTag": {
@@ -12356,6 +12341,9 @@
           },
           "deleted": {
             "text": "このファイルを削除しました"
+          },
+          "renamed": {
+            "text": "このファイル名を変更しました"
           },
           "removed": {
             "text": "エントリを削除しました"

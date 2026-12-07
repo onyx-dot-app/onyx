@@ -394,7 +394,6 @@
         "src/lib/timeline/chat/renderers/code/PythonToolRenderer.tsx",
         "src/lib/timeline/chat/renderers/deepresearch/ResearchAgentRenderer.tsx",
         "src/lib/timeline/chat/renderers/fetch/FetchToolRenderer.tsx",
-        "src/lib/timeline/chat/renderers/memory/MemoryToolRenderer.tsx",
         "src/lib/timeline/chat/renderers/search/InternalSearchToolRenderer.tsx",
         "src/lib/timeline/components/bodies/SearchChipList.tsx",
         "src/lib/timeline/chat/renderers/search/WebSearchToolRenderer.tsx",

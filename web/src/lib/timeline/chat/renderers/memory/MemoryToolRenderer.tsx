@@ -6,24 +6,17 @@ import {
   MessageRenderer,
   RenderType,
 } from "@/lib/timeline/chat/message/messageComponents/types";
-import { DiffBody } from "@/lib/timeline/components/bodies/DiffBody";
 import { STEP_ICONS } from "@/lib/timeline/icons";
 import { Button, Text, useCreateModal } from "@opal/components";
 import { SvgMaximize2 } from "@opal/icons";
 import MemoriesModal from "@/refresh-components/modals/MemoriesModal";
 import { Section } from "@opal/layouts";
-import {
-  constructCurrentMemoryState,
-  isMemoryWrite,
-  MemoryState,
-} from "./memoryStateUtils";
+import { constructCurrentMemoryState, MemoryState } from "./memoryStateUtils";
 
-const MEMORY_INDEX = "MEMORY.md";
-
-/** The step's status while running and once done, by command. */
+/** The step's status while running and once done. Memory steps do not name
+ * files: users need not know how memory is stored. */
 function useMemoryStatus(state: MemoryState) {
   const t = useTranslations("chat.messages.timeline.memory");
-  const path = state.path ?? MEMORY_INDEX;
   if (state.command === "search_chats") {
     const query = state.query ?? "";
     if (state.isComplete && !state.change) {
@@ -35,17 +28,8 @@ function useMemoryStatus(state: MemoryState) {
       doneStatus: t("searched.status", { query }),
     };
   }
-  if (state.command === "view" && state.isComplete && !state.change) {
-    const missing = t("missing.status", { path });
-    return { status: missing, doneStatus: missing };
-  }
   if (state.command === "view") {
-    return state.path
-      ? {
-          status: t("reading.status", { path }),
-          doneStatus: t("read.status", { path }),
-        }
-      : { status: t("checking.status"), doneStatus: t("checked.status") };
+    return { status: t("checking.status"), doneStatus: t("checked.status") };
   }
   // A write that ended, or that the stream left open, with no change saved
   // nothing.
@@ -53,27 +37,22 @@ function useMemoryStatus(state: MemoryState) {
   if (state.isComplete && !state.change) {
     return { status: failed, doneStatus: failed };
   }
-  if (state.command === "delete") {
-    return {
-      status: t("deleting.status", { path }),
-      doneStatus: state.change ? t("deleted.status", { path }) : failed,
-    };
-  }
   return {
-    status: t("updating.status", { path }),
-    doneStatus: state.change ? t("updated.status", { path }) : failed,
+    status: t("updating.status"),
+    doneStatus: state.change ? t("updated.status") : failed,
   };
 }
 
-interface OpenMemoryFileButtonProps {
-  path: string;
+interface ViewMemoryButtonProps {
+  /** The file to open at; the memory index when unset. */
+  path: string | undefined;
 }
 
-/** Opens the memory window at the whole file a step changed. */
-function OpenMemoryFileButton({ path }: OpenMemoryFileButtonProps) {
+/** Opens the memory window at the file a step read or changed. */
+function ViewMemoryButton({ path }: ViewMemoryButtonProps) {
   const t = useTranslations("chat.messages.timeline.memory");
   const memoriesModal = useCreateModal();
-  const label = t("openFile.tooltip", { path });
+  const label = t("view.tooltip");
   return (
     <>
       <memoriesModal.Provider>
@@ -85,15 +64,19 @@ function OpenMemoryFileButton({ path }: OpenMemoryFileButtonProps) {
         icon={SvgMaximize2}
         tooltip={label}
         aria-label={label}
-        onClick={() => memoriesModal.toggle(true)}
+        onClick={(e) => {
+          e.stopPropagation();
+          memoriesModal.toggle(true);
+        }}
       />
     </>
   );
 }
 
 /**
- * A memory call: reads show the file read, and writes show a diff of the
- * change. A failed write says nothing was saved.
+ * A memory call: "Checking memory" for a read and "Updating memory" for a
+ * write, with a button that opens the memory window once it is done. A
+ * failed write says nothing was saved.
  */
 export const MemoryToolRenderer: MessageRenderer<MemoryToolPacket, {}> = ({
   packets,
@@ -109,18 +92,16 @@ export const MemoryToolRenderer: MessageRenderer<MemoryToolPacket, {}> = ({
     <Text as="p" font="secondary-body" color="text-03">
       {t("disabled.text")}
     </Text>
-  ) : change && isMemoryWrite(change) && (change.removed || change.added) ? (
-    <DiffBody
-      title={change.path ?? MEMORY_INDEX}
-      actions={
-        change.command !== "delete" && (
-          <OpenMemoryFileButton path={change.path ?? MEMORY_INDEX} />
-        )
-      }
-      oldText={change.removed ?? ""}
-      newText={change.added ?? ""}
-    />
   ) : null;
+  // A deleted file is gone, so the window opens at the index.
+  const viewButton =
+    change && change.command !== "search_chats" && !state.noAccess ? (
+      <ViewMemoryButton
+        path={
+          change.command === "delete" ? undefined : (change.path ?? undefined)
+        }
+      />
+    ) : undefined;
 
   if (renderType === RenderType.HIGHLIGHT) {
     return children([
@@ -131,9 +112,18 @@ export const MemoryToolRenderer: MessageRenderer<MemoryToolPacket, {}> = ({
         timelineLayout: "content",
         content: (
           <Section gap={0.25} alignItems="stretch" height="auto">
-            <Text as="p" color="text-02">
-              {state.isComplete ? doneStatus : status}
-            </Text>
+            <Section
+              flexDirection="row"
+              gap={0.25}
+              alignItems="center"
+              justifyContent="start"
+              height="auto"
+            >
+              <Text as="p" color="text-02">
+                {state.isComplete ? doneStatus : status}
+              </Text>
+              {viewButton}
+            </Section>
             {content}
           </Section>
         ),
@@ -146,6 +136,7 @@ export const MemoryToolRenderer: MessageRenderer<MemoryToolPacket, {}> = ({
       icon: STEP_ICONS.memory,
       status,
       doneStatus,
+      headerAccessory: viewButton,
       supportsCollapsible: content !== null,
       timelineLayout: "timeline",
       content,

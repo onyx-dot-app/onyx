@@ -12310,26 +12310,11 @@
           "checked": {
             "status": "已检查记忆"
           },
-          "reading": {
-            "status": "正在读取 {path}"
-          },
-          "read": {
-            "status": "已读取 {path}"
-          },
-          "missing": {
-            "status": "未找到 {path}"
-          },
           "updating": {
-            "status": "正在更新 {path}"
+            "status": "正在更新记忆"
           },
           "updated": {
-            "status": "已更新 {path}"
-          },
-          "deleting": {
-            "status": "正在删除 {path}"
-          },
-          "deleted": {
-            "status": "已删除 {path}"
+            "status": "已更新记忆"
           },
           "failed": {
             "status": "记忆未保存"
@@ -12346,8 +12331,8 @@
           "searchFailed": {
             "status": "无法搜索过往对话"
           },
-          "openFile": {
-            "tooltip": "打开 {path}"
+          "view": {
+            "tooltip": "查看记忆"
           }
         },
         "memoryTag": {
@@ -12356,6 +12341,9 @@
           },
           "deleted": {
             "text": "已删除此文件"
+          },
+          "renamed": {
+            "text": "已重命名此文件"
           },
           "removed": {
             "text": "已移除一个条目"

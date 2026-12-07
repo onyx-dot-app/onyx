@@ -12310,26 +12310,11 @@
           "checked": {
             "status": "Memória verificada"
           },
-          "reading": {
-            "status": "Lendo {path}"
-          },
-          "read": {
-            "status": "{path} lido"
-          },
-          "missing": {
-            "status": "{path} não encontrado"
-          },
           "updating": {
-            "status": "Atualizando {path}"
+            "status": "Atualizando memória"
           },
           "updated": {
-            "status": "{path} atualizado"
-          },
-          "deleting": {
-            "status": "Excluindo {path}"
-          },
-          "deleted": {
-            "status": "{path} excluído"
+            "status": "Memória atualizada"
           },
           "failed": {
             "status": "Memória não salva"
@@ -12346,8 +12331,8 @@
           "searchFailed": {
             "status": "Não foi possível pesquisar chats anteriores"
           },
-          "openFile": {
-            "tooltip": "Abrir {path}"
+          "view": {
+            "tooltip": "Ver memória"
           }
         },
         "memoryTag": {
@@ -12356,6 +12341,9 @@
           },
           "deleted": {
             "text": "Este arquivo foi excluído"
+          },
+          "renamed": {
+            "text": "Este arquivo foi renomeado"
           },
           "removed": {
             "text": "Uma entrada foi removida"

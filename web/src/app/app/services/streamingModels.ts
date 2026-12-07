@@ -350,7 +350,9 @@ export type MemoryCommand =
   | "create"
   | "str_replace"
   | "append"
+  | "insert"
   | "delete"
+  | "rename"
   | "search_chats";
 
 export interface MemoryToolStart extends BaseObj {

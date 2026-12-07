@@ -12310,26 +12310,11 @@
           "checked": {
             "status": "메모리 확인함"
           },
-          "reading": {
-            "status": "{path} 읽는 중"
-          },
-          "read": {
-            "status": "{path} 읽음"
-          },
-          "missing": {
-            "status": "{path}을(를) 찾을 수 없음"
-          },
           "updating": {
-            "status": "{path} 업데이트 중"
+            "status": "메모리 업데이트 중"
           },
           "updated": {
-            "status": "{path} 업데이트됨"
-          },
-          "deleting": {
-            "status": "{path} 삭제 중"
-          },
-          "deleted": {
-            "status": "{path} 삭제됨"
+            "status": "메모리 업데이트됨"
           },
           "failed": {
             "status": "메모리가 저장되지 않음"
@@ -12346,8 +12331,8 @@
           "searchFailed": {
             "status": "이전 채팅을 검색할 수 없음"
           },
-          "openFile": {
-            "tooltip": "{path} 열기"
+          "view": {
+            "tooltip": "메모리 보기"
           }
         },
         "memoryTag": {
@@ -12356,6 +12341,9 @@
           },
           "deleted": {
             "text": "이 파일을 삭제했습니다"
+          },
+          "renamed": {
+            "text": "이 파일의 이름을 바꿨습니다"
           },
           "removed": {
             "text": "항목 하나를 제거했습니다"
