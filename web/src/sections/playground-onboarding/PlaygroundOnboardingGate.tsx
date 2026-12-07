@@ -40,6 +40,16 @@ const LOOKUP_STEPS = ONBOARDING_STEPS.slice(
   ONBOARDING_STEPS.indexOf("industry") + 1
 );
 
+/** The lookup fields are set once; keep them from whichever copy has them. */
+function withLookup(
+  next: PlaygroundOnboarding,
+  other: PlaygroundOnboarding | null | undefined
+): PlaygroundOnboarding {
+  return other?.lookup_done && !next.lookup_done
+    ? { ...next, company: other.company, lookup_done: true }
+    : next;
+}
+
 interface OnboardingProps {
   record: PlaygroundOnboarding;
   mutate: KeyedMutator<PlaygroundOnboarding | null>;
@@ -54,16 +64,17 @@ function Onboarding({ record, mutate }: OnboardingProps) {
   const [lookupFailed, setLookupFailed] = useState(false);
   const lookupStarted = useRef(false);
 
-  // Started at once, so the answer is ready by the industry question. Only
-  // the lookup fields are copied in: a save made meanwhile keeps its step.
+  // Started at once, so the answer is ready by the industry question. The
+  // cache writes below are plain values, not promises, so neither the lookup
+  // nor a save can make SWR drop the other's write.
   const lookupNeeded =
     !record.lookup_done && LOOKUP_STEPS.includes(record.step);
   useEffect(() => {
     if (!lookupNeeded || lookupStarted.current) return;
     lookupStarted.current = true;
     runCompanyLookup()
-      .then(({ company, lookup_done }) =>
-        mutate((current) => current && { ...current, company, lookup_done }, {
+      .then((found) =>
+        mutate((current) => current && withLookup(current, found), {
           revalidate: false,
         })
       )
@@ -75,7 +86,10 @@ function Onboarding({ record, mutate }: OnboardingProps) {
     savingRef.current = true;
     setSaving(true);
     try {
-      await mutate(updateOnboarding(update), { revalidate: false });
+      const saved = await updateOnboarding(update);
+      await mutate((current) => withLookup(saved, current), {
+        revalidate: false,
+      });
     } catch {
       toast.error(t("saveFailed.error"));
     } finally {

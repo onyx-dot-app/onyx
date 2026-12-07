@@ -43,7 +43,8 @@ export default function IndustryStep({
   onAnswer,
 }: IndustryStepProps) {
   const t = useTranslations("onboarding.playground.industry");
-  const [picking, setPicking] = useState(false);
+  // The creator's answer to "Is this your company?", once given.
+  const [confirmed, setConfirmed] = useState<boolean | null>(null);
   const company = record.company;
 
   if (lookupPending) {
@@ -55,10 +56,22 @@ export default function IndustryStep({
     );
   }
 
-  if (company?.industry && !picking) {
+  if (company && confirmed === null) {
     const industry = company.industry;
     // People Data Labs sends industries in lower case.
-    const shownIndustry = industry.charAt(0).toUpperCase() + industry.slice(1);
+    const shownIndustry =
+      industry && industry.charAt(0).toUpperCase() + industry.slice(1);
+    let detail: string | undefined;
+    if (shownIndustry && company.size) {
+      detail = t("confirm.detail", {
+        industry: shownIndustry,
+        size: company.size,
+      });
+    } else if (company.size) {
+      detail = t("confirm.size", { size: company.size });
+    } else {
+      detail = shownIndustry ?? undefined;
+    }
     return (
       <>
         <QuestionHead
@@ -70,21 +83,19 @@ export default function IndustryStep({
             font="main-content-emphasis"
             icon={SvgOrganization}
             title={company.company_name}
-            description={
-              company.size
-                ? t("confirm.detail", {
-                    industry: shownIndustry,
-                    size: company.size,
-                  })
-                : shownIndustry
-            }
+            description={detail}
           />
         </Card>
         <Section alignItems="stretch" gap={2} height="fit">
           <Button
             width="full"
             disabled={disabled}
-            onClick={() => onAnswer({ company_confirmed: true, industry })}
+            onClick={() =>
+              // Without an industry from the lookup, the list asks for it.
+              industry
+                ? onAnswer({ company_confirmed: true, industry })
+                : setConfirmed(true)
+            }
           >
             {t("confirm.yes")}
           </Button>
@@ -92,7 +103,7 @@ export default function IndustryStep({
             prominence="secondary"
             width="full"
             disabled={disabled}
-            onClick={() => setPicking(true)}
+            onClick={() => setConfirmed(false)}
           >
             {t("confirm.no")}
           </Button>
@@ -118,8 +129,7 @@ export default function IndustryStep({
         onPick={(industry) =>
           onAnswer({
             industry,
-            // Recorded only when the creator turned the company down.
-            ...(picking && { company_confirmed: false }),
+            ...(confirmed !== null && { company_confirmed: confirmed }),
           })
         }
       />

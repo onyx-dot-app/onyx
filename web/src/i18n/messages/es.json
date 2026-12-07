@@ -14878,6 +14878,7 @@
           "description": "La encontramos a partir del dominio de tu correo.",
           "detail": "{industry} · {size} personas",
           "no": "No, prefiero elegir",
+          "size": "{size} personas",
           "title": "¿Es esta tu empresa?",
           "yes": "Sí, es correcto"
         },
