@@ -15,6 +15,7 @@ import PlaygroundOnboardingGate from "@/sections/playground-onboarding/Playgroun
 const ONBOARDING_URL = "/api/playground/onboarding";
 const CAPS_URL = "/api/manage/admin/playground-caps";
 const CONNECTORS_URL = "/api/manage/connector-status";
+const FEDERATED_URL = "/api/federated";
 const CREATOR = "user-1";
 
 // The caps notice renders Opal markdown. Under Jest, react-markdown's default
@@ -248,5 +249,30 @@ describe("playground onboarding gate", () => {
         step: "indexing",
       })
     );
+  });
+
+  test("Continue retries a failed move to indexing", async () => {
+    let patches = 0;
+    mockFetch({
+      [`GET ${ONBOARDING_URL}`]: record({ step: "source" }),
+      [`GET ${CAPS_URL}`]: {},
+      [`GET ${CONNECTORS_URL}`]: [{ cc_pair_id: 1, source: "file" }],
+      [`GET ${FEDERATED_URL}`]: [],
+      [`PATCH ${ONBOARDING_URL}`]: () => {
+        patches += 1;
+        return patches === 1
+          ? new Response(JSON.stringify({ detail: "down" }), { status: 500 })
+          : record({ step: "indexing" });
+      },
+    });
+    const user = setupUser();
+    render(<PlaygroundOnboardingGate />);
+
+    const retry = await screen.findByRole("button", { name: "Continue" });
+    await waitFor(() => expect(patches).toBe(1));
+    await waitFor(() => expect(retry).toBeEnabled());
+    await user.click(retry);
+
+    await waitFor(() => expect(patches).toBe(2));
   });
 });
