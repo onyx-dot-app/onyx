@@ -484,11 +484,13 @@ def _build_voice_model_upsert_requests(
     provider_name: str,
     recommendations: LLMRecommendations,
 ) -> list[ModelConfigurationUpsertRequest]:
-    """The voice models a seeded provider's voice row gets."""
+    """The voice models a seeded provider's voice row gets, all selected: the
+    catalog recommends none, and the row's first save makes its first speech
+    to text and text to speech models the tenant's speech defaults."""
     return [
         ModelConfigurationUpsertRequest(
             name=model_configuration.name,
-            is_visible=model_configuration.is_visible,
+            is_visible=True,
             supports_stt=model_configuration.supports_stt,
             supports_tts=model_configuration.supports_tts,
         )
@@ -528,11 +530,7 @@ def configure_default_api_keys(db_session: Session) -> None:
 
     has_set_default_provider = False
 
-    def _upsert(
-        request: LLMProviderUpsertRequest,
-        default_model: str | None,
-        fill_unset_voice_defaults: bool = True,
-    ) -> None:
+    def _upsert(request: LLMProviderUpsertRequest, default_model: str | None) -> None:
         """Create or update the provider. The first provider with a default
         model sets the tenant's chat default."""
         nonlocal has_set_default_provider
@@ -549,11 +547,7 @@ def configure_default_api_keys(db_session: Session) -> None:
                 )
             if existing:
                 request.id = existing.id
-            provider = upsert_llm_provider(
-                request,
-                db_session,
-                fill_unset_voice_defaults=fill_unset_voice_defaults,
-            )
+            provider = upsert_llm_provider(request, db_session)
             if not has_set_default_provider and default_model is not None:
                 set_role_model(
                     db_session=db_session,
@@ -583,8 +577,8 @@ def configure_default_api_keys(db_session: Session) -> None:
         )
         _upsert(openai_provider, default_model_name)
 
-        # The voice models go on a voice row of their own. They are connected
-        # but hold no speech default: the tenant's admin picks those.
+        # The voice models go on a voice row of their own. Its first save
+        # makes them the tenant's speech defaults.
         voice_models = _build_voice_model_upsert_requests(
             OPENAI_PROVIDER_NAME, recommendations
         )
@@ -599,7 +593,6 @@ def configure_default_api_keys(db_session: Session) -> None:
                     purpose=LLMProviderPurpose.VOICE,
                 ),
                 None,
-                fill_unset_voice_defaults=False,
             )
 
         # Create default image generation config using the OpenAI API key

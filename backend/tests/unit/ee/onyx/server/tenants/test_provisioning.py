@@ -192,9 +192,10 @@ def test_seeded_voice_models_go_on_their_own_row() -> None:
         voice = _build_voice_model_upsert_requests("openai", MagicMock())
 
     assert [m.name for m in chat] == ["gpt-chat"]
-    assert [(m.name, m.supports_stt, m.supports_tts) for m in voice] == [
-        ("whisper-1", True, False),
-        ("tts-1", False, True),
+    # All selected, so the voice row's first save sets the speech defaults.
+    assert [(m.name, m.supports_stt, m.supports_tts, m.is_visible) for m in voice] == [
+        ("whisper-1", True, False, True),
+        ("tts-1", False, True, True),
     ]
 
 
