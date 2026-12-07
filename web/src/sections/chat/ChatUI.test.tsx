@@ -691,37 +691,43 @@ test.each([
   }
 );
 
-test("reloaded regenerations show as versions of one answer", async () => {
-  const version = (nodeId: number, text: string): Message => ({
-    nodeId,
-    messageId: nodeId,
-    type: "assistant",
-    message: text,
-    files: [],
-    toolCall: null,
-    parentNodeId: 1,
-    // A saved answer names its model, regenerated or not.
-    modelDisplayName: "Test model",
-    isMultiModelResponse: false,
-    packets: [
-      {
-        placement: { turn_index: 0 },
-        obj: {
-          type: "message_start",
-          id: `answer-${nodeId}`,
-          final_documents: [],
-          content: text,
-        },
+// A saved answer names its model, regenerated or not.
+const savedAnswer = (
+  nodeId: number,
+  text: string,
+  modelDisplayName: string,
+  isMultiModelResponse: boolean
+): Message => ({
+  nodeId,
+  messageId: nodeId,
+  type: "assistant",
+  message: text,
+  files: [],
+  toolCall: null,
+  parentNodeId: 1,
+  modelDisplayName,
+  isMultiModelResponse,
+  packets: [
+    {
+      placement: { turn_index: 0 },
+      obj: {
+        type: "message_start",
+        id: `answer-${nodeId}`,
+        final_documents: [],
+        content: text,
       },
-      { placement: { turn_index: 0 }, obj: { type: "section_end" } },
-      { placement: { turn_index: 0 }, obj: { type: "stop" } },
-    ],
-  });
+    },
+    { placement: { turn_index: 0 }, obj: { type: "section_end" } },
+    { placement: { turn_index: 0 }, obj: { type: "stop" } },
+  ],
+});
+
+test("reloaded regenerations show as versions of one answer", async () => {
   useChatSessionStore.getState().updateSessionData("session", {
     messageTree: new Map<number, Message>([
       [1, { ...question, childrenNodeIds: [2, 3], latestChildNodeId: 3 }],
-      [2, version(2, "First version")],
-      [3, version(3, "Second version")],
+      [2, savedAnswer(2, "First version", "Test model", false)],
+      [3, savedAnswer(3, "Second version", "Test model", false)],
     ]),
   });
   render(<ChatUI {...props} />);
@@ -735,6 +741,23 @@ test("reloaded regenerations show as versions of one answer", async () => {
       "MessageSwitcher/container"
     )
   ).toHaveTextContent("2/2");
+});
+
+test("a regeneration under a multi-model turn shows as another panel", async () => {
+  useChatSessionStore.getState().updateSessionData("session", {
+    messageTree: new Map<number, Message>([
+      [1, { ...question, childrenNodeIds: [2, 3, 4], latestChildNodeId: 4 }],
+      [2, savedAnswer(2, "First answer", "Test model", true)],
+      [3, savedAnswer(3, "Other answer", "Other model", true)],
+      [4, savedAnswer(4, "Regenerated answer", "Test model", false)],
+    ]),
+  });
+  render(<ChatUI {...props} />);
+  await act(async () => {});
+
+  expect(screen.getByText("First answer")).toBeVisible();
+  expect(screen.getByText("Other answer")).toBeVisible();
+  expect(screen.getByText("Regenerated answer")).toBeVisible();
 });
 
 test("a sent message offers Edit only while the chat is idle", () => {

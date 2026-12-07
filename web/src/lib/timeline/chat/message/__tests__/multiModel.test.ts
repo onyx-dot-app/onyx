@@ -97,6 +97,29 @@ describe("getMultiModelChildren", () => {
     regenerated.forEach((r) => tree.set(r.nodeId, r));
     expect(getMultiModelChildren(userMessage, tree)).toBeNull();
   });
+
+  it("keeps an unmarked regeneration of a multi-model turn as a panel", () => {
+    const tree = new Map<number, Message>();
+    const { userMessage, responses } = buildTurn(tree, [
+      "gpt-6-sol",
+      "claude-opus-5",
+    ]);
+    const regenerated = buildMessage({
+      type: "assistant",
+      parentNodeId: userMessage.nodeId,
+      overridden_model: "gpt-6-sol",
+      modelDisplayName: "gpt-6-sol",
+    });
+    userMessage.childrenNodeIds = [
+      ...(userMessage.childrenNodeIds ?? []),
+      regenerated.nodeId,
+    ];
+    tree.set(regenerated.nodeId, regenerated);
+    expect(getMultiModelChildren(userMessage, tree)).toEqual([
+      ...responses,
+      regenerated,
+    ]);
+  });
 });
 
 describe("getUnresolvedMultiModelTurn", () => {
