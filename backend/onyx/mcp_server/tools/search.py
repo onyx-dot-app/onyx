@@ -21,6 +21,7 @@ from onyx.configs.app_configs import (
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import Tag
 from onyx.mcp_server.api import mcp_server
+from onyx.mcp_server.models import QueryMetadataOutput, WebSearchOutput
 from onyx.mcp_server.utils import (
     AgentEntry,
     get_accessible_agents,
@@ -132,7 +133,9 @@ def _tool_error(payload: dict[str, Any]) -> ToolError:
 
 
 def _as_tool_result(payload: dict[str, Any]) -> ToolResult:
-    """Send the payload once, as text, instead of text plus structuredContent."""
+    """Send the payload once, as text, instead of text plus structuredContent.
+    For tools that return document or page text: each main client reads only
+    one of the two, but a client that forwards the whole result pays twice."""
     return ToolResult(content=pydantic_core.to_json(payload, fallback=str).decode())
 
 
@@ -530,7 +533,7 @@ async def query_metadata(
     chat_message_id: int | None = None,
     cited_only: bool | None = None,
     agent: str | None = None,
-) -> dict[str, Any]:
+) -> QueryMetadataOutput:
     """
     Exact counts and listings over the metadata of the user's Onyx knowledge
     base, and over the user's own Onyx chat history. Use it for questions that
@@ -656,7 +659,7 @@ async def query_metadata(
         if payload.is_error:
             raise _tool_error(_error_payload(payload.result))
         outcome = MCPToolCallStatus.SUCCESS
-        return {"result": payload.result}
+        return QueryMetadataOutput(result=payload.result)
     except ToolError:
         raise
     except Exception as err:
@@ -670,7 +673,7 @@ async def query_metadata(
 async def search_web(
     query: str,
     limit: int = 5,
-) -> dict[str, Any]:
+) -> WebSearchOutput:
     """
     Search the public internet for general knowledge, current events, and publicly available information.
     Use this tool for information that is publicly available on the web,
@@ -711,10 +714,7 @@ async def search_web(
         payload = WebSearchToolResponse.model_validate_json(response.content)
         outcome = MCPToolCallStatus.SUCCESS
         result_count = len(payload.results)
-        return {
-            "results": [result.model_dump(mode="json") for result in payload.results],
-            "query": query,
-        }
+        return WebSearchOutput(results=payload.results, query=query)
     except ToolError:
         raise
     except Exception as e:
@@ -735,7 +735,7 @@ async def search_web(
 @mcp_server.tool(title="Open web pages", annotations=_READ_ONLY_OPEN_WORLD)
 async def open_urls(
     urls: list[str],
-) -> dict[str, Any]:
+) -> ToolResult:
     """
     Retrieve the complete text content from specific web URLs.
     Use this tool when you need to access full content from known URLs,
@@ -777,9 +777,9 @@ async def open_urls(
             raise _tool_error(_error_payload(_extract_error_detail(response)))
         payload = OpenUrlsToolResponse.model_validate_json(response.content)
         outcome = MCPToolCallStatus.SUCCESS
-        return {
-            "results": [result.model_dump(mode="json") for result in payload.results],
-        }
+        return _as_tool_result(
+            {"results": [result.model_dump(mode="json") for result in payload.results]}
+        )
     except ToolError:
         raise
     except Exception as err:

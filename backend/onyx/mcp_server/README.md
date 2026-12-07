@@ -144,13 +144,13 @@ Pass `retrieval_only` to skip every LLM step (query expansion, filter detection,
 Filter values resolve on the search call, so clients do not need a lookup call first. `agent`, `source_types` and `document_set_names` are all validated: a value that does not resolve returns an error naming close matches, or the available values when there are few of them, rather than being dropped. A non-blank `time_cutoff` that is not an ISO 8601 date or timestamp fails too; a blank one means no time filter. A dropped filter would return a wider result set that looks correctly scoped, so these fail instead.
 
 2. `search_web`
-Search the public internet for current events and general knowledge. Returns web search results with titles, URLs, and snippets.
+Search the public internet for current events and general knowledge. Returns web search results with titles, URLs, and snippets, with an output schema.
 
 3. `query_metadata`
-Exact counts and listings over the metadata of the user's accessible documents and over the user's own Onyx chat history (the chat `postgres_query` tool, through `POST /search/postgres-query`). Takes the same filters as that tool, plus `agent` to stay inside an agent's knowledge scope.
+Exact counts and listings over the metadata of the user's accessible documents and over the user's own Onyx chat history (the chat `postgres_query` tool, through `POST /search/postgres-query`). Takes the same filters as that tool, plus `agent` to stay inside an agent's knowledge scope. Returns `{"result": text}`, with an output schema.
 
 4. `open_urls`
-Retrieve the complete text content from specific web URLs. Useful for fetching full page content after finding relevant URLs via `search_web`.
+Retrieve the complete text content from specific web URLs. Useful for fetching full page content after finding relevant URLs via `search_web`. Like `search_indexed_documents`, the result is one JSON text block with no `structuredContent` copy, because it holds full page text.
 
 ### Resources
 
