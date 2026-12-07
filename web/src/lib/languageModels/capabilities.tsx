@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { Badge, Text, type BadgeProps } from "@opal/components";
+import { Badge, type BadgeProps } from "@opal/components";
 import { ContentIndent, Section } from "@opal/layouts";
 import type { RichStr } from "@opal/types";
 
@@ -69,46 +69,6 @@ export function CapabilityTags({ badges }: CapabilityTagsProps) {
       >
         {badges.map((badge) => (
           <Badge key={String(badge.title)} {...badge} />
-        ))}
-      </Section>
-    </ContentIndent>
-  );
-}
-
-export interface DefaultCapabilitiesProps {
-  /** The lead-in, e.g. "Contains default models for:". */
-  label: string | RichStr;
-  capabilities: Capability[];
-}
-
-/**
- * The line under a provider card's or model row's description that names
- * the capabilities it holds a default for. Renders nothing without one.
- */
-export function DefaultCapabilities({
-  label,
-  capabilities,
-}: DefaultCapabilitiesProps) {
-  if (capabilities.length === 0) return null;
-  const ordered = CAPABILITY_ORDER.filter((capability) =>
-    capabilities.includes(capability)
-  );
-  return (
-    <ContentIndent font="main-ui-action">
-      <Section
-        flexDirection="row"
-        justifyContent="start"
-        alignItems="center"
-        width="fit"
-        height="fit"
-        gap={1}
-        wrap
-      >
-        <Text font="secondary-body" color="text-03">
-          {label}
-        </Text>
-        {ordered.map((capability) => (
-          <CapabilityBadge key={capability} capability={capability} />
         ))}
       </Section>
     </ContentIndent>

@@ -6671,8 +6671,7 @@
         },
         "editButton": {
           "ariaLabel": "Editar {provider}"
-        },
-        "defaultsFor": "Proveedor predeterminado de:"
+        }
       },
       "toasts": {
         "providerDeleteFailed": "No se pudo eliminar el proveedor: {message}",

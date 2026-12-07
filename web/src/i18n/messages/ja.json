@@ -6671,8 +6671,7 @@
         },
         "editButton": {
           "ariaLabel": "{provider} を編集"
-        },
-        "defaultsFor": "次のデフォルトプロバイダー:"
+        }
       },
       "toasts": {
         "providerDeleteFailed": "プロバイダーを削除できませんでした：{message}",

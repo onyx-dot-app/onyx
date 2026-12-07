@@ -6671,8 +6671,7 @@
         },
         "editButton": {
           "ariaLabel": "编辑 {provider}"
-        },
-        "defaultsFor": "以下用途的默认提供商："
+        }
       },
       "toasts": {
         "providerDeleteFailed": "删除提供商失败：{message}",

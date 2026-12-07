@@ -6671,8 +6671,7 @@
         },
         "editButton": {
           "ariaLabel": "Edit {provider}"
-        },
-        "defaultsFor": "Default provider for:"
+        }
       },
       "toasts": {
         "providerDeleteFailed": "Failed to delete provider: {message}",

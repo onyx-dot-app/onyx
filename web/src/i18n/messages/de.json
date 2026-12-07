@@ -6671,8 +6671,7 @@
         },
         "editButton": {
           "ariaLabel": "{provider} bearbeiten"
-        },
-        "defaultsFor": "Standardanbieter für:"
+        }
       },
       "toasts": {
         "providerDeleteFailed": "Der Anbieter konnte nicht gelöscht werden: {message}",

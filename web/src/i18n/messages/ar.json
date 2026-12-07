@@ -6671,8 +6671,7 @@
         },
         "editButton": {
           "ariaLabel": "تعديل {provider}"
-        },
-        "defaultsFor": "المزوّد الافتراضي لـ:"
+        }
       },
       "toasts": {
         "providerDeleteFailed": "فشل حذف الموفر: {message}",

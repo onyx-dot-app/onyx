@@ -6671,8 +6671,7 @@
         },
         "editButton": {
           "ariaLabel": "{provider} 편집"
-        },
-        "defaultsFor": "다음의 기본 제공자:"
+        }
       },
       "toasts": {
         "providerDeleteFailed": "제공자를 삭제하지 못했습니다: {message}",
