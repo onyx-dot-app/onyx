@@ -2,6 +2,7 @@
 memories enter the prompt, the memory tool follows its setting, and the chat
 defaults reach the model factory."""
 
+import json
 from uuid import uuid4
 
 import pytest
@@ -141,3 +142,37 @@ def test_admin_memory_switch_overrides_user_preferences(
 
     assert recorder.enable_memory_tool == [False]
     assert MEMORY not in recorder.prompts[0]
+
+
+def _user_details(prompt: str) -> str:
+    """The system message with the user's details, including MEMORY.md."""
+    request = json.loads(prompt)
+    return next(
+        m["content"]
+        for m in request["messages"]
+        if m.get("role") == "system" and "MEMORY.md" in json.dumps(m)
+    )
+
+
+def test_a_memory_change_keeps_the_chat_prompt_prefix(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A memory change mid-chat must not rewrite the prompt before the
+    history, or the next turn misses the provider's prompt cache."""
+    user = make_test_user("chat_memory_prefix")
+    write_memory_file(user.id, MEMORY_INDEX_PATH, f"- {MEMORY}", None, db_session)
+    recorder = ChatTurnRecorder(monkeypatch)
+    chat = _chat(db_session, user)
+
+    _send(chat, user)
+    write_memory_file(
+        user.id, MEMORY_INDEX_PATH, f"- {MEMORY}\n- Lives in Oslo", None, db_session
+    )
+    _send(chat, user)
+    _send(_chat(db_session, user), user)
+
+    first, second, new_chat = map(_user_details, recorder.prompts)
+    assert second == first
+    assert "Lives in Oslo" in new_chat

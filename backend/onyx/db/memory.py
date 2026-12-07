@@ -3,12 +3,14 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from uuid import UUID
 
+from pydantic import BaseModel
 from sqlalchemy import Sequence as DbSequence
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from onyx.auth.login_claims_capture import get_idp_profile
+from onyx.cache.factory import get_cache_backend
 from onyx.context.models import UserInfo, UserMemoryContext
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import FileRevisionSource, FileSetKind, SupportedLanguage
@@ -93,6 +95,41 @@ def get_memories(
         memory_index_revision=index_file.revision if index_file else None,
         memory_files=tuple(f.path for f in files if f.path != MEMORY_INDEX_PATH),
     )
+
+
+# How long a chat keeps the memory section it started with, after its last
+# turn: longer than any provider's prompt cache lifetime (at most 30 minutes).
+CHAT_MEMORY_PROMPT_TTL_SECONDS = 60 * 60
+
+
+class _ChatMemoryPrompt(BaseModel):
+    memory_index: str | None
+    memory_index_revision: int | None
+    memory_files: tuple[str, ...]
+
+
+def keep_chat_memory_prompt(
+    chat_session_id: UUID, memory: UserMemoryContext
+) -> UserMemoryContext:
+    """The chat's memory section as its first recent turn loaded it. A memory
+    change from this chat, another chat or a dream would otherwise rewrite the
+    prompt prefix before the history and miss the provider's prompt cache.
+    The model sees its own changes in the tool results, and the memory tool
+    refuses a write to a file that changed since the model saw it."""
+    cache = get_cache_backend()
+    key = f"chat_memory_prompt:{chat_session_id}"
+    cached = cache.get(key)
+    kept = (
+        _ChatMemoryPrompt.model_validate_json(cached)
+        if cached
+        else _ChatMemoryPrompt(
+            memory_index=memory.memory_index,
+            memory_index_revision=memory.memory_index_revision,
+            memory_files=memory.memory_files,
+        )
+    )
+    cache.set(key, kept.model_dump_json(), ex=CHAT_MEMORY_PROMPT_TTL_SECONDS)
+    return memory.model_copy(update=kept.model_dump())
 
 
 def list_memory_files(user_id: UUID, db_session: Session) -> Sequence[Memory]:
