@@ -176,21 +176,3 @@ def test_a_memory_change_keeps_the_chat_prompt_prefix(
     first, second, new_chat = map(_user_details, recorder.prompts)
     assert second == first
     assert "Lives in Oslo" in new_chat
-
-
-@pytest.mark.parametrize("admin_on", [True, False])
-def test_admin_search_switch_overrides_user_preferences(
-    db_session: Session,
-    make_test_user: MakeTestUser,
-    monkeypatch: pytest.MonkeyPatch,
-    admin_on: bool,
-) -> None:
-    user = make_test_user("chat_search_admin")
-    monkeypatch.setattr(
-        "onyx.chat.process_message.load_search_past_chats_enabled", lambda: admin_on
-    )
-    recorder = ChatTurnRecorder(monkeypatch)
-
-    _send(_chat(db_session, user), user)
-
-    assert ('"search_chats"' in recorder.prompts[0]) is admin_on

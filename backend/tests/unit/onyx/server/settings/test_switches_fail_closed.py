@@ -1,5 +1,5 @@
-"""The browser, memory and past-chat search stay off when the settings cannot
-be read: `Settings()` defaults each switch to True."""
+"""The browser and memory stay off when the settings cannot be read:
+`Settings()` defaults both switches to True."""
 
 from collections.abc import Callable
 
@@ -10,13 +10,11 @@ from onyx.server.settings.models import Settings
 from onyx.server.settings.store import (
     load_browser_enabled,
     load_memory_enabled,
-    load_search_past_chats_enabled,
 )
 
 SWITCHES: list[tuple[str, Callable[[], bool]]] = [
     ("browser_enabled", load_browser_enabled),
     ("memory_enabled", load_memory_enabled),
-    ("search_past_chats_enabled", load_search_past_chats_enabled),
 ]
 
 

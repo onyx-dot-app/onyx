@@ -165,7 +165,6 @@ from onyx.server.query_and_chat.token_limit import (
 from onyx.server.settings.store import (
     load_browser_enabled,
     load_memory_enabled,
-    load_search_past_chats_enabled,
 )
 from onyx.server.usage_limits import (
     check_llm_cost_limit_for_provider,
@@ -553,13 +552,10 @@ def prepare_chat_turn(
                     },
                 )
             preferences = fetch_user_preferences(user, db_session)
-            # The admin's switches override the user's.
+            # The admin's memory switch overrides the user's.
             memory_enabled = load_memory_enabled()
             use_memories = memory_enabled and preferences.use_memories
             enable_memory_tool = memory_enabled and preferences.enable_memory_tool
-            search_past_chats = (
-                load_search_past_chats_enabled() and preferences.search_past_chats
-            )
             selected_models = _select_models(
                 new_msg_req,
                 chat_session,
@@ -1120,7 +1116,7 @@ def prepare_chat_turn(
             user_memory_context=memory,
             use_memories=use_memories,
             enable_memory_tool=enable_memory_tool,
-            search_past_chats=search_past_chats,
+            search_past_chats=preferences.search_past_chats,
             has_chat_skills=bool(chat_skills),
             skip_clarification=skip_clarification,
             cache=get_cache_backend(),
