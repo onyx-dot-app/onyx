@@ -355,6 +355,7 @@ export default function ChatPreferencesSettings() {
 
   const settings = useSettings();
   const memoryEnabled = settings.memory_enabled ?? true;
+  const searchPastChatsEnabled = settings.search_past_chats_enabled ?? true;
   const { defaultText } = useLanguageModels();
   // The user's default as a configuration id; null means the global default.
   const defaultModelConfigId = user?.preferences?.default_model
@@ -557,67 +558,73 @@ export default function ChatPreferencesSettings() {
           )}
       </SettingsSection>
 
-      <SettingsSection title={t("memory.title")}>
-        {/* The admin's memory switch hides the user's memory controls. */}
-        {memoryEnabled && (
-          <>
+      {(memoryEnabled || searchPastChatsEnabled) && (
+        <SettingsSection title={t("memory.title")}>
+          {/* The admin's switches hide the user's matching controls. */}
+          {memoryEnabled && (
+            <>
+              <InputHorizontal
+                title={t("memory.referenceStoredMemories.title")}
+                description={t("memory.referenceStoredMemories.description", {
+                  appName: settings.appName,
+                })}
+                withLabel
+              >
+                <InputSwitch
+                  checked={personalizationValues.use_memories}
+                  onCheckedChange={(checked) => {
+                    toggleUseMemories(checked);
+                    void handleSavePersonalization({ use_memories: checked });
+                  }}
+                />
+              </InputHorizontal>
+              <InputHorizontal
+                title={t("memory.updateMemories.title")}
+                description={t("memory.updateMemories.description", {
+                  appName: settings.appName,
+                })}
+                withLabel
+              >
+                <InputSwitch
+                  checked={personalizationValues.enable_memory_tool}
+                  onCheckedChange={(checked) => {
+                    toggleEnableMemoryTool(checked);
+                    void handleSavePersonalization({
+                      enable_memory_tool: checked,
+                    });
+                  }}
+                />
+              </InputHorizontal>
+            </>
+          )}
+          {searchPastChatsEnabled && (
             <InputHorizontal
-              title={t("memory.referenceStoredMemories.title")}
-              description={t("memory.referenceStoredMemories.description", {
+              title={t("memory.searchPastChats.title")}
+              description={t("memory.searchPastChats.description", {
                 appName: settings.appName,
               })}
               withLabel
             >
               <InputSwitch
-                checked={personalizationValues.use_memories}
+                checked={personalizationValues.search_past_chats}
                 onCheckedChange={(checked) => {
-                  toggleUseMemories(checked);
-                  void handleSavePersonalization({ use_memories: checked });
-                }}
-              />
-            </InputHorizontal>
-            <InputHorizontal
-              title={t("memory.updateMemories.title")}
-              description={t("memory.updateMemories.description", {
-                appName: settings.appName,
-              })}
-              withLabel
-            >
-              <InputSwitch
-                checked={personalizationValues.enable_memory_tool}
-                onCheckedChange={(checked) => {
-                  toggleEnableMemoryTool(checked);
+                  toggleSearchPastChats(checked);
                   void handleSavePersonalization({
-                    enable_memory_tool: checked,
+                    search_past_chats: checked,
                   });
                 }}
               />
             </InputHorizontal>
-          </>
-        )}
-        <InputHorizontal
-          title={t("memory.searchPastChats.title")}
-          description={t("memory.searchPastChats.description", {
-            appName: settings.appName,
-          })}
-          withLabel
-        >
-          <InputSwitch
-            checked={personalizationValues.search_past_chats}
-            onCheckedChange={(checked) => {
-              toggleSearchPastChats(checked);
-              void handleSavePersonalization({ search_past_chats: checked });
-            }}
-          />
-        </InputHorizontal>
-
-        {memoryEnabled &&
-          (personalizationValues.use_memories ||
-            personalizationValues.enable_memory_tool ||
-            personalizationValues.memories.length > 0) && (
-            <Memories memories={personalizationValues.memories} />
           )}
-      </SettingsSection>
+
+          {memoryEnabled &&
+            (personalizationValues.use_memories ||
+              personalizationValues.enable_memory_tool ||
+              personalizationValues.memories.length > 0) && (
+              <Memories memories={personalizationValues.memories} />
+            )}
+        </SettingsSection>
+      )}
 
       <SettingsSection title={t("interactions.title")}>
         <InputHorizontal

@@ -79,6 +79,8 @@ export interface Settings {
   // Workspace-wide switch for user memory. Off, chats neither read nor
   // update memory, and the user settings hide memory.
   memory_enabled?: boolean;
+  // Workspace-wide switch for searching each user's own past chats.
+  search_past_chats_enabled?: boolean;
   // The chat browser is on and chat sandboxes exist on this deployment.
   chat_browser_available?: boolean;
 

@@ -1450,6 +1450,10 @@
       "memory": {
         "title": "Gedächtnis",
         "description": "Der Agent merkt sich Fakten über jeden Benutzer über Chats hinweg. Benutzer können jede Änderung sehen und rückgängig machen."
+      },
+      "searchPastChats": {
+        "title": "Frühere Chats durchsuchen",
+        "description": "Der Agent durchsucht die eigenen früheren Chats jedes Benutzers, wenn dieser nach seiner Vergangenheit fragt. Das funktioniert auch ohne Gedächtnis."
       }
     },
     "connector": {

@@ -176,18 +176,24 @@ describe("ChatPreferencesPage", () => {
     );
   });
 
-  test("the Memory switch turns memory off for everyone", async () => {
-    const user = setupUser();
-    render(<ChatPreferencesPage />);
+  test.each([
+    [/^Memory /, "memory_enabled"],
+    [/^Search Past Chats /, "search_past_chats_enabled"],
+  ])(
+    "the %s switch turns its feature off for everyone",
+    async (name, field) => {
+      const user = setupUser();
+      render(<ChatPreferencesPage />);
 
-    await user.click(screen.getByRole("switch", { name: /^Memory / }));
+      await user.click(screen.getByRole("switch", { name }));
 
-    await waitFor(() =>
-      expect(global.fetch).toHaveBeenCalledWith("/api/admin/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ memory_enabled: false }),
-      })
-    );
-  });
+      await waitFor(() =>
+        expect(global.fetch).toHaveBeenCalledWith("/api/admin/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ [field]: false }),
+        })
+      );
+    }
+  );
 });

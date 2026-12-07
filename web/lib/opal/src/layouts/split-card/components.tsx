@@ -13,7 +13,8 @@ interface SplitCardProps {
   minHeight?: number;
 }
 
-/** A bordered card in two panes: a narrow aside beside a wide main pane. */
+/** A bordered card in two panes: a narrow aside beside a wide main pane,
+ * stacked on small screens. */
 function SplitCard({ aside, children, minHeight }: SplitCardProps) {
   return (
     <Card border="solid" rounding={4} padding={0}>
@@ -23,6 +24,7 @@ function SplitCard({ aside, children, minHeight }: SplitCardProps) {
         height="auto"
         gap={0}
         minHeight={minHeight}
+        className="max-sm:flex-col"
       >
         <Section
           justifyContent="between"
@@ -31,7 +33,7 @@ function SplitCard({ aside, children, minHeight }: SplitCardProps) {
           height="auto"
           gap={1}
           padding={1}
-          className="basis-40 shrink-0 border-e border-border-01 max-sm:basis-32"
+          className="basis-40 shrink-0 border-e border-border-01 max-sm:max-h-40 max-sm:basis-auto max-sm:overflow-y-auto max-sm:border-e-0 max-sm:border-b"
         >
           {aside}
         </Section>

@@ -1450,6 +1450,10 @@
       "memory": {
         "title": "Memória",
         "description": "Permite que o agente lembre fatos sobre cada usuário entre chats. Os usuários podem ver e desfazer cada alteração."
+      },
+      "searchPastChats": {
+        "title": "Pesquisar conversas anteriores",
+        "description": "Permite que o agente pesquise as conversas anteriores de cada usuário quando ele pergunta sobre o próprio passado. Funciona sem memória."
       }
     },
     "connector": {
