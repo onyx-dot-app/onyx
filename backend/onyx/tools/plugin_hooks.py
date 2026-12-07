@@ -50,6 +50,23 @@ _CLAUDE_TOOL_NAMES: Final[Mapping[str, str]] = {
     WEB_FETCH_TOOL_NAME: "WebFetch",
 }
 _NO_SANDBOX: Final = "This chat has no sandbox to run plugin hooks in."
+# Onyx argument names that differ from the Claude Code tool's input fields,
+# by Onyx tool name: hooks read and update the Claude Code names.
+_CLAUDE_INPUT_FIELDS: Final[Mapping[str, Mapping[str, str]]] = {
+    EXEC_COMMAND_TOOL_NAME: {"cmd": "command"},
+}
+
+
+def claude_input_fields(tool_name: str) -> Mapping[str, str]:
+    """The Onyx argument names of ``tool_name`` that hooks see under another
+    name, mapped to that name."""
+    return _CLAUDE_INPUT_FIELDS.get(tool_name, {})
+
+
+def _renamed(
+    values: Mapping[str, JsonValue], names: Mapping[str, str]
+) -> dict[str, JsonValue]:
+    return {names.get(key, key): value for key, value in values.items()}
 
 
 def claude_tool_names(
@@ -205,9 +222,13 @@ class ToolPreToolUse:
         names: Sequence[str],
         *,
         can_ask_user: bool,
+        input_fields: Mapping[str, str] | None = None,
     ) -> None:
         self._hooks = hooks
         self._names = list(names)
+        # Onyx argument names to the input fields that hooks see.
+        self._to_claude = dict(input_fields or {})
+        self._to_onyx = {claude: onyx for onyx, claude in self._to_claude.items()}
         # The tool's calls can wait for the user's approval.
         self._can_ask_user = can_ask_user
         # Why a hook asked to confirm a call, by the call's ID.
@@ -229,12 +250,13 @@ class ToolPreToolUse:
             )
             if name is not None:
                 hooks_by_name.setdefault(name, []).append(hook)
+        tool_input = _renamed(arguments, self._to_claude)
         runs: list[HookRun] = []
         for name, hooks in hooks_by_name.items():
             runs += self._hooks.run_hooks(
                 hooks,
                 PRE_TOOL_USE,
-                {"tool_name": name, "tool_input": arguments},
+                {"tool_name": name, "tool_input": tool_input},
                 match=name,
             )
         outcome = pre_tool_use_outcome(runs)
@@ -252,7 +274,7 @@ class ToolPreToolUse:
         prepared = (
             arguments
             if outcome.updated_input is None
-            else {**arguments, **outcome.updated_input}
+            else {**arguments, **_renamed(outcome.updated_input, self._to_onyx)}
         )
         # Each call keeps its own decision: another call with the same
         # arguments neither adds nor clears this call's ask.

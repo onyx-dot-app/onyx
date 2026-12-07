@@ -305,3 +305,15 @@ def test_a_sandbox_that_cannot_start_fails_the_hooks_not_the_chat() -> None:
     (run,) = hooks.run("PreToolUse", {}, match="Bash")
     assert run.error == "Onyx could not start the sandbox for the hook: no docker"
     assert not run.blocks
+
+
+def test_the_shell_command_is_the_command_field_for_hooks() -> None:
+    hooks = _Hooks([_run(_decision("allow", updatedInput={"command": "ls -la"}))])
+    step = ToolPreToolUse(
+        hooks, ["Bash"], can_ask_user=False, input_fields={"cmd": "command"}
+    )
+    assert step({"cmd": "ls", "workdir": "/tmp"}, call_id="call") == {
+        "cmd": "ls -la",
+        "workdir": "/tmp",
+    }
+    assert hooks.payloads[0]["tool_input"] == {"command": "ls", "workdir": "/tmp"}

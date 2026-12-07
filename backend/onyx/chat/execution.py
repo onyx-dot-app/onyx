@@ -103,6 +103,7 @@ from onyx.tools.plugin_hooks import (
     PRE_TOOL_USE,
     ToolPreToolUse,
     TurnPluginHooks,
+    claude_input_fields,
     claude_tool_names,
 )
 from onyx.tools.tool_constructor import (
@@ -1281,7 +1282,10 @@ def _attach_plugin_hooks(
         )
         if names:
             tool.pre_tool_use = ToolPreToolUse(
-                turn_hooks, names, can_ask_user=tool.approval is not None
+                turn_hooks,
+                names,
+                can_ask_user=tool.approval is not None,
+                input_fields=claude_input_fields(tool.name),
             )
 
 
