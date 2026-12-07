@@ -10,10 +10,10 @@ import { expectElementScreenshot } from "@tests/e2e/utils/visualRegression";
  * Onboarding Flow E2E Tests
  *
  * Tests the 4 main user scenarios:
- * 1. Admin WITHOUT LLM providers -> Full onboarding, chat disabled
- * 2. Admin WITH LLM providers -> No full onboarding, chat enabled
- * 3. Non-admin WITHOUT LLM providers -> NonAdminStep name prompt, chat disabled
- * 4. Non-admin WITH LLM providers -> NonAdminStep name prompt, chat enabled
+ * 1. Admin WITHOUT LLM providers -> Admin onboarding, chat disabled
+ * 2. Admin WITH LLM providers, no name -> Admin onboarding, chat enabled
+ * 3. Non-admin WITHOUT LLM providers -> Member onboarding, chat disabled
+ * 4. Non-admin WITH LLM providers -> Member onboarding, chat enabled
  *
  * Marked @exclusive because scenarios 1 & 3 delete all LLM providers.
  */
@@ -159,7 +159,7 @@ test.describe("Onboarding Flow @exclusive", () => {
       try {
         // The user arrives after the first render
         const loaderTop = await namePromptPage.gotoBeforeUserLoads();
-        await expect(namePromptPage.namePrompt).toBeVisible();
+        await expect(namePromptPage.onboardingHeader).toBeVisible();
         const freshTop = await namePromptPage.composer.settledInputTop();
         // The input replaces its placeholder in place
         expect(Math.abs(freshTop - loaderTop)).toBeLessThanOrEqual(2);
@@ -167,7 +167,7 @@ test.describe("Onboarding Flow @exclusive", () => {
         await namePromptPage.gotoChat(sessionId);
         // From the chat's layout, where the bottom row is empty
         await new AppSidebarPage(page).newSession();
-        await expect(namePromptPage.namePrompt).toBeVisible();
+        await expect(namePromptPage.onboardingHeader).toBeVisible();
         await expect
           .poll(async () =>
             Math.abs((await namePromptPage.composer.inputTop()) - freshTop)
@@ -211,30 +211,15 @@ test.describe("Onboarding Flow @exclusive", () => {
       await createFreshAdmin(page);
     });
 
-    test("does not show full onboarding flow", async ({ page }) => {
+    test("shows the onboarding flow when name not set", async ({ page }) => {
       await page.goto("/app");
       await page.waitForLoadState("networkidle");
 
+      const onboarding = new OnboardingNamePromptPage(page);
+      await expect(onboarding.onboardingFlow).toBeVisible({ timeout: 15000 });
       await expect(
-        page.locator('[aria-label="onboarding-flow"]')
-      ).not.toBeVisible({ timeout: 5000 });
-    });
-
-    test("shows name prompt (NonAdminStep) when name not set", async ({
-      page,
-    }) => {
-      await page.goto("/app");
-      await page.waitForLoadState("networkidle");
-
-      const namePrompt = page.locator('[aria-label="non-admin-name-prompt"]');
-      await expect(namePrompt).toBeVisible({ timeout: 15000 });
-      await expect(
-        namePrompt.getByRole("button", { name: "Save" })
+        onboarding.onboardingHeader.getByRole("button", { name: "Next" })
       ).toBeVisible();
-
-      await expectElementScreenshot(namePrompt, {
-        name: "onboarding-admin-name-prompt",
-      });
     });
 
     test("chat input bar is enabled", async ({ page }) => {
@@ -273,23 +258,23 @@ test.describe("Onboarding Flow @exclusive", () => {
       await adminClient.ensurePublicProvider();
     });
 
-    test("shows NonAdminStep name prompt", async ({ page }) => {
+    test("shows the member onboarding flow", async ({ page }) => {
       // loginAsRandomUser already navigates to /app
-      const namePrompt = page.locator('[aria-label="non-admin-name-prompt"]');
-      await expect(namePrompt).toBeVisible({ timeout: 15000 });
-      await expect(
-        namePrompt.getByRole("button", { name: "Save" })
-      ).toBeVisible();
-
-      await expectElementScreenshot(namePrompt, {
-        name: "onboarding-nonadmin-name-prompt",
-      });
+      const onboarding = new OnboardingNamePromptPage(page);
+      await expect(onboarding.onboardingFlow).toBeVisible({ timeout: 15000 });
     });
 
-    test("does NOT show full onboarding flow", async ({ page }) => {
+    test("skips the workspace steps", async ({ page }) => {
+      const onboarding = new OnboardingNamePromptPage(page);
+      await expect(onboarding.onboardingHeader).toBeVisible({ timeout: 15000 });
+      await onboarding.enterFullName("Test User");
+
+      // The name step leads straight to the last step.
       await expect(
-        page.locator('[aria-label="onboarding-flow"]')
-      ).not.toBeVisible({ timeout: 5000 });
+        onboarding.onboardingHeader.getByRole("button", {
+          name: "Finish Setup",
+        })
+      ).toBeVisible({ timeout: 10000 });
       await expect(
         page.locator('[aria-label="onboarding-llm-step"]')
       ).not.toBeVisible();
@@ -310,23 +295,6 @@ test.describe("Onboarding Flow @exclusive", () => {
         "true"
       );
     });
-
-    test("can save name and see confirmation", async ({ page }) => {
-      const namePrompt = page.locator('[aria-label="non-admin-name-prompt"]');
-      await expect(namePrompt).toBeVisible({ timeout: 15000 });
-
-      await namePrompt.getByPlaceholder("Your name").fill("Test User");
-      await namePrompt.getByRole("button", { name: "Save" }).click();
-
-      const confirmation = page.locator(
-        '[aria-label="non-admin-confirmation"]'
-      );
-      await expect(confirmation).toBeVisible({ timeout: 10000 });
-
-      await expectElementScreenshot(confirmation, {
-        name: "onboarding-nonadmin-confirmation",
-      });
-    });
   });
 
   test.describe("Scenario 4: Non-admin WITH LLM providers", () => {
@@ -341,10 +309,10 @@ test.describe("Onboarding Flow @exclusive", () => {
       await createFreshUser(page);
     });
 
-    test("shows name prompt when name not set", async ({ page }) => {
+    test("shows the onboarding flow when name not set", async ({ page }) => {
       // loginAsRandomUser already navigates to /app
-      const namePrompt = page.locator('[aria-label="non-admin-name-prompt"]');
-      await expect(namePrompt).toBeVisible({ timeout: 15000 });
+      const onboarding = new OnboardingNamePromptPage(page);
+      await expect(onboarding.onboardingFlow).toBeVisible({ timeout: 15000 });
     });
 
     test("chat input bar is enabled", async ({ page }) => {
@@ -359,34 +327,21 @@ test.describe("Onboarding Flow @exclusive", () => {
       ).toHaveCount(0);
     });
 
-    test("after setting name, shows confirmation then no onboarding UI", async ({
+    test("after setting name and finishing, shows no onboarding UI", async ({
       page,
     }) => {
       const onboarding = new OnboardingNamePromptPage(page);
-      const { namePrompt, confirmation } = onboarding;
-      await expect(namePrompt).toBeVisible({ timeout: 15000 });
+      await expect(onboarding.onboardingHeader).toBeVisible({ timeout: 15000 });
 
-      await namePrompt.getByPlaceholder("Your name").fill("E2E User");
-      await namePrompt.getByRole("button", { name: "Save" }).click();
+      await onboarding.enterFullName("E2E User");
+      await onboarding.finishOnboarding();
 
-      await expect(confirmation).toBeVisible({ timeout: 10000 });
-
-      await expectElementScreenshot(confirmation, {
-        name: "onboarding-nonadmin-with-llm-confirmation",
-      });
-
-      await confirmation.getByRole("button").first().click();
-      await expect(namePrompt).not.toBeVisible({ timeout: 5000 });
-      await expect(confirmation).not.toBeVisible();
-
-      // The name is saved as the preferred name, so a page load keeps it.
-      // A user without a full name gets it as the full name too, which admin
-      // views and search show.
-      const personalization = await onboarding.fetchPersonalization();
-      expect(personalization.preferred_name).toBe("E2E User");
-      expect(personalization.name).toBe("E2E User");
+      // The name step saves the full name, so a page load keeps it.
+      await expect
+        .poll(async () => (await onboarding.fetchPersonalization()).name)
+        .toBe("E2E User");
       await onboarding.reload();
-      await expect(namePrompt).not.toBeVisible();
+      await expect(onboarding.onboardingFlow).not.toBeVisible();
     });
   });
 });

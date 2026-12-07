@@ -22,7 +22,6 @@ from onyx.configs.constants import MessageType
 from onyx.db.engine.sql_engine import SYNC_DB_API, build_connection_string
 from onyx.db.enums import QuestionAnsweredVia, QuestionOutcome
 from onyx.db.models import (
-    ChatMessage,
     ChatResponseCheckpoint,
     ChatSession,
     QuestionRequest,
@@ -95,17 +94,17 @@ def test_saved_answers_name_their_options_in_a_list(engine: Engine) -> None:
         chat = ChatSession()
         session.add(chat)
         session.flush()
-        message = ChatMessage(
-            chat_session_id=chat.id,
-            message="",
-            token_count=0,
-            message_type=MessageType.ASSISTANT,
-        )
-        session.add(message)
-        session.flush()
+        # Plain SQL: the model has columns that later revisions add.
+        message_id = session.execute(
+            text(
+                "INSERT INTO chat_message (chat_session_id, message, token_count, "
+                "message_type) VALUES (:chat, '', 0, :type) RETURNING id"
+            ),
+            {"chat": chat.id, "type": MessageType.ASSISTANT.name},
+        ).scalar_one()
         call = ToolCall(
             chat_session_id=chat.id,
-            parent_chat_message_id=message.id,
+            parent_chat_message_id=message_id,
             turn_number=0,
             tool_call_id="call_ask",
             tool_call_arguments={"questions": [QUESTION]},
@@ -113,7 +112,7 @@ def test_saved_answers_name_their_options_in_a_list(engine: Engine) -> None:
         )
         session.add(call)
         session.flush()
-        chat_id, message_id, call_id = chat.id, message.id, call.id
+        chat_id, call_id = chat.id, call.id
         session.commit()
     try:
         details = {

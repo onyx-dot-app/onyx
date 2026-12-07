@@ -32,15 +32,12 @@ def store_product_gating(tenant_id: str, application_status: ApplicationStatus) 
         # Shares the settings write lock so a concurrent settings writer cannot
         # merge onto a stale snapshot and drop application_status.
         with settings_write_lock():
-            settings = load_settings()
+            settings = load_settings(raise_on_error=True)
             settings.application_status = application_status
             store_settings(settings)
 
         # Store gated tenant information in the cache
         update_tenant_gating(tenant_id, application_status)
-    except Exception:
-        logger.exception("Failed to gate product")
-        raise
     finally:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 

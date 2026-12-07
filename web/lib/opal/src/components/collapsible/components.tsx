@@ -16,6 +16,7 @@ import { Fold } from "@opal/components/fold/components";
 import { SvgExpand, SvgFold } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 interface CollapsibleProps {
   title: string | RichStr;
@@ -74,6 +75,7 @@ function CollapsibleSectionLayout({
   rightChildren,
   children,
 }: CollapsibleSectionLayoutProps) {
+  const ancestorDims = useAncestorDims();
   const { open, disabled } = useCollapsibleContext("Section");
   // The body renders from the first open and then stays mounted, so a closed
   // section does no work until it is opened and later closes still animate.
@@ -84,7 +86,7 @@ function CollapsibleSectionLayout({
     <div
       className="opal-collapsible"
       data-state={open ? "open" : "closed"}
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
     >
       <CollapsibleHeader name={title} rightChildren={rightChildren}>
         <Content
@@ -149,11 +151,12 @@ function CollapsibleRoot({ children, ...props }: CollapsibleRootProps) {
 
 /** The root's element, with the state as data attributes. */
 function CollapsibleRootElement({ children }: { children?: React.ReactNode }) {
+  const ancestorDims = useAncestorDims();
   const { open, disabled } = useCollapsibleContext("Root");
   return (
     <div
       data-state={open ? "open" : "closed"}
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
     >
       {children}
     </div>
@@ -198,6 +201,7 @@ function CollapsibleTrigger({
   onClickCapture,
   ...props
 }: CollapsibleTriggerProps) {
+  const ancestorDims = useAncestorDims();
   const { open, disabled, toggle, contentId } =
     useCollapsibleContext("Trigger");
   const Component = asChild ? Slot : "button";
@@ -212,7 +216,7 @@ function CollapsibleTrigger({
       aria-expanded={open}
       aria-controls={contentId}
       data-state={open ? "open" : "closed"}
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
       // A disabled native button gets no clicks. Another element does, so
       // the click stops here, before any handler on it or its child runs.
       onClickCapture={(event: React.MouseEvent<HTMLButtonElement>) => {
@@ -281,6 +285,7 @@ function CollapsibleHeader({
   foldLabel,
   hover = "button",
 }: CollapsibleHeaderProps) {
+  const ancestorDims = useAncestorDims();
   const strings = useOpalStrings();
   const { open, disabled, toggle, contentId } = useCollapsibleContext("Header");
   const [hovered, setHovered] = useState(false);
@@ -305,7 +310,7 @@ function CollapsibleHeader({
     <div
       role="presentation"
       className="opal-collapsible-header"
-      data-disabled={disabled || undefined}
+      data-disabled={(disabled && !ancestorDims) || undefined}
       data-hover={hover}
       onClick={toggle}
       onPointerEnter={() => setHovered(true)}

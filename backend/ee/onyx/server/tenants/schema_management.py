@@ -21,7 +21,7 @@ from onyx.db.engine.shard_registry import (
 )
 from onyx.db.engine.shard_routing import get_engine_for_tenant, get_shard_for_tenant
 from onyx.db.engine.sql_engine import build_connection_string
-from onyx.db.engine.tenant_utils import validate_tenant_id
+from onyx.db.engine.tenant_utils import tenant_schema_exists, validate_tenant_id
 
 logger = logging.getLogger(__name__)
 
@@ -110,22 +110,13 @@ def build_tenant_schema(tenant_id: str) -> None:
 
 
 def create_schema_if_not_exists(tenant_id: str) -> bool:
+    if tenant_schema_exists(tenant_id):
+        return False
     with Session(get_engine_for_tenant(tenant_id)) as db_session:
         with db_session.begin():
             # db-ops-outside-db: allow schema DDL, not a table query
-            result = db_session.execute(
-                text(
-                    "SELECT schema_name FROM information_schema.schemata WHERE schema_name = :schema_name"
-                ),
-                {"schema_name": tenant_id},
-            )
-            schema_exists = result.scalar() is not None
-            if not schema_exists:
-                stmt = CreateSchema(tenant_id)
-                # db-ops-outside-db: allow schema DDL, not a table query
-                db_session.execute(stmt)
-                return True
-            return False
+            db_session.execute(CreateSchema(tenant_id))
+    return True
 
 
 def drop_schema(tenant_id: str) -> None:

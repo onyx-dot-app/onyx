@@ -81,6 +81,8 @@ def search_flow_classification(
             db_session=db_session,
             tenant_id=get_current_tenant_id(),
             llm_provider_api_key=llm.config.api_key,
+            provider=llm.config.model_provider,
+            custom_config=llm.config.custom_config,
         )
 
     try:
@@ -158,6 +160,8 @@ def handle_send_search_message(
                 db_session=db_session,
                 tenant_id=get_current_tenant_id(),
                 llm_provider_api_key=primary_llm.config.api_key,
+                provider=primary_llm.config.model_provider,
+                custom_config=primary_llm.config.custom_config,
             )
     if run_selection and primary_llm is not None:
         selection_fallback = primary_llm
@@ -170,6 +174,8 @@ def handle_send_search_message(
                         db_session=db_session,
                         tenant_id=get_current_tenant_id(),
                         llm_provider_api_key=selection_llm.config.api_key,
+                        provider=selection_llm.config.model_provider,
+                        custom_config=selection_llm.config.custom_config,
                     )
             return selection_llm
 
