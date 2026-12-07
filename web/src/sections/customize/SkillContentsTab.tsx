@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useTranslations } from "next-intl";
-import { Button, MessageCard, Text } from "@opal/components";
+import { useFormatter, useTranslations } from "next-intl";
+import { Button, Dropdown, MessageCard, Text } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
-import { SvgEdit } from "@opal/icons";
+import { SvgChevronDown, SvgDownload, SvgEdit } from "@opal/icons";
 import {
   composeSkillMarkdown,
   parseSkillMarkdown,
 } from "@/lib/customize/skillMarkdown";
 import {
+  downloadPluginVersion,
   isSkillVersionStale,
   patchPlugin,
   removePluginFile,
@@ -17,7 +18,11 @@ import {
 } from "@/lib/skills/api";
 import type { PreparedSkillFilesUpload } from "@/lib/skills/bundleUpload";
 import { useSkillLimitCopy } from "@/lib/skills/hooks";
-import type { SkillBundleFile, SkillEditableDetail } from "@/lib/skills/types";
+import type {
+  SkillBundleFile,
+  SkillEditableDetail,
+  SkillVersion,
+} from "@/lib/skills/types";
 import { type InstructionsDisplayMode } from "@/sections/skills/InstructionsDisplayModeToggle";
 import SkillBundleEditor, {
   bundleFiles,
@@ -42,6 +47,11 @@ interface SkillContentsTabProps {
   confirmLeave: (leave: () => void) => void;
   /** Reloads the skill; resolves to whether the newest version loaded. */
   onSaved: () => Promise<boolean>;
+  /** Every version, for the picker; undefined for a user who may not edit. */
+  versions?: readonly SkillVersion[];
+  /** The version on show: an older one is read-only. */
+  shownVersionId?: string | null;
+  onVersionChange?: (versionId: string) => void;
 }
 
 /** What the user started from: each save step is based on `versionId`, so a
@@ -81,11 +91,15 @@ export default function SkillContentsTab({
   onDirtyChange,
   confirmLeave,
   onSaved,
+  versions,
+  shownVersionId = null,
+  onVersionChange,
 }: SkillContentsTabProps) {
   const t = useTranslations("customize.skillPage.contents");
   const skillCopy = useTranslations("skills");
   const versionsCopy = useTranslations("skills.modals.versions");
   const { describeError } = useSkillLimitCopy();
+  const format = useFormatter();
   // Unset: the source while editing, the rendered text otherwise.
   const [chosenMode, setMode] = useState<InstructionsDisplayMode | null>(null);
   const mode = chosenMode ?? (editing ? "raw" : "rendered");
@@ -126,6 +140,18 @@ export default function SkillContentsTab({
   }, [dirty, onDirtyChange]);
 
   const listed = bundleFiles(files ?? [], added, removed);
+  // The current view follows the loaded detail, not a list that may still
+  // be revalidating after a save.
+  const shownVersion = versions?.find(
+    (version) => version.id === (shownVersionId ?? detail?.current_version_id)
+  );
+  const viewingOlder = shownVersionId !== null;
+
+  function versionName(version: SkillVersion): string {
+    return version.id === detail?.current_version_id
+      ? t("currentVersion", { number: version.version_number })
+      : versionsCopy("versionLabel", { number: version.version_number });
+  }
   const preview = editing
     ? (() => {
         const parsed = parseSkillMarkdown(text);
@@ -262,56 +288,111 @@ export default function SkillContentsTab({
 
   return (
     <Section gap={2} alignItems="stretch" height="auto">
-      <Section
-        flexDirection="row"
-        justifyContent="between"
-        alignItems="center"
-        height="auto"
-        gap={1}
-      >
-        <Text font="main-ui-action" color="text-04">
-          {versionNumber === null
-            ? name
-            : t("version", { name, version: versionNumber })}
-        </Text>
-        {detail &&
-          !locked &&
-          (editing ? (
-            <Section
-              flexDirection="row"
-              justifyContent="end"
-              width="auto"
-              height="auto"
-              gap={0.5}
-            >
-              <Button
-                prominence="secondary"
-                disabled={saving}
-                onClick={() => confirmLeave(stopEditing)}
-              >
-                {t("cancel")}
-              </Button>
-              <Button
-                disabled={!dirty || saving || preparing || stale}
-                onClick={() => void save()}
-              >
-                {saving ? t("saving") : t("saveVersion")}
-              </Button>
-            </Section>
+      {detail && (
+        <Section
+          flexDirection="row"
+          justifyContent="between"
+          alignItems="center"
+          height="auto"
+          gap={1}
+        >
+          {versions && shownVersion && onVersionChange && !editing ? (
+            <Dropdown align="start" width={60}>
+              <Dropdown.Trigger asChild>
+                <Button
+                  prominence="secondary"
+                  rightIcon={SvgChevronDown}
+                  aria-label={t("versionPicker")}
+                >
+                  {versionName(shownVersion)}
+                </Button>
+              </Dropdown.Trigger>
+              <Dropdown.Data
+                label={t("versionPicker")}
+                items={versions.map((version) => ({
+                  kind: "option" as const,
+                  value: version.id,
+                  title: versionName(version),
+                  description: format.dateTime(new Date(version.created_at), {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  }),
+                  info:
+                    version.review_status === "published"
+                      ? versionsCopy("status.published")
+                      : version.review_status === "pending"
+                        ? versionsCopy("status.pending")
+                        : undefined,
+                }))}
+                value={shownVersion.id}
+                onSelect={(option) => onVersionChange(option.value)}
+              />
+            </Dropdown>
           ) : (
-            <Button
-              prominence="secondary"
-              icon={SvgEdit}
-              onClick={startEditing}
-            >
-              {t("edit")}
-            </Button>
-          ))}
-      </Section>
+            <Text font="main-ui-action" color="text-04">
+              {versionNumber === null
+                ? ""
+                : t("currentVersion", { number: versionNumber })}
+            </Text>
+          )}
+          <Section
+            flexDirection="row"
+            justifyContent="end"
+            width="auto"
+            height="auto"
+            gap={0.5}
+          >
+            {shownVersion && !editing && (
+              <Button
+                prominence="tertiary"
+                icon={SvgDownload}
+                aria-label={t("download")}
+                tooltip={t("download")}
+                onClick={() =>
+                  downloadPluginVersion(detail.id, name, shownVersion)
+                }
+              />
+            )}
+            {!locked &&
+              !viewingOlder &&
+              (editing ? (
+                <>
+                  <Button
+                    prominence="secondary"
+                    disabled={saving}
+                    onClick={() => confirmLeave(stopEditing)}
+                  >
+                    {t("cancel")}
+                  </Button>
+                  <Button
+                    disabled={!dirty || saving || preparing || stale}
+                    onClick={() => void save()}
+                  >
+                    {saving ? t("saving") : t("saveVersion")}
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  prominence="secondary"
+                  icon={SvgEdit}
+                  onClick={startEditing}
+                >
+                  {t("edit")}
+                </Button>
+              ))}
+          </Section>
+        </Section>
+      )}
 
       {locked && (
         <Text as="p" font="secondary-body" color="text-03">
           {versionsCopy("locked")}
+        </Text>
+      )}
+
+      {viewingOlder && shownVersion && (
+        <Text as="p" font="secondary-body" color="text-03">
+          {t("olderVersion", { number: shownVersion.version_number })}
         </Text>
       )}
 

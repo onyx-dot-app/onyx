@@ -20,22 +20,18 @@ import {
   CopyButton,
   Dropdown,
   InputPasswordTypeIn,
-  InputSingleSelect,
-  InputTypeIn,
   Text,
   useCreateModal,
 } from "@opal/components";
 import { useImageDropzone } from "@opal/hooks";
 import { useUser } from "@/providers/UserProvider";
-import { useSettings } from "@/lib/settings/hooks";
 import {
   buildUserProfileImageUrl,
   getUserAddressedName,
   getUserEmail,
 } from "@/lib/users/svc";
 import UserAvatar from "@/refresh-components/avatars/UserAvatar";
-import { WORK_ROLE_OPTIONS, WORK_ROLE_VALUES } from "@/lib/users/workRoles";
-import useUserPersonalization from "@/hooks/useUserPersonalization";
+import { ProfileFields } from "@/lib/users/components";
 import useChatSessions from "@/hooks/useChatSessions";
 import { useUnseenRuns } from "@/lib/chat/runStatus";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
@@ -43,9 +39,6 @@ import { deleteAllChatSessions } from "@/app/app/services/lib";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { ErrorResponseBody } from "@/lib/fetcher";
 import SettingsSection from "@/views/settings/SettingsSection";
-
-// Select value for "Other". It is never stored: the free-text role is.
-const OTHER_WORK_ROLE = "__other__";
 
 // Loaded on first use: it bundles the cropper.
 const ProfilePhotoCropModal = dynamic(
@@ -56,51 +49,9 @@ const ProfilePhotoCropModal = dynamic(
 const PROFILE_PHOTO_SIZE_PX = 40;
 const PROFILE_IMAGE_API = "/api/user/profile-image";
 
-interface BlurSaveTextFieldProps {
-  value: string;
-  /** The stored value. Blur saves only when `value` differs from it. */
-  savedValue: string;
-  placeholder: string;
-  onChange: (value: string) => void;
-  onSave: () => void;
-}
-
-/** A text field that saves on blur, and blurs on Enter. */
-function BlurSaveTextField({
-  value,
-  savedValue,
-  placeholder,
-  onChange,
-  onSave,
-}: BlurSaveTextFieldProps) {
-  return (
-    <InputTypeIn
-      placeholder={placeholder}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          e.currentTarget.blur();
-        }
-      }}
-      onBlur={() => {
-        if (value !== savedValue) onSave();
-      }}
-    />
-  );
-}
-
 export default function AccountSettings() {
   const t = useTranslations("settings");
-  const tProfile = useTranslations("profile");
-  const { appName } = useSettings();
-  const {
-    user,
-    isAdmin,
-    authTypeMetadata,
-    refreshUser,
-    updateUserPersonalization,
-  } = useUser();
+  const { user, isAdmin, authTypeMetadata, refreshUser } = useUser();
   const [isPhotoBusy, setIsPhotoBusy] = useState(false);
   const [isPhotoMenuOpen, setIsPhotoMenuOpen] = useState(false);
   // The picked photo, while the crop dialog is open.
@@ -110,23 +61,6 @@ export default function AccountSettings() {
   const [isDeleting, setIsDeleting] = useState(false);
   const deleteAllChatsModal = useCreateModal();
   const passwordModal = useCreateModal();
-
-  const {
-    personalizationValues,
-    updatePersonalizationField,
-    handleSavePersonalization,
-  } = useUserPersonalization(user, updateUserPersonalization, {
-    onError: () => toast.error(t("profile.toasts.updateFailed")),
-  });
-
-  const savedName = user?.personalization?.name ?? "";
-  const savedPreferredName = user?.personalization?.preferred_name ?? "";
-  const savedRole = user?.personalization?.role ?? "";
-  // "Other" picked before any text is typed.
-  const [otherRolePicked, setOtherRolePicked] = useState(false);
-  // A stored role outside the option list shows as "Other" with its text.
-  const isOtherRole =
-    otherRolePicked || (savedRole !== "" && !WORK_ROLE_VALUES.has(savedRole));
 
   const profileImageUrl = buildUserProfileImageUrl(user);
 
@@ -165,17 +99,6 @@ export default function AccountSettings() {
       },
       onImageRejected: () => toast.error(t("profile.photo.errors.invalidType")),
     });
-
-  function handleWorkRoleChange(value: string) {
-    if (value === OTHER_WORK_ROLE) {
-      setOtherRolePicked(true);
-      // The free-text field saves the role on blur.
-      updatePersonalizationField("role", "");
-      return;
-    }
-    setOtherRolePicked(false);
-    void handleSavePersonalization({ role: value });
-  }
 
   // TODO(auth-refresh): only passwordMinLength is enforced here; the remaining
   // constraints (max length, uppercase, lowercase, digit, special char) will be
@@ -473,100 +396,7 @@ export default function AccountSettings() {
               />
             </Dropdown>
           </InputHorizontal>
-          <InputHorizontal
-            title={t("profile.fullName.title")}
-            description={t("profile.fullName.description")}
-            center
-            withLabel
-            fillInput
-            responsive
-          >
-            <BlurSaveTextField
-              placeholder={t("profile.fullName.placeholder")}
-              value={personalizationValues.name}
-              savedValue={savedName}
-              onChange={(value) => updatePersonalizationField("name", value)}
-              onSave={() =>
-                void handleSavePersonalization({
-                  name: personalizationValues.name,
-                })
-              }
-            />
-          </InputHorizontal>
-          <InputHorizontal
-            title={t("profile.preferredName.title", { appName })}
-            description={t("profile.preferredName.description", { appName })}
-            center
-            withLabel
-            fillInput
-            responsive
-          >
-            <BlurSaveTextField
-              placeholder={t("profile.preferredName.placeholder")}
-              value={personalizationValues.preferred_name}
-              savedValue={savedPreferredName}
-              onChange={(value) =>
-                updatePersonalizationField("preferred_name", value)
-              }
-              onSave={() =>
-                void handleSavePersonalization({
-                  preferred_name: personalizationValues.preferred_name,
-                })
-              }
-            />
-          </InputHorizontal>
-          <InputHorizontal
-            title={t("profile.workRole.title")}
-            description={t("profile.workRole.description")}
-            center
-            withLabel
-            fillInput
-            responsive
-          >
-            <InputSingleSelect
-              value={
-                isOtherRole
-                  ? OTHER_WORK_ROLE
-                  : WORK_ROLE_VALUES.has(personalizationValues.role)
-                    ? personalizationValues.role
-                    : ""
-              }
-              onValueChange={handleWorkRoleChange}
-              placeholder={t("profile.workRole.placeholder")}
-              aria-label={t("profile.workRole.title")}
-              options={[
-                ...WORK_ROLE_OPTIONS.map((option) => ({
-                  value: option.value,
-                  title: tProfile(`workRole.${option.labelKey}.label`),
-                })),
-                {
-                  value: OTHER_WORK_ROLE,
-                  title: tProfile("workRole.other.label"),
-                },
-              ]}
-            />
-          </InputHorizontal>
-          {isOtherRole && (
-            <InputHorizontal
-              title={t("profile.workRole.other.title")}
-              center
-              withLabel
-              fillInput
-              responsive
-            >
-              <BlurSaveTextField
-                placeholder={t("profile.workRole.other.placeholder")}
-                value={personalizationValues.role}
-                savedValue={savedRole}
-                onChange={(value) => updatePersonalizationField("role", value)}
-                onSave={() =>
-                  void handleSavePersonalization({
-                    role: personalizationValues.role,
-                  })
-                }
-              />
-            </InputHorizontal>
-          )}
+          <ProfileFields />
           {user?.password_configured && (
             <InputHorizontal
               title={t("accounts.password.title")}

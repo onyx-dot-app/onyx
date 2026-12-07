@@ -1,7 +1,7 @@
 import "@testing-library/jest-dom";
 import type { RenderOptions } from "@testing-library/react";
 import type { ReactElement, ReactNode } from "react";
-import { TextEncoder, TextDecoder } from "util";
+import { TextEncoder, TextDecoder, format } from "util";
 
 // Tell React 18+ this is a test environment where act() is available
 // This suppresses "not configured to support act(...)" warnings
@@ -13,8 +13,9 @@ global.TextEncoder = TextEncoder as any;
 global.TextDecoder = TextDecoder as any;
 
 // Radix tooltips need a TooltipProvider, which the app mounts once at its
-// root. Every render gets one here; a test's own provider (e.g. with
-// delayDuration={0}) sits inside it and takes precedence.
+// root. Every render gets one here, with no open delay, so a hover opens the
+// tooltip inside the act() that wraps it instead of on a later timer. A
+// test's own provider sits inside it and takes precedence.
 jest.mock("@testing-library/react", () => {
   const actual = jest.requireActual<typeof import("@testing-library/react")>(
     "@testing-library/react"
@@ -23,12 +24,16 @@ jest.mock("@testing-library/react", () => {
   const { Provider } = jest.requireActual<
     typeof import("@radix-ui/react-tooltip")
   >("@radix-ui/react-tooltip");
+  type TooltipProviderProps =
+    import("@radix-ui/react-tooltip").TooltipProviderProps;
   function render(ui: ReactElement, options?: RenderOptions) {
     const Inner = options?.wrapper;
     function Wrapper({ children }: { children: ReactNode }) {
+      // SAFETY: children go in createElement's third argument.
+      const providerProps = { delayDuration: 0 } as TooltipProviderProps;
       return createElement(
         Provider,
-        null,
+        providerProps,
         Inner ? createElement(Inner, null, children) : children
       );
     }
@@ -48,21 +53,8 @@ jest.mock("next/navigation", () => ({
 
 // Only set up browser-specific mocks if we're in a jsdom environment
 if (typeof window !== "undefined") {
-  // Polyfill Headers, Request and Response for jsdom. `fetch` itself is
-  // replaced below.
-  jest.requireActual("whatwg-fetch");
-
-  // Tests never reach the network. An unmocked request fails at once and fails
-  // the test through the console guard below.
-  global.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const request = input instanceof Request ? input : null;
-    const method = init?.method ?? request?.method ?? "GET";
-    const url = request?.url ?? String(input);
-    console.error(
-      `Unmocked fetch: ${method} ${url}. Mock it, for example with jest.spyOn(global, "fetch").`
-    );
-    return Promise.reject(new TypeError("Network request failed"));
-  }) as typeof fetch;
+  // Request, Response and Headers for jsdom. fetch itself is replaced below.
+  require("whatwg-fetch");
 
   // Mock BroadcastChannel for JSDOM
   global.BroadcastChannel = class BroadcastChannel {
@@ -116,60 +108,107 @@ if (typeof window !== "undefined") {
   global.scrollTo = jest.fn();
 }
 
-// Console guard: a test fails when it writes an error or a warning that it does
-// not expect. A test that expects one mocks the console method, for example
-// `jest.spyOn(console, "error").mockImplementation(() => {})`.
-//
-// Radix UI's compose-refs package triggers state updates during component unmount
-// which causes React to emit "not configured to support act" warnings. This happens
-// because the updates occur in React's commit phase, outside of any act() boundary.
-// The IS_REACT_ACT_ENVIRONMENT flag doesn't help because jsdom's globalThis is set
-// up before our setup file runs.
-const SUPPRESSED_MESSAGES = [
+// Muted lines are not test output:
+// - Toasts log every message by design (see opal's toast store); tests assert
+//   toasts through the DOM.
+// - Radix's compose-refs updates state during unmount, in React's commit
+//   phase, so React reports that the environment does not support act().
+const MUTED_CONSOLE_MESSAGES = [
+  "[Toast]",
   "The current testing environment is not configured to support act",
 ] as const;
 
-// Every toast also goes to the console. Tests assert on the toast instead.
-const TOAST_PREFIX = "[Toast]";
-
+// A test fails when it writes to console.error or console.warn. Expected
+// output belongs in the test: spy on the console and assert the call.
 const unexpectedConsoleCalls: string[] = [];
+const consoleMethods = ["log", "info", "warn", "error"] as const;
+const consoleWrappers = new Map<
+  (typeof consoleMethods)[number],
+  (...args: unknown[]) => void
+>();
 
-function formatConsoleArgument(argument: unknown): string {
-  if (typeof argument === "string") return argument;
-  if (argument instanceof Error) return argument.stack ?? argument.message;
-  try {
-    return JSON.stringify(argument);
-  } catch {
-    return String(argument);
+for (const method of consoleMethods) {
+  const original = console[method];
+  const wrapper = (...args: unknown[]) => {
+    const first = typeof args[0] === "string" ? args[0] : "";
+    if (MUTED_CONSOLE_MESSAGES.some((message) => first.startsWith(message))) {
+      return;
+    }
+    if (method === "warn" || method === "error") {
+      unexpectedConsoleCalls.push(
+        `console.${method}: ${format(...args).split("\n")[0]}`
+      );
+    }
+    original.apply(console, args);
+  };
+  consoleWrappers.set(method, wrapper);
+  console[method] = wrapper;
+}
+
+// Each test starts with the guarded console, even when an earlier test failed
+// before it restored its spy. The earlier test's own teardown still runs
+// against its spy.
+beforeEach(() => {
+  for (const [method, wrapper] of consoleWrappers) console[method] = wrapper;
+});
+
+// Network access in a test is a missing mock. Each test mocks the requests
+// it makes (jest.spyOn(global, "fetch"), a jest.fn() fetch, or a mocked API
+// module); any other fetch or XMLHttpRequest fails the test.
+const unmockedRequests: string[] = [];
+
+function rejectUnmockedFetch(
+  input: RequestInfo | URL,
+  init?: RequestInit
+): Promise<Response> {
+  const [inputMethod, url] =
+    typeof input === "string"
+      ? ["GET", input]
+      : input instanceof URL
+        ? ["GET", input.href]
+        : [input.method, input.url];
+  const request = `${init?.method ?? inputMethod} ${url}`;
+  unmockedRequests.push(request);
+  return Promise.reject(new TypeError(`Unmocked fetch in test: ${request}`));
+}
+
+global.fetch = rejectUnmockedFetch;
+if (typeof window !== "undefined") {
+  window.fetch = rejectUnmockedFetch;
+
+  const xhrRequests = new WeakMap<XMLHttpRequest, string>();
+  const open = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (
+    this: XMLHttpRequest,
+    ...args: [string, string | URL, ...unknown[]]
+  ) {
+    xhrRequests.set(this, `${args[0]} ${String(args[1])}`);
+    Reflect.apply(open, this, args);
+  };
+  XMLHttpRequest.prototype.send = function (this: XMLHttpRequest) {
+    const request = xhrRequests.get(this) ?? "XMLHttpRequest";
+    unmockedRequests.push(request);
+    throw new TypeError(`Unmocked XMLHttpRequest in test: ${request}`);
+  };
+
+  // RTL registers its cleanup afterEach on import. Importing it here puts
+  // that cleanup first, so output during unmount counts for its own test.
+  require("@testing-library/react");
+}
+
+function failOnLeaks(): void {
+  const requests = unmockedRequests.splice(0);
+  const calls = unexpectedConsoleCalls.splice(0);
+  const problems = [
+    ...requests.map((request) => `unmocked request: ${request}`),
+    ...calls,
+  ];
+  if (problems.length > 0) {
+    throw new Error(
+      `The test made unmocked requests or wrote unexpected console output:\n${problems.join("\n")}`
+    );
   }
 }
 
-for (const method of ["error", "warn", "log", "info"] as const) {
-  const original = console[method];
-  console[method] = (...args: unknown[]) => {
-    const first = args[0];
-    if (typeof first === "string") {
-      if (first.startsWith(TOAST_PREFIX)) return;
-      if (SUPPRESSED_MESSAGES.some((message) => first.includes(message))) {
-        return;
-      }
-    }
-    if (method === "error" || method === "warn") {
-      unexpectedConsoleCalls.push(
-        `console.${method}: ${args.map(formatConsoleArgument).join(" ")}`
-      );
-    }
-    original.call(console, ...args);
-  };
-}
-
-afterEach(() => {
-  const calls = unexpectedConsoleCalls.splice(0);
-  if (calls.length === 0) return;
-  throw new Error(
-    [
-      "The test wrote unexpected console output. Fix the cause, or mock the console method if the test expects it.",
-      ...calls,
-    ].join("\n\n")
-  );
-});
+afterEach(failOnLeaks);
+afterAll(failOnLeaks);

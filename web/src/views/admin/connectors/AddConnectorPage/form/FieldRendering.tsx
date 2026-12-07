@@ -47,7 +47,10 @@ import {
   useFieldCheckError,
   useOptionsFinding,
 } from "@/lib/connectors/checks/hooks";
-import type { ListOption } from "@/lib/connectors/types/form";
+import type {
+  ListOption,
+  StringWithDescription,
+} from "@/lib/connectors/types/form";
 import { escapeMarkdown, markdown } from "@opal/utils";
 import { MICROSOFT_RU_PER_MINUTE_FIELD_NAME } from "@/lib/connectors/connectors";
 import MicrosoftRateBudgetNote from "@/views/admin/connectors/AddConnectorPage/form/MicrosoftRateBudgetNote";
@@ -573,9 +576,11 @@ export const RenderField: FC<RenderFieldProps> = ({
             options={[
               {
                 options: (field.options ?? []).map(
-                  (option: { name: string }) => ({
+                  (option: StringWithDescription) => ({
                     value: option.name,
                     title: option.name,
+                    disabled: option.disabled,
+                    tooltip: option.tooltip,
                   })
                 ),
               },

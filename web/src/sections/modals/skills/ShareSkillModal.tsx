@@ -164,6 +164,9 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
   });
   const sharingAllowed = useSharingAllowed();
   const publishAction = usePublishAction();
+  // The version of a publish request that waits for an admin.
+  const pendingVersion = loadedSkill?.pending_version_number ?? null;
+  const publishedVersion = loadedSkill?.published_version_number ?? null;
 
   const [draftState, setDraftState] = useState<SkillShareDraftState | null>(
     null
@@ -766,9 +769,11 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
             <ShareAccessRow
               icon={effectiveState.isPublic ? SvgOrganization : SvgLock}
               description={
-                effectiveState.isPublic
-                  ? t(`${shareCopy}.published.description`)
-                  : t("share.privateDescription")
+                !effectiveState.isPublic
+                  ? t("share.privateDescription")
+                  : publishAction === "review"
+                    ? t(`${shareCopy}.published.reviewDescription`)
+                    : t(`${shareCopy}.published.description`)
               }
               titleSlot={
                 <SharePermissionMenu
@@ -785,6 +790,24 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
                   showTriggerIcon={false}
                   value={effectiveState.isPublic ? "PUBLIC" : "PRIVATE"}
                 />
+              }
+            />
+          )}
+          {pendingVersion !== null && (
+            <MessageCard
+              variant="info"
+              outerPadding={1}
+              innerPadding={1}
+              title={t("share.pendingReview.title")}
+              description={
+                publishedVersion === null
+                  ? t("share.pendingReview.firstPublish", {
+                      number: pendingVersion,
+                    })
+                  : t("share.pendingReview.update", {
+                      number: pendingVersion,
+                      published: publishedVersion,
+                    })
               }
             />
           )}

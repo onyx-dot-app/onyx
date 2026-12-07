@@ -10,6 +10,7 @@ import type {
   InteractiveVariant,
   InteractiveProminence,
 } from "@onyx-ai/shared/contracts";
+import { useAncestorDims } from "@opal/core/disabled/context";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -113,6 +114,7 @@ function InteractiveStateless({
   passive,
   ...props
 }: InteractiveStatelessProps) {
+  const ancestorDims = useAncestorDims();
   const isDisabled = !!disabled;
 
   // onClick/href are always passed directly — Stateless is the outermost Slot,
@@ -129,7 +131,7 @@ function InteractiveStateless({
     "data-interactive-prominence": prominence,
     "data-passive": passive ? "true" : undefined,
     "data-interaction": interaction !== "rest" ? interaction : undefined,
-    "data-disabled": isDisabled ? "true" : undefined,
+    "data-disabled": isDisabled && !ancestorDims ? "true" : undefined,
     "aria-disabled": isDisabled || undefined,
   };
 

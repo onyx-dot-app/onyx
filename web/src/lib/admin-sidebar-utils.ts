@@ -19,11 +19,9 @@ export type { FeatureFlags } from "@/lib/admin-routes";
  * `sidebar.adminNav.items.<id>.label` message, resolved in `AdminSidebar`.
  */
 export type AdminNavItemId =
+  | "aiProviders"
   | "languageModels"
   | "webSearch"
-  | "imageGeneration"
-  | "voice"
-  | "decisionModels"
   | "chatPreferences"
   | "llmGateway"
   | "skills"
@@ -76,11 +74,9 @@ export const NAV_ITEM_IDS: Record<
   keyof typeof ADMIN_ROUTES,
   AdminNavItemId | null
 > = {
+  AI_PROVIDERS: "aiProviders",
   LLM_MODELS: "languageModels",
-  DECISION_MODELS: "decisionModels",
   WEB_SEARCH: "webSearch",
-  IMAGE_GENERATION: "imageGeneration",
-  VOICE: "voice",
   CHAT_PREFERENCES: "chatPreferences",
   LLM_GATEWAY: "llmGateway",
   SKILLS: "skills",

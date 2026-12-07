@@ -170,11 +170,39 @@
       "temperature": true,
       "tool_call": false
     },
+    "amazon/ergo-1.0": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.03,
+        "input": 1,
+        "output": 3
+      },
+      "family": "ergo",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Ergo 1.0",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-01",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "amazon/nova-2-lite-v1": {
       "attachment": true,
       "cost": {
-        "input": 0.3,
-        "output": 2.5
+        "input": 0.33,
+        "output": 2.75
       },
       "family": "nova-lite",
       "limit": {
@@ -636,6 +664,84 @@
         ]
       },
       "name": "Anthropic: Claude Haiku 5.5 (batch)",
+      "reasoning": true,
+      "structured_output": true,
+      "tool_call": true
+    },
+    "anthropic/claude-mythos-5": {
+      "cost": {
+        "cache_read": 1.0,
+        "cache_write": 12.5,
+        "input": 10.0,
+        "output": 50.0
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "file"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Anthropic: Claude Mythos 5",
+      "reasoning": true,
+      "structured_output": true,
+      "tool_call": true
+    },
+    "anthropic/claude-mythos-5.1": {
+      "cost": {
+        "cache_read": 0.25,
+        "cache_write": 12.5,
+        "input": 10.0,
+        "output": 50.0
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "file"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Anthropic: Claude Mythos 5.1",
+      "reasoning": true,
+      "structured_output": true,
+      "tool_call": true
+    },
+    "anthropic/claude-mythos-5.2": {
+      "cost": {
+        "cache_read": 0.19999999999999998,
+        "cache_write": 10.0,
+        "input": 8.0,
+        "output": 40.0
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "file"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Anthropic: Claude Mythos 5.2",
       "reasoning": true,
       "structured_output": true,
       "tool_call": true
@@ -1339,6 +1445,34 @@
       "structured_output": true,
       "tool_call": true
     },
+    "baidu/ernie-5.5-flash-preview": {
+      "attachment": false,
+      "cost": {
+        "cache_read": 0.028,
+        "input": 0.28,
+        "output": 1.13
+      },
+      "family": "ernie",
+      "limit": {
+        "context": 1024000,
+        "output": 921600
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "ERNIE-5.5-Flash-Preview",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-11-10",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "baidu/ernie-5.5-flash-preview:free": {
       "attachment": false,
       "cost": {
@@ -1644,10 +1778,10 @@
           "text"
         ]
       },
-      "name": "UI-TARS 7B ",
+      "name": "UI-TARS 1.5 7B",
       "open_weights": true,
       "reasoning": false,
-      "release_date": "2025-07-22",
+      "release_date": "2025-04-16",
       "structured_output": true,
       "temperature": true,
       "tool_call": false
@@ -1869,13 +2003,13 @@
     "deepseek/deepseek-chat": {
       "attachment": false,
       "cost": {
-        "input": 0.2574,
-        "output": 1.0287
+        "input": 0.32,
+        "output": 0.89
       },
       "family": "deepseek",
       "limit": {
         "context": 163840,
-        "output": 16000
+        "output": 16384
       },
       "modalities": {
         "input": [
@@ -1951,8 +2085,9 @@
     "deepseek/deepseek-r1-0528": {
       "attachment": false,
       "cost": {
+        "cache_read": 0.35,
         "input": 0.5,
-        "output": 2.18
+        "output": 2.15
       },
       "family": "deepseek-r",
       "limit": {
@@ -1984,7 +2119,7 @@
       "family": "deepseek",
       "limit": {
         "context": 163840,
-        "output": 147456
+        "output": 163840
       },
       "modalities": {
         "input": [
@@ -1994,7 +2129,7 @@
           "text"
         ]
       },
-      "name": "DeepSeek V3.1 Terminus",
+      "name": "DeepSeek-V3.1-Terminus",
       "open_weights": true,
       "reasoning": true,
       "release_date": "2025-09-22",
@@ -2005,14 +2140,14 @@
     "deepseek/deepseek-v3.2": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.13,
-        "input": 0.26,
-        "output": 0.38
+        "cache_read": 0.028,
+        "input": 0.28,
+        "output": 0.42
       },
       "family": "deepseek",
       "limit": {
         "context": 163840,
-        "output": 64000
+        "output": 65536
       },
       "modalities": {
         "input": [
@@ -2039,7 +2174,7 @@
       "family": "deepseek",
       "limit": {
         "context": 163840,
-        "output": 147456
+        "output": 163840
       },
       "modalities": {
         "input": [
@@ -2049,7 +2184,7 @@
           "text"
         ]
       },
-      "name": "DeepSeek V3.2 Exp",
+      "name": "DeepSeek-V3.2-Exp",
       "open_weights": true,
       "reasoning": true,
       "release_date": "2025-09-29",
@@ -2089,9 +2224,9 @@
     "deepseek/deepseek-v4-flash-0731": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.035,
-        "input": 0.0456,
-        "output": 0.27
+        "cache_read": 0.015,
+        "input": 0.06,
+        "output": 0.18
       },
       "family": "deepseek-flash",
       "limit": {
@@ -2170,7 +2305,7 @@
       "attachment": false,
       "cost": {
         "cache_read": 0.2,
-        "input": 0.888188,
+        "input": 0.89,
         "output": 1.5069
       },
       "family": "deepseek-pro",
@@ -2198,9 +2333,9 @@
     "deepseek/deepseek-v4-pro-0813": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.0999,
-        "input": 0.0999,
-        "output": 5
+        "cache_read": 0.3,
+        "input": 0.3,
+        "output": 4.4
       },
       "family": "deepseek-pro",
       "limit": {
@@ -2227,8 +2362,8 @@
       "attachment": true,
       "cost": {
         "cache_read": 0.018,
-        "input": 0.051,
-        "output": 0.567
+        "input": 0.0503,
+        "output": 0.48
       },
       "family": "deepseek-flash",
       "limit": {
@@ -2255,14 +2390,14 @@
     "deepseek/deepseek-v4.1-flash-1017": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.003,
-        "input": 0.15,
-        "output": 0.6
+        "cache_read": 0.001,
+        "input": 0.02,
+        "output": 0.2
       },
       "family": "deepseek-flash",
       "limit": {
         "context": 1048576,
-        "output": 393216
+        "output": 384000
       },
       "modalities": {
         "input": [
@@ -2303,6 +2438,35 @@
       "name": "DeepSeek: DeepSeek V4.1 Flash 1017 (batch)",
       "reasoning": true,
       "structured_output": true,
+      "tool_call": true
+    },
+    "deepseek/deepseek-v4.1-flash-1017:tee": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.006,
+        "input": 0.3,
+        "output": 1.2
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 384000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek V4.1 Flash 1017 (TEE)",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-17",
+      "structured_output": true,
+      "temperature": false,
       "tool_call": true
     },
     "deepseek/deepseek-v4.1-flash:batch": {
@@ -2382,7 +2546,7 @@
       "name": "Glimpse",
       "open_weights": false,
       "reasoning": true,
-      "release_date": "2026-10-17",
+      "release_date": "2026-10-16",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -3402,13 +3566,13 @@
     "google/gemini-4-argon": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.1,
-        "cache_write": 0.1875,
-        "image_input": 2e-06,
-        "input": 2,
-        "input_audio": 2,
-        "output": 10,
-        "reasoning": 10
+        "cache_read": 0.2,
+        "cache_write": 0.375,
+        "image_input": 4e-06,
+        "input": 4,
+        "input_audio": 4,
+        "output": 20,
+        "reasoning": 20
       },
       "family": "gemini",
       "limit": {
@@ -3437,11 +3601,11 @@
     },
     "google/gemini-4-argon:batch": {
       "cost": {
-        "cache_read": 0.049999999999999996,
-        "cache_write": 0.1875,
-        "image_input": 1e-06,
-        "input": 1.0,
-        "output": 5.0
+        "cache_read": 0.09999999999999999,
+        "cache_write": 0.375,
+        "image_input": 2e-06,
+        "input": 2.0,
+        "output": 10.0
       },
       "limit": {
         "context": 1048576,
@@ -3467,13 +3631,13 @@
     "google/gemini-4-carbon": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.1,
-        "cache_write": 0.1875,
-        "image_input": 2e-06,
-        "input": 2,
-        "input_audio": 2,
-        "output": 10,
-        "reasoning": 10
+        "cache_read": 0.2,
+        "cache_write": 0.375,
+        "image_input": 4e-06,
+        "input": 4,
+        "input_audio": 4,
+        "output": 20,
+        "reasoning": 20
       },
       "family": "gemini",
       "limit": {
@@ -3502,11 +3666,11 @@
     },
     "google/gemini-4-carbon:batch": {
       "cost": {
-        "cache_read": 0.049999999999999996,
-        "cache_write": 0.1875,
-        "image_input": 1e-06,
-        "input": 1.0,
-        "output": 5.0
+        "cache_read": 0.09999999999999999,
+        "cache_write": 0.375,
+        "image_input": 2e-06,
+        "input": 2.0,
+        "output": 10.0
       },
       "limit": {
         "context": 1048576,
@@ -3835,14 +3999,13 @@
     "google/gemma-3-4b-it": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.02,
-        "input": 0.04,
-        "output": 0.05
+        "input": 0.05,
+        "output": 0.1
       },
       "family": "gemma",
       "limit": {
         "context": 131072,
-        "output": 131072
+        "output": 16384
       },
       "modalities": {
         "input": [
@@ -3864,9 +4027,9 @@
     "google/gemma-4-26b-a4b-it": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.05,
+        "cache_read": 0.045,
         "input": 0.09,
-        "output": 0.3
+        "output": 0.27
       },
       "family": "gemma",
       "limit": {
@@ -4039,13 +4202,12 @@
     "gryphe/mythomax-l2-13b": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.2,
-        "input": 0.3,
-        "output": 0.5
+        "input": 0.08,
+        "output": 0.11
       },
       "family": "mythomax",
       "limit": {
-        "context": 8192,
+        "context": 4096,
         "output": 3200
       },
       "modalities": {
@@ -4203,9 +4365,9 @@
     "inclusionai/ling-3.1-flash": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.015,
-        "input": 0.075,
-        "output": 0.225
+        "cache_read": 0.06,
+        "input": 0.3,
+        "output": 0.9
       },
       "family": "ling-flash",
       "limit": {
@@ -4225,6 +4387,34 @@
       "reasoning": true,
       "release_date": "2026-09-29",
       "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "inclusionai/ling-3.2-air": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.05,
+        "input": 0.5,
+        "output": 1
+      },
+      "limit": {
+        "context": 262144,
+        "output": 32768
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Ling 3.2 Air",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-11-25",
+      "structured_output": false,
       "temperature": true,
       "tool_call": true
     },
@@ -4260,9 +4450,9 @@
     "inclusionai/lingsante-3.1-air-vl": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.012,
-        "input": 0.06,
-        "output": 0.18
+        "cache_read": 0.024,
+        "input": 0.12,
+        "output": 0.36
       },
       "family": "lingsante",
       "limit": {
@@ -4499,7 +4689,7 @@
       "name": "LFM3-1.7B",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-11-06",
+      "release_date": "2026-10-27",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -4526,7 +4716,7 @@
       "name": "LFM3-1.7B (free)",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-11-06",
+      "release_date": "2026-10-27",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -4815,7 +5005,6 @@
       "attachment": true,
       "cost": {
         "cache_read": 0.004,
-        "cache_write": 0.125,
         "input": 0.1,
         "output": 0.5
       },
@@ -5139,6 +5328,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2025-01-10",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": false
@@ -5229,14 +5419,14 @@
     "minimax/minimax-m3": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.05,
-        "input": 0.23,
-        "output": 0.96
+        "cache_read": 0.06,
+        "input": 0.3,
+        "output": 1.2
       },
       "family": "minimax-m",
       "limit": {
         "context": 1048576,
-        "output": 262144
+        "output": 512000
       },
       "modalities": {
         "input": [
@@ -5266,7 +5456,7 @@
       "family": "minimax-m-flash",
       "limit": {
         "context": 1048576,
-        "output": 131072
+        "output": 524288
       },
       "modalities": {
         "input": [
@@ -5309,6 +5499,36 @@
       "name": "MiniMax: MiniMax M3 (batch)",
       "reasoning": true,
       "structured_output": true,
+      "tool_call": true
+    },
+    "minimax/minimax-m4": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.05,
+        "input": 0.8,
+        "output": 3.1
+      },
+      "family": "minimax-m",
+      "limit": {
+        "context": 1000000,
+        "output": 524288
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "MiniMax-M4",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-03",
+      "structured_output": false,
+      "temperature": true,
       "tool_call": true
     },
     "mistralai/codestral-2508": {
@@ -5702,6 +5922,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-04-28",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -6182,13 +6403,14 @@
     "moonshotai/kimi-k2.5": {
       "attachment": true,
       "cost": {
-        "input": 0.6,
-        "output": 3
+        "cache_read": 0.15,
+        "input": 0.5,
+        "output": 2.5
       },
       "family": "kimi",
       "limit": {
         "context": 262144,
-        "output": 131072
+        "output": 262144
       },
       "modalities": {
         "input": [
@@ -6210,9 +6432,9 @@
     "moonshotai/kimi-k2.6": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.15,
-        "input": 0.65,
-        "output": 3.41
+        "cache_read": 0.16,
+        "input": 0.95,
+        "output": 4
       },
       "family": "kimi",
       "limit": {
@@ -6239,9 +6461,9 @@
     "moonshotai/kimi-k2.7-code": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.12,
-        "input": 0.6,
-        "output": 3
+        "cache_read": 0.15,
+        "input": 0.63,
+        "output": 3.5
       },
       "family": "kimi-code",
       "limit": {
@@ -6270,7 +6492,7 @@
       "cost": {
         "cache_read": 0.182,
         "input": 0.192,
-        "output": 16
+        "output": 15.9
       },
       "family": "kimi",
       "limit": {
@@ -6300,7 +6522,7 @@
       "cost": {
         "cache_read": 0.18,
         "input": 0.253,
-        "output": 8.8
+        "output": 8.1
       },
       "family": "kimi-pro",
       "limit": {
@@ -6787,14 +7009,14 @@
     "nvidia/nemotron-3.5-lightning": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.04,
-        "input": 0.07,
-        "output": 0.2
+        "cache_read": 0.03,
+        "input": 0.06,
+        "output": 0.16
       },
       "family": "nemotron-lightning",
       "limit": {
-        "context": 1048576,
-        "output": 262144
+        "context": 262144,
+        "output": 32768
       },
       "modalities": {
         "input": [
@@ -6844,12 +7066,12 @@
       "cost": {
         "cache_read": 0.02,
         "input": 0.15,
-        "output": 0.45
+        "output": 0.47
       },
       "family": "nemotron-super",
       "limit": {
         "context": 1048576,
-        "output": 131072
+        "output": 8192
       },
       "modalities": {
         "input": [
@@ -7441,6 +7663,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2025-08-07",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -7472,6 +7695,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2025-10-14",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": false
@@ -7534,6 +7758,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2025-08-07",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -7590,6 +7815,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2025-08-07",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -7645,6 +7871,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2025-10-06",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -8438,6 +8665,31 @@
       "structured_output": true,
       "tool_call": true
     },
+    "openai/gpt-5.6-cyber": {
+      "cost": {
+        "cache_read": 1.25,
+        "cache_write": 15.625,
+        "input": 12.5,
+        "output": 75.0
+      },
+      "limit": {
+        "context": 400000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "OpenAI: GPT-5.6 Cyber",
+      "reasoning": true,
+      "structured_output": true,
+      "tool_call": true
+    },
     "openai/gpt-5.6-luna": {
       "attachment": true,
       "cost": {
@@ -8591,22 +8843,22 @@
     "openai/gpt-5.6-sol": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.4,
-        "cache_write": 5,
+        "cache_read": 0.5,
+        "cache_write": 6.25,
         "context_over_200k": {
-          "cache_read": 0.8,
-          "cache_write": 10,
-          "input": 8,
-          "output": 30
+          "cache_read": 1,
+          "cache_write": 12.5,
+          "input": 10,
+          "output": 45
         },
-        "input": 4,
-        "output": 20,
+        "input": 5,
+        "output": 30,
         "tiers": [
           {
-            "cache_read": 0.8,
-            "cache_write": 10,
-            "input": 8,
-            "output": 30,
+            "cache_read": 1,
+            "cache_write": 12.5,
+            "input": 10,
+            "output": 45,
             "tier": {
               "size": 272000,
               "type": "context"
@@ -8641,22 +8893,22 @@
     "openai/gpt-5.6-sol-pro": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.4,
-        "cache_write": 5,
+        "cache_read": 0.5,
+        "cache_write": 6.25,
         "context_over_200k": {
-          "cache_read": 0.8,
-          "cache_write": 10,
-          "input": 8,
-          "output": 30
+          "cache_read": 1,
+          "cache_write": 12.5,
+          "input": 10,
+          "output": 45
         },
-        "input": 4,
-        "output": 20,
+        "input": 5,
+        "output": 30,
         "tiers": [
           {
-            "cache_read": 0.8,
-            "cache_write": 10,
-            "input": 8,
-            "output": 30,
+            "cache_read": 1,
+            "cache_write": 12.5,
+            "input": 10,
+            "output": 45,
             "tier": {
               "size": 272000,
               "type": "context"
@@ -8690,10 +8942,10 @@
     },
     "openai/gpt-5.6-sol-pro:batch": {
       "cost": {
-        "cache_read": 0.19999999999999998,
-        "cache_write": 2.5,
-        "input": 2.0,
-        "output": 10.0
+        "cache_read": 0.25,
+        "cache_write": 3.125,
+        "input": 2.5,
+        "output": 15.0
       },
       "limit": {
         "context": 1050000,
@@ -8716,10 +8968,10 @@
     },
     "openai/gpt-5.6-sol:batch": {
       "cost": {
-        "cache_read": 0.19999999999999998,
-        "cache_write": 2.5,
-        "input": 2.0,
-        "output": 10.0
+        "cache_read": 0.25,
+        "cache_write": 3.125,
+        "input": 2.5,
+        "output": 15.0
       },
       "limit": {
         "context": 1050000,
@@ -10087,9 +10339,8 @@
     "openai/gpt-oss-120b": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.05,
-        "input": 0.05,
-        "output": 0.25
+        "input": 0.09,
+        "output": 0.36
       },
       "family": "gpt-oss",
       "limit": {
@@ -10137,14 +10388,14 @@
     "openai/gpt-oss-20b": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.0375,
-        "input": 0.075,
-        "output": 0.3
+        "cache_read": 0.03,
+        "input": 0.03,
+        "output": 0.13
       },
       "family": "gpt-oss",
       "limit": {
         "context": 131072,
-        "output": 65536
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -10187,9 +10438,9 @@
     "openai/gpt-oss-safeguard-20b": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.0375,
-        "input": 0.075,
-        "output": 0.3
+        "cache_read": 0.09,
+        "input": 0.17,
+        "output": 0.36
       },
       "family": "gpt-oss-safeguard",
       "limit": {
@@ -10238,6 +10489,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2025-04-16",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -10291,6 +10543,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2025-06-10",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -10423,10 +10676,8 @@
       "unbounded": true
     },
     "openrouter/bodybuilder": {
-      "attachment": false,
       "limit": {
-        "context": 128000,
-        "output": 128000
+        "context": 128000
       },
       "modalities": {
         "input": [
@@ -10437,11 +10688,8 @@
         ]
       },
       "name": "Body Builder (beta)",
-      "open_weights": false,
       "reasoning": false,
-      "release_date": "2025-12-05",
       "structured_output": false,
-      "temperature": false,
       "tool_call": false,
       "unbounded": true
     },
@@ -10530,7 +10778,7 @@
       "family": "particle",
       "limit": {
         "context": 1048576,
-        "output": 943718
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -10558,7 +10806,7 @@
       "family": "particle",
       "limit": {
         "context": 1048576,
-        "output": 943718
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -11712,13 +11960,14 @@
     "qwen/qwen3.6-27b": {
       "attachment": true,
       "cost": {
-        "input": 0.32,
-        "output": 3.2
+        "cache_read": 0.025,
+        "input": 0.25,
+        "output": 2
       },
       "family": "qwen",
       "limit": {
         "context": 262144,
-        "output": 81920
+        "output": 65536
       },
       "modalities": {
         "input": [
@@ -11741,9 +11990,9 @@
     "qwen/qwen3.6-35b-a3b": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.035,
-        "input": 0.1,
-        "output": 0.89
+        "cache_read": 0.108,
+        "input": 0.12,
+        "output": 0.9
       },
       "family": "qwen",
       "limit": {
@@ -12052,7 +12301,7 @@
       "family": "qwen",
       "limit": {
         "context": 1024000,
-        "output": 32768
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -12242,6 +12491,36 @@
       "temperature": true,
       "tool_call": true
     },
+    "qwen/qwen4-35b-a3b": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.003,
+        "input": 0.06,
+        "output": 0.36
+      },
+      "family": "qwen",
+      "limit": {
+        "context": 1048576,
+        "output": 65536
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Qwen4 35B-A3B",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-04",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "qwen/qwen4-max": {
       "attachment": true,
       "cost": {
@@ -12280,6 +12559,7 @@
         "input": 0.15,
         "output": 1.875
       },
+      "family": "daisyrose",
       "limit": {
         "context": 262144,
         "output": 235929
@@ -12324,6 +12604,33 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-10-21",
+      "structured_output": false,
+      "temperature": true,
+      "tool_call": true
+    },
+    "recursive/flint-v1.1:free": {
+      "attachment": false,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "family": "flint",
+      "limit": {
+        "context": 262144,
+        "output": 235929
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Flint 1.1 (free)",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-02",
       "structured_output": false,
       "temperature": true,
       "tool_call": true
@@ -12493,13 +12800,13 @@
     "ricursiveai/ripple-65b-preview": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.025,
-        "input": 0.1,
-        "output": 0.3
+        "cache_read": 0.02,
+        "input": 0.2,
+        "output": 0.6
       },
       "limit": {
-        "context": 1048576,
-        "output": 131072
+        "context": 131072,
+        "output": 117964
       },
       "modalities": {
         "input": [
@@ -12515,7 +12822,7 @@
       "release_date": "2026-11-04",
       "structured_output": true,
       "temperature": true,
-      "tool_call": true
+      "tool_call": false
     },
     "sakana/fugu-max": {
       "attachment": true,
@@ -12641,9 +12948,9 @@
     "sakana/sakana-namazu": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.15,
-        "input": 0.95,
-        "output": 4
+        "cache_read": 0.3,
+        "input": 1.9,
+        "output": 6
       },
       "family": "sakana-namazu",
       "limit": {
@@ -12691,6 +12998,7 @@
       "open_weights": true,
       "reasoning": false,
       "release_date": "2024-08-13",
+      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": false
@@ -12778,6 +13086,32 @@
       "temperature": false,
       "tool_call": false
     },
+    "scaledown/toolcall:free": {
+      "attachment": false,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "limit": {
+        "context": 1000000,
+        "output": 900000
+      },
+      "modalities": {
+        "input": [
+          "text"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Toolcall (free)",
+      "open_weights": false,
+      "reasoning": false,
+      "release_date": "2026-12-01",
+      "structured_output": false,
+      "temperature": false,
+      "tool_call": true
+    },
     "stealth/crouton-alpha": {
       "attachment": true,
       "cost": {
@@ -12806,6 +13140,36 @@
       "reasoning": true,
       "release_date": "2026-11-03",
       "status": "deprecated",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "stealth/tinsel-alpha": {
+      "attachment": true,
+      "cost": {
+        "input": 0,
+        "output": 0
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 943718
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video",
+          "pdf",
+          "audio"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Tinsel Alpha",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-04",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -12865,6 +13229,37 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2026-05-29",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "stepfun/step-5": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.1,
+        "input": 1,
+        "output": 2.7
+      },
+      "family": "step",
+      "limit": {
+        "context": 1048576,
+        "input": 1000000,
+        "output": 65536
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Step 5",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-01",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -13070,9 +13465,9 @@
     "tencent/hy4": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.021,
-        "input": 0.417,
-        "output": 1.2505
+        "cache_read": 0.042,
+        "input": 0.834,
+        "output": 2.501
       },
       "family": "hy",
       "limit": {
@@ -13100,9 +13495,9 @@
     "tencent/hy4-flash": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.0015,
-        "input": 0.035,
-        "output": 0.1405
+        "cache_read": 0.003,
+        "input": 0.07,
+        "output": 0.281
       },
       "family": "hy-flash",
       "limit": {
@@ -13138,7 +13533,7 @@
       "limit": {
         "context": 1048576,
         "input": 983040,
-        "output": 64000
+        "output": 262144
       },
       "modalities": {
         "input": [
@@ -13308,7 +13703,7 @@
       "family": "inkling-small",
       "limit": {
         "context": 1048576,
-        "output": 131072
+        "output": 262144
       },
       "modalities": {
         "input": [
@@ -13389,7 +13784,7 @@
         "input": 1,
         "output": 2.625
       },
-      "family": "deepseek",
+      "family": "chimera",
       "limit": {
         "context": 131072,
         "output": 32768
@@ -13405,7 +13800,7 @@
       "name": "DeepSeek R1T2 Chimera",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2025-07-08",
+      "release_date": "2025-07-02",
       "structured_output": true,
       "temperature": true,
       "tool_call": false
@@ -13572,7 +13967,7 @@
           "text"
         ]
       },
-      "name": "Solar Mini 4.5 (Preview)",
+      "name": "Solar Mini 4.5",
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-11-24",
@@ -14384,6 +14779,7 @@
       "open_weights": true,
       "reasoning": true,
       "release_date": "2025-08-11",
+      "status": "deprecated",
       "structured_output": false,
       "temperature": true,
       "tool_call": true
@@ -14455,7 +14851,7 @@
       },
       "family": "glm",
       "limit": {
-        "context": 204800,
+        "context": 202752,
         "output": 131072
       },
       "modalities": {
@@ -14590,7 +14986,7 @@
       "cost": {
         "cache_read": 0.006,
         "input": 0.007,
-        "output": 6.8
+        "output": 5.8
       },
       "family": "glm",
       "limit": {
@@ -14640,7 +15036,7 @@
       "attachment": false,
       "cost": {
         "cache_read": 0.0689,
-        "input": 0.0699,
+        "input": 0.0697,
         "output": 1.4
       },
       "family": "glm",
@@ -14719,14 +15115,14 @@
       "structured_output": true,
       "tool_call": true
     },
-    "z-ai/glm-5.3-flashx": {
+    "z-ai/glm-5.3-flash:tee": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.075,
-        "input": 0.37,
-        "output": 1.25
+        "cache_read": 0.012,
+        "input": 0.08,
+        "output": 0.5
       },
-      "family": "glm",
+      "family": "glm-flash",
       "limit": {
         "context": 1048576,
         "output": 131072
@@ -14741,8 +15137,38 @@
           "text"
         ]
       },
-      "name": "GLM 5.3 FlashX",
-      "open_weights": false,
+      "name": "GLM 5.3 Flash (TEE)",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-08-26",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "z-ai/glm-5.3-flashx": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.075,
+        "input": 0.37,
+        "output": 1.25
+      },
+      "family": "glm-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GLM-5.3-FlashX",
+      "open_weights": true,
       "reasoning": true,
       "release_date": "2026-09-18",
       "structured_output": true,
@@ -14828,6 +15254,36 @@
       "name": "Z.ai: GLM 5.3 (batch)",
       "reasoning": true,
       "structured_output": true,
+      "tool_call": true
+    },
+    "z-ai/glm-5.4": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.26,
+        "input": 1.4,
+        "output": 4.4
+      },
+      "family": "glm",
+      "limit": {
+        "context": 1048576,
+        "output": 131072
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GLM-5.4",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-23",
+      "structured_output": true,
+      "temperature": true,
       "tool_call": true
     },
     "z-ai/glm-5v-turbo": {
@@ -14999,14 +15455,14 @@
     "~deepseek/deepseek-flash-latest": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.01,
-        "input": 0.036,
-        "output": 0.5
+        "cache_read": 0.001,
+        "input": 0.02,
+        "output": 0.2
       },
       "family": "deepseek-flash",
       "limit": {
         "context": 1048576,
-        "output": 943718
+        "output": 384000
       },
       "modalities": {
         "input": [
@@ -15025,12 +15481,41 @@
       "temperature": true,
       "tool_call": true
     },
+    "~deepseek/deepseek-flash-latest:tee": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.006,
+        "input": 0.3,
+        "output": 1.2
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 943718
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "DeepSeek Flash Latest (TEE)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-09-14",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "~deepseek/deepseek-pro-latest": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.0999,
-        "input": 0.0999,
-        "output": 5
+        "cache_read": 0.3,
+        "input": 0.3,
+        "output": 4.4
       },
       "family": "deepseek",
       "limit": {
@@ -15057,7 +15542,7 @@
       "attachment": false,
       "cost": {
         "cache_read": 0.035,
-        "input": 0.0456,
+        "input": 0.0458,
         "output": 0.27
       },
       "family": "deepseek",
@@ -15077,6 +15562,42 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-08-01",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "~google/gemini-carbon-latest": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.2,
+        "cache_write": 0.375,
+        "image_input": 4e-06,
+        "input": 4,
+        "input_audio": 4,
+        "output": 20,
+        "reasoning": 20
+      },
+      "family": "gemini",
+      "limit": {
+        "context": 1048576,
+        "output": 943718
+      },
+      "modalities": {
+        "input": [
+          "audio",
+          "pdf",
+          "image",
+          "text",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Gemini Carbon Latest",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-30",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -15117,21 +15638,93 @@
       "temperature": true,
       "tool_call": true
     },
+    "~google/gemini-hydrogen-latest": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.075,
+        "cache_write": 0.083333,
+        "image_input": 1.5e-06,
+        "input": 1.5,
+        "input_audio": 1.5,
+        "output": 7.5,
+        "reasoning": 7.5
+      },
+      "family": "gemini",
+      "limit": {
+        "context": 1048576,
+        "output": 943718
+      },
+      "modalities": {
+        "input": [
+          "audio",
+          "pdf",
+          "image",
+          "text",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Gemini Hydrogen Latest",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-30",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "~google/gemini-neon-latest": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.15,
+        "cache_write": 0.083333,
+        "image_input": 3e-06,
+        "input": 3,
+        "input_audio": 3,
+        "output": 15,
+        "reasoning": 15
+      },
+      "family": "gemini",
+      "limit": {
+        "context": 1048576,
+        "output": 65536
+      },
+      "modalities": {
+        "input": [
+          "audio",
+          "pdf",
+          "image",
+          "text",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Gemini Neon Latest",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-11-30",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "~google/gemini-pro-latest": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.1,
-        "cache_write": 0.1875,
+        "cache_read": 0.2,
+        "cache_write": 0.375,
         "context_over_200k": {
           "cache_read": 0.4,
           "input": 4,
           "output": 18
         },
-        "image_input": 2e-06,
-        "input": 2,
-        "input_audio": 2,
-        "output": 10,
-        "reasoning": 10,
+        "image_input": 4e-06,
+        "input": 4,
+        "input_audio": 4,
+        "output": 20,
+        "reasoning": 20,
         "tiers": [
           {
             "cache_read": 0.4,
@@ -15200,11 +15793,13 @@
       "tool_call": true
     },
     "~moonshotai/kimi-pro-latest": {
+      "attachment": true,
       "cost": {
-        "cache_read": 0.19999999999999998,
+        "cache_read": 0.2,
         "input": 0.2403,
         "output": 8.1523
       },
+      "family": "kimi-pro",
       "limit": {
         "context": 1048576,
         "output": 943718
@@ -15219,9 +15814,12 @@
           "text"
         ]
       },
-      "name": "MoonshotAI: Kimi Pro Latest",
+      "name": "Kimi Pro Latest",
+      "open_weights": false,
       "reasoning": true,
+      "release_date": "2026-11-30",
       "structured_output": true,
+      "temperature": true,
       "tool_call": true
     },
     "~openai/gpt-astra-latest": {
@@ -15559,12 +16157,42 @@
       "temperature": true,
       "tool_call": true
     },
-    "~z-ai/glm-latest": {
-      "attachment": false,
+    "~z-ai/glm-flash-latest:tee": {
+      "attachment": true,
       "cost": {
-        "cache_read": 0.0703,
-        "input": 0.0698,
-        "output": 1.32
+        "cache_read": 0.012,
+        "input": 0.08,
+        "output": 0.5
+      },
+      "family": "glm-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 943718
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "GLM Flash Latest (TEE)",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-08-27",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "~z-ai/glm-latest": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.22,
+        "input": 1.2,
+        "output": 4
       },
       "family": "glm",
       "limit": {
@@ -15573,7 +16201,9 @@
       },
       "modalities": {
         "input": [
-          "text"
+          "text",
+          "image",
+          "video"
         ],
         "output": [
           "text"

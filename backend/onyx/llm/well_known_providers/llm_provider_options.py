@@ -15,9 +15,12 @@ from onyx.llm.model_capabilities import (
     supported_reasoning_efforts,
 )
 from onyx.llm.model_catalog import (
+    catalog_display_name,
     iter_models,
     model_supports_chat,
     model_supports_decisions,
+    voice_catalog_model,
+    voice_models_for_provider,
 )
 from onyx.llm.utils import model_supports_image_input
 from onyx.llm.well_known_providers.auto_update_models import LLMRecommendations
@@ -235,24 +238,47 @@ def model_configurations_for_provider(
     if provider_name == VERTEXAI_PROVIDER_NAME:
         model_names = sorted(model_names, key=str.lower)
 
-    return [
-        ModelConfigurationView(
+    def known_model(model_name: str) -> ModelConfigurationView:
+        supports_chat = model_supports_chat(provider_name, model_name)
+        supports_decisions = model_supports_decisions(provider_name, model_name)
+        display_name = display_name_by_name.get(model_name)
+        # A decision-only model has no recommendation entry; its catalog name
+        # matches the one a saved row shows.
+        if display_name is None and supports_decisions and not supports_chat:
+            display_name = catalog_display_name(provider_name, model_name)
+        return ModelConfigurationView(
             name=model_name,
             is_visible=model_name in recommended_visible_models_names,
             is_recommended_default=model_name == default_model_name,
             max_input_tokens=get_max_input_tokens(model_name, provider_name),
             supports_image_input=model_supports_image_input(model_name, provider_name),
-            supports_chat=model_supports_chat(provider_name, model_name),
-            supports_decisions=model_supports_decisions(provider_name, model_name),
+            supports_chat=supports_chat,
+            supports_decisions=supports_decisions,
             # No provider row exists yet, so the surface is the provider default.
             supported_reasoning_efforts=supported_reasoning_efforts(
                 provider_name,
                 [model_name],
                 resolve_api_surface(provider_name, None),
             ),
-            display_name=display_name_by_name.get(model_name),
+            display_name=display_name,
         )
+
+    return [
+        known_model(model_name)
         for model_name in model_names
+        if voice_catalog_model(provider_name, model_name) is None
+    ] + [
+        ModelConfigurationView(
+            name=voice_model.name,
+            is_visible=voice_model.recommended,
+            max_input_tokens=None,
+            supports_image_input=False,
+            supports_chat=False,
+            supports_stt=voice_model.direction == "stt",
+            supports_tts=voice_model.direction == "tts",
+            display_name=voice_model.display_name,
+        )
+        for voice_model in voice_models_for_provider(provider_name)
     ]
 
 
