@@ -699,17 +699,25 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // A link that fills the composer with a request (such as a memory edit)
   // asks the assistant, so it opens in chat mode, also over search results.
   const prefilledPrompt = searchParams?.get(SEARCH_PARAM_NAMES.USER_PROMPT);
-  const hasPrefilledPrompt = prefilledPrompt != null;
+  // The prompt the chat mode was set for, so the reset runs once per link and
+  // not again when a search the user picked changes the query.
+  const resetForPrompt = useRef<string | null>(null);
   useEffect(() => {
     if (!isNewSession) return;
-    if (hasPrefilledPrompt) resetQuery("chat");
+    if (prefilledPrompt != null) {
+      if (resetForPrompt.current !== prefilledPrompt) {
+        resetForPrompt.current = prefilledPrompt;
+        resetQuery("chat");
+      }
+      return;
+    }
     // Incognito keeps chat mode (see below); read through the ref, so turning
     // it off does not reset the mode.
     else setAppMode(incognitoEnabledRef.current ? "chat" : defaultAppMode);
   }, [
     isNewSession,
     defaultAppMode,
-    hasPrefilledPrompt,
+    prefilledPrompt,
     setAppMode,
     resetQuery,
     incognitoEnabledRef,
