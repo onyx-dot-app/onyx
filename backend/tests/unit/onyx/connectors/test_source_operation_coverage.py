@@ -536,6 +536,10 @@ def _configure_smb_spy(spy: MagicMock) -> None:
         dacl_present=True,
         aces=[Ace(kind=AceKind.ALLOW, sid=domain_users.sid, mask=0x1)],
     )
+    spy.read_share_security_descriptor.return_value = SecurityDescriptor(
+        dacl_present=True,
+        aces=[Ace(kind=AceKind.ALLOW, sid="S-1-1-0", mask=0x1200A9)],
+    )
     spy.list_folder.return_value = [
         SmbEntry(
             name="readme.txt",

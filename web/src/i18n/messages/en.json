@@ -3645,7 +3645,7 @@
             },
             "share_permissions_confirmed": {
               "label": "Share Permissions Confirmed",
-              "description": "Onyx reads the NTFS permissions only. Confirm that the share permissions let in every user that the NTFS permissions let in. This is the case when the share gives access to Everyone or Authenticated Users. Permission sync does not run without this confirmation."
+              "description": "Turn this on only if the share permissions give Read to Everyone or Authenticated Users, or to Domain Users while every enabled domain user is a member, with no deny entry. Find them on the file server under Sharing, Advanced Sharing, Permissions. Onyx reads each file's NTFS permissions. If the share lets in fewer users, for example only an HR group, Onyx would show its files to users the share refuses. When the service account is an administrator of the file server, Onyx reads the share permissions itself and ignores this setting."
             },
             "excluded_paths": {
               "label": "Excluded Folders",

@@ -3645,7 +3645,7 @@
             },
             "share_permissions_confirmed": {
               "label": "Permissões de compartilhamento confirmadas",
-              "description": "O Onyx lê apenas as permissões NTFS. Confirme que as permissões de compartilhamento admitem todos os usuários que as permissões NTFS admitem. É o caso quando o compartilhamento dá acesso a “Todos” ou a “Usuários autenticados”. A sincronização de permissões não é executada sem esta confirmação."
+              "description": "Ative esta opção somente se as permissões de compartilhamento derem leitura a “Todos” ou “Usuários autenticados”, ou a “Usuários do domínio” enquanto cada usuário habilitado do domínio for membro, sem nenhuma entrada de negação. Elas ficam no servidor de arquivos, em Compartilhamento, Compartilhamento avançado, Permissões. O Onyx lê as permissões NTFS de cada arquivo. Se o compartilhamento admitir menos usuários, por exemplo apenas um grupo de RH, o Onyx mostraria seus arquivos a usuários que o compartilhamento recusa. Se a conta de serviço for administradora do servidor de arquivos, o Onyx lê as permissões de compartilhamento por conta própria e ignora esta configuração."
             },
             "excluded_paths": {
               "label": "Pastas Excluídas",

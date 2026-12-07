@@ -6,7 +6,7 @@ import pytest
 
 from onyx.access.models import ExternalAccess
 from onyx.connectors.connector_runner import CheckpointOutputWrapper
-from onyx.connectors.exceptions import CredentialInvalidError
+from onyx.connectors.exceptions import ConnectorValidationError, CredentialInvalidError
 from onyx.connectors.models import (
     ConnectorFailure,
     Document,
@@ -579,6 +579,7 @@ class _RecordingWalker(SmbAccessWalker):
 def test_perm_sync_walk_gives_every_file_and_folder_its_access() -> None:
     connector, _ = _connector(
         {
+            "": [_folder("Projects")],
             "Projects": [_folder("Alpha"), _file("old.txt", written=OLD)],
             "Projects/Alpha": [_file("plan.txt")],
         },
@@ -654,3 +655,40 @@ def test_a_file_the_service_account_may_not_read_is_out_of_scope() -> None:
 
     assert not [item for item in items if isinstance(item, ConnectorFailure)]
     assert _document_ids(items) == {f"{ROOT_ID}/b.txt"}
+
+
+@pytest.mark.parametrize(
+    "attributes, crosses", [(0, False), (FILE_ATTRIBUTE_REPARSE_POINT, True)]
+)
+def test_a_path_prefix_through_a_link_is_reported(
+    attributes: int, crosses: bool
+) -> None:
+    """The files below a link can come from another share."""
+    connector, ops = _connector(
+        {"": [_folder("Dept", attributes=attributes)], "Dept": []},
+        path_prefix="Dept/Plans",
+    )
+
+    assert smb_connector.path_prefix_crosses_link(ops, "Dept/Plans") is crosses
+
+
+def test_a_parent_too_large_to_list_is_checked_on_its_own() -> None:
+    connector, ops = _connector(
+        {"": ConnectorValidationError("holds more than 250000 entries")},
+        path_prefix="Projects",
+    )
+    ops.stat.side_effect = lambda *, path: _folder(  # noqa: ARG005
+        "Projects", attributes=FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+    assert smb_connector.path_prefix_crosses_link(ops, "Projects") is True
+
+
+def test_a_folder_that_cannot_be_checked_counts_as_a_link() -> None:
+    """The sync then gives the files no access instead of stopping."""
+    connector, ops = _connector(
+        {"": SmbAccessDeniedError("denied")}, path_prefix="Dept/Plans"
+    )
+    ops.stat.side_effect = SmbAccessDeniedError("denied")
+
+    assert smb_connector.path_prefix_crosses_link(ops, "Dept/Plans") is True

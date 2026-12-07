@@ -12,6 +12,7 @@ from onyx.connectors.smb.models import (
     DirectoryUserPage,
     EmailAttribute,
 )
+from onyx.connectors.smb.security_descriptor import Ace, AceKind, SecurityDescriptor
 from onyx.connectors.smb.source_operations import SmbSourceOperations
 
 DOMAIN_SID = "S-1-5-21-1-2-3"
@@ -88,6 +89,10 @@ def directory_ops(users: list[DirectoryUser] | None = None) -> MagicMock:
     in one page."""
     served: list[DirectoryUser] = USERS if users is None else users
     ops = create_autospec(SmbSourceOperations, instance=True)
+    # A share that gives Read to Everyone, as Windows does for a new share.
+    ops.read_share_security_descriptor.return_value = SecurityDescriptor(
+        dacl_present=True, aces=[Ace(kind=AceKind.ALLOW, sid="S-1-1-0", mask=0x1200A9)]
+    )
     ops.get_directory_info.return_value = DirectoryInfo(
         base_dn=BASE_DN, domain_sid=DOMAIN_SID
     )

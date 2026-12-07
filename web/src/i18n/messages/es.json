@@ -3645,7 +3645,7 @@
             },
             "share_permissions_confirmed": {
               "label": "Permisos del recurso compartido confirmados",
-              "description": "Onyx lee solo los permisos NTFS. Confirme que los permisos del recurso compartido admiten a todos los usuarios que admiten los permisos NTFS. Es así cuando el recurso compartido da acceso a «Todos» o a «Usuarios autenticados». La sincronización de permisos no se ejecuta sin esta confirmación."
+              "description": "Active esta opción solo si los permisos del recurso compartido dan lectura a «Todos» o «Usuarios autenticados», o a «Usuarios del dominio» mientras cada usuario habilitado del dominio sea miembro, sin ninguna entrada de denegación. Están en el servidor de archivos, en Compartir, Uso compartido avanzado, Permisos. Onyx lee los permisos NTFS de cada archivo. Si el recurso compartido admite a menos usuarios, por ejemplo solo un grupo de RR. HH., Onyx mostraría sus archivos a usuarios que el recurso compartido rechaza. Si la cuenta de servicio es administradora del servidor de archivos, Onyx lee los permisos del recurso compartido por sí mismo e ignora esta opción."
             },
             "excluded_paths": {
               "label": "Carpetas Excluidas",

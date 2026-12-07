@@ -14,6 +14,7 @@ from ee.onyx.external_permissions.linear.capability_checks import (
     build_linear_group_sync_checks,
 )
 from ee.onyx.external_permissions.smb.capability_checks import (
+    SHARE_PERMISSIONS_CHECK_ID,
     SID_RESOLUTION_CHECK_ID,
     build_smb_doc_permission_sync_checks,
     build_smb_group_sync_checks,
@@ -322,8 +323,10 @@ def smb_check_context(connector: SmbConnector) -> CapabilityCheckContext:
 
 def validate_smb_perm_sync(connector: SmbConnector) -> None:
     """Scheduled syncs validate through here, so a service account that lost
-    its directory access fails the sync instead of emptying every group, and
-    no sync runs before an admin confirms the share permissions."""
+    its directory access fails the sync instead of emptying every group. The
+    share permissions check does not stop a sync: the doc sync removes
+    access on a share that is not shown to let in every domain user, which a
+    stopped sync could not do."""
     context: CapabilityCheckContext = smb_check_context(connector)
     # Checks mirrored across both capabilities share an id and run once. The
     # SID check is for setup only: files whose readers Onyx cannot name get
@@ -332,7 +335,7 @@ def validate_smb_perm_sync(connector: SmbConnector) -> None:
         check.check_id: check
         for check in build_smb_doc_permission_sync_checks()
         + build_smb_group_sync_checks()
-        if check.check_id != SID_RESOLUTION_CHECK_ID
+        if check.check_id not in (SID_RESOLUTION_CHECK_ID, SHARE_PERMISSIONS_CHECK_ID)
     }
     for check in checks.values():
         check.run(context)

@@ -3645,7 +3645,7 @@
             },
             "share_permissions_confirmed": {
               "label": "Freigabeberechtigungen bestätigt",
-              "description": "Onyx liest nur die NTFS-Berechtigungen. Bestätigen Sie, dass die Freigabeberechtigungen jeden Benutzer zulassen, den die NTFS-Berechtigungen zulassen. Das ist der Fall, wenn die Freigabe „Jeder“ oder „Authentifizierte Benutzer“ Zugriff gewährt. Ohne diese Bestätigung läuft die Berechtigungssynchronisierung nicht."
+              "description": "Aktivieren Sie diese Option nur, wenn die Freigabeberechtigungen „Jeder“ oder „Authentifizierte Benutzer“ Lesezugriff gewähren, oder „Domänen-Benutzer“, solange jeder aktivierte Domänenbenutzer Mitglied ist, und keinen Verweigern-Eintrag enthalten. Sie finden sie auf dem Dateiserver unter Freigabe, Erweiterte Freigabe, Berechtigungen. Onyx liest die NTFS-Berechtigungen jeder Datei. Lässt die Freigabe weniger Benutzer zu, zum Beispiel nur eine HR-Gruppe, würde Onyx ihre Dateien auch Benutzern zeigen, die die Freigabe abweist. Ist das Dienstkonto Administrator des Dateiservers, liest Onyx die Freigabeberechtigungen selbst und ignoriert diese Einstellung."
             },
             "excluded_paths": {
               "label": "Ausgeschlossene Ordner",

@@ -181,14 +181,54 @@ Onyx applies these rules:
 
 ### Share permissions
 
-Onyx does not read the share permissions. Onyx reads the NTFS permissions only.
-Onyx assumes that the share gives access to **Everyone** or **Authenticated Users**,
-and that the NTFS permissions decide who can read a file.
+Windows gives a user a file over the network only when both permission layers allow it:
+
+- The **share permissions**, one access list for the whole share.
+  You set them under **Sharing → Advanced Sharing → Permissions**.
+- The **NTFS permissions** of each file and folder. You set them on the **Security** tab.
+
+Onyx reads the NTFS permissions of each file.
+This gives the correct access only when the share permissions let in every domain user. Onyx assumes this setup:
+the share gives **Read** to **Everyone** or **Authenticated Users**,
+and the NTFS permissions decide who can read a file. A new share gives **Read** to **Everyone**.
+
+<Note>
+  Onyx does not combine the share permissions with the NTFS permissions.
+  Permission sync works only on a share that lets in every domain user. A share that lets in fewer users,
+  for example a share that only an HR group can open, cannot use permission sync.
+  This is true also when Onyx can read the share permissions. For such a share,
+  move the restriction from the share permissions to the NTFS permissions,
+  or index the share without permission sync and limit it to an Onyx group.
+</Note>
+
+Before each permission sync, Onyx makes sure that the share lets in every domain user:
+
+- **Onyx can read the share permissions.** Windows shows them only to an administrator of the file server.
+  Onyx accepts them when they give **Read** to **Everyone** or **Authenticated Users**, with no deny entry.
+  **Read** for **Domain Users** counts only while each enabled domain user is a member of Domain Users.
+  **Share Permissions Confirmed** has no effect then.
+- **Onyx cannot read the share permissions.** Examine them yourself, then turn on **Share Permissions Confirmed**.
+
+If Onyx cannot show that the share lets in every domain user, the check fails. When Onyx read the share permissions,
+the message names the users and groups that the share lets in.
+The permission sync then gives no user access to the files of the share, also files that an earlier sync gave access to.
+This applies when Onyx read share permissions that let in fewer users,
+and when Onyx cannot read them and the confirmation is off. If the file server fails on the request in another way,
+the permission sync stops with an error and keeps the access it stored before.
+
+The check also fails when a folder on the way to the **Path Prefix** is a junction, a symbolic link or a DFS link,
+or when the service account can neither list nor read such a folder.
+The files below such a folder can come from another share, whose permissions Onyx does not check. Set **File Server**,
+**Share Name** and **Path Prefix** to the place where the files are.
+
+| Share permissions                                                                        | What to do                                                                                                                                         |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Everyone** or **Authenticated Users** have **Read** (or **Domain Users**, when each enabled domain user is a member), with no deny entry | If Onyx cannot read the share permissions, turn on **Share Permissions Confirmed**. Otherwise, do nothing. |
+| Fewer users, for example only an HR group                                                | Do not turn it on. Give the share **Read** for **Everyone** and restrict access with NTFS permissions, or index the share without permission sync. |
 
 <Warning>
-  If the share permissions let in fewer users than the NTFS permissions,
+  If you turn on **Share Permissions Confirmed** for a share that lets in fewer users than the NTFS permissions,
   Onyx shows files to users that the share refuses.
-  Turn on **Share Permissions Confirmed** only after you examine the share permissions.
 </Warning>
 
 ### Users and groups that Onyx cannot identify
@@ -238,8 +278,13 @@ You need the following:
   </Step>
 
   <Step title="Confirm the share permissions">
-    Make sure that the share permissions let in each user that the NTFS permissions let in.
-    Then turn on **Share Permissions Confirmed**. Without it, the check fails and permission sync does not run.
+    Do this step only if the checks report that Onyx cannot read the share permissions.
+    This is the usual case when the service account is not an administrator of the file server,
+    and also when the server does not offer the share permissions call.
+    Examine the share permissions as [Share permissions](#share-permissions) tells you.
+    If they let in every domain user, turn on **Share Permissions Confirmed**. The checkbox is below **Path Prefix**.
+
+    <img className="rounded-image" src="/assets/admins/connectors/smb/share-permissions-check.webp" alt="Connector checks with a failed share permissions check that tells the admin to turn on Share Permissions Confirmed"/>
   </Step>
 
   <Step title="Select the email attribute">
@@ -250,7 +295,7 @@ You need the following:
   <Step title="Run the checks">
     Select **Start Checks**. For permission sync, Onyx also does these checks:
 
-    - The share permissions are confirmed.
+    - The share lets in every domain user.
     - Sign in to the domain controller.
     - Domain users have email addresses.
     - Domain group members are readable.
@@ -333,6 +378,7 @@ The connector form also has these optional fields.
 | Scope     | One share per connector | Create one connector for each share.                                                                           |
 | Folder entries | 250,000 | The count includes files of all types and subfolders. A larger folder stops the run. Add the folder to **Excluded Folders**, or set **Path Prefix** to a folder that does not include it. |
 | Folder depth | 100 levels | Onyx skips folders that are more than 100 levels below the share root. **Path Prefix** does not change how Onyx counts the levels. |
+| Share permissions | Every domain user | Permission sync needs a share that lets in every domain user. See [Share permissions](#share-permissions). |
 
 ## Troubleshooting
 

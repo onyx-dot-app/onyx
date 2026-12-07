@@ -3645,7 +3645,7 @@
             },
             "share_permissions_confirmed": {
               "label": "已确认共享权限",
-              "description": "Onyx 只读取 NTFS 权限。请确认共享权限允许 NTFS 权限所允许的每个用户访问。当共享向 Everyone 或 Authenticated Users 授予访问权限时即是如此。未经此确认，权限同步不会运行。"
+              "description": "仅当共享权限向 Everyone 或 Authenticated Users 授予读取权限（若为 Domain Users，则须每个已启用的域用户都是其成员）且没有拒绝条目时才开启此项。可在文件服务器的“共享”→“高级共享”→“权限”中查看。Onyx 读取每个文件的 NTFS 权限。如果共享允许的用户更少（例如只允许人事组），Onyx 会向共享拒绝的用户显示其文件。当服务帐户是文件服务器的管理员时，Onyx 会自行读取共享权限并忽略此设置。"
             },
             "excluded_paths": {
               "label": "排除的文件夹",

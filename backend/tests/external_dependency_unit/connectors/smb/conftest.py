@@ -29,6 +29,8 @@ CA_CERT_PATH = Path(
 )
 DOMAIN = "ONYXTEST"
 SHARE = "plans"
+# Its share permissions let in Administrators and Engineering only.
+NARROW_SHARE = "hr"
 SERVICE_ACCOUNT = "svc-onyx"
 MAIL_DOMAIN = "onyx.test"
 
@@ -92,14 +94,16 @@ def connector_factory() -> ConnectorFactory:
         path_prefix: str = "",
         excluded_paths: list[str] | None = None,
         credentials: dict[str, Any] | None = None,
+        share: str = SHARE,
+        share_permissions_confirmed: bool = True,
     ) -> SmbConnector:
         connector = SmbConnector(
             host=HOST,
-            share=SHARE,
+            share=share,
             port=SMB_PORT,
             path_prefix=path_prefix,
             excluded_paths=excluded_paths,
-            share_permissions_confirmed=True,
+            share_permissions_confirmed=share_permissions_confirmed,
         )
         connector.set_credentials_provider(
             OnyxStaticCredentialsProvider(

@@ -79,6 +79,7 @@ from onyx.connectors.exceptions import (
     SourceApiError,
     UnreachableValidationError,
 )
+from onyx.connectors.smb import srvsvc
 from onyx.connectors.smb.config import (
     DEFAULT_SMB_PORT,
     SmbConnectorConfig,
@@ -197,6 +198,8 @@ _DACL_SECURITY_INFORMATION = 0x4
 _SECURITY_DESCRIPTOR_MAX_BYTES = 65_536
 # In a compound request, the handle the request before it opened.
 _RELATED_FILE_ID = b"\xff" * 16
+# A share's descriptor fits in one RPC fragment. More is a server that loops.
+_MAX_RPC_FRAGMENTS = 32
 
 _LDAP_RECEIVE_TIMEOUT_SECONDS = 120
 LDAP_PAGE_SIZE = 1000
@@ -990,6 +993,63 @@ class SmbSourceOperations(SourceOperations):
                 f"The file server '{self._host()}' returned a malformed {target}: {e}",
                 status_code=None,
             ) from e
+
+    @source_operation(
+        capabilities=(CredentialCapability.DOC_PERMISSION_SYNC,),
+        consumes=OperationConsumes.BOTH,
+    )
+    def read_share_security_descriptor(self) -> SecurityDescriptor | None:
+        """The share's own permissions (the share ACL, not NTFS), through the
+        Server Service RPC. None when the server does not show them: Windows
+        shows them only to an administrator of the file server, and some
+        servers do not offer the call."""
+        config: SmbConnectorConfig = self._config()
+        pipe: str = f"\\\\{config.host}\\IPC$\\{srvsvc.PIPE_NAME}"
+        target: str = f"the permissions of the share '{config.share}'"
+
+        def call() -> bytes | None:
+            with smbclient.open_file(
+                pipe,
+                mode="r+b",
+                buffering=0,
+                file_type="pipe",
+                **self._session_kwargs(),
+            ) as rpc:
+                rpc.write(srvsvc.bind_request())
+                srvsvc.check_bind_ack(rpc.read(srvsvc.MAX_FRAGMENT_BYTES))
+                rpc.write(srvsvc.share_info_request(config.share))
+                fragments: list[bytes] = []
+                for _ in range(_MAX_RPC_FRAGMENTS):
+                    fragment: bytes = rpc.read(srvsvc.MAX_FRAGMENT_BYTES)
+                    fragments.append(fragment)
+                    if srvsvc.is_last_fragment(fragment):
+                        return srvsvc.parse_share_info(srvsvc.response_stub(fragments))
+                raise srvsvc.SrvsvcError(
+                    f"The response passed {_MAX_RPC_FRAGMENTS} fragments."
+                )
+
+        try:
+            data: bytes | None = self._call(call, target)
+        except (SmbAccessDeniedError, srvsvc.SrvsvcAccessDeniedError):
+            return None
+        except (srvsvc.SrvsvcUnsupportedError, SmbNotFoundError):
+            # SmbNotFoundError here is the srvsvc pipe: a missing share is
+            # the call's own status, SrvsvcShareNotFoundError.
+            logger.info("The file server does not offer the share permissions RPC")
+            return None
+        except srvsvc.SrvsvcShareNotFoundError as e:
+            raise ConnectorValidationError(
+                f"The share '{config.share}' does not exist on '{config.host}'."
+            ) from e
+        except srvsvc.SrvsvcError as e:
+            raise SmbRequestError(
+                f"The file server '{config.host}' failed on {target}: {e}",
+                status_code=None,
+            ) from e
+        if data is None:
+            logger.info("The file server returned no share permissions")
+            return None
+        return parse_security_descriptor(data)
 
     def _directory_host(self, credentials: SmbCredentials) -> str:
         if not credentials.ldap_host:

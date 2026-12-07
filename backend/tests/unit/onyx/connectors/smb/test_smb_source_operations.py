@@ -443,3 +443,14 @@ def test_a_malformed_access_list_is_a_server_error_not_a_lost_connection() -> No
         gateway.read_security_descriptor(path="plan.txt")
 
     close.assert_not_called()
+
+
+def test_a_server_without_the_srvsvc_pipe_falls_back_to_the_confirmation(
+    register: MagicMock,  # noqa: ARG001
+) -> None:
+    with patch.object(
+        source_operations.smbclient,
+        "open_file",
+        side_effect=SMBOSError(_OBJECT_NAME_NOT_FOUND, "srvsvc"),
+    ):
+        assert _gateway().read_share_security_descriptor() is None

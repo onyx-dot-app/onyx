@@ -3645,7 +3645,7 @@
             },
             "share_permissions_confirmed": {
               "label": "Autorisations de partage confirmées",
-              "description": "Onyx lit uniquement les autorisations NTFS. Confirmez que les autorisations de partage laissent entrer chaque utilisateur que les autorisations NTFS laissent entrer. C'est le cas lorsque le partage donne accès à « Tout le monde » ou à « Utilisateurs authentifiés ». La synchronisation des autorisations ne s'exécute pas sans cette confirmation."
+              "description": "Activez cette option uniquement si les autorisations de partage donnent la lecture à « Tout le monde » ou « Utilisateurs authentifiés », ou à « Utilisateurs du domaine » tant que chaque utilisateur actif du domaine en est membre, sans entrée de refus. Elles se trouvent sur le serveur de fichiers, sous Partage, Partage avancé, Autorisations. Onyx lit les autorisations NTFS de chaque fichier. Si le partage laisse entrer moins d'utilisateurs, par exemple seulement un groupe RH, Onyx montrerait ses fichiers à des utilisateurs que le partage refuse. Si le compte de service est administrateur du serveur de fichiers, Onyx lit lui-même les autorisations de partage et ignore ce réglage."
             },
             "excluded_paths": {
               "label": "Dossiers Exclus",
