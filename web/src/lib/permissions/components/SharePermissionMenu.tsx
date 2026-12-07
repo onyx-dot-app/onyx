@@ -10,7 +10,7 @@ import {
   type DropdownWidth,
 } from "@opal/components";
 import { SvgMinusCircle } from "@opal/icons";
-import type { IconFunctionComponent, RichStr } from "@opal/types";
+import type { IconFunctionComponent, RichNodes, RichStr } from "@opal/types";
 
 export interface SharePermissionMenuOption<T extends string> {
   value: T;
@@ -49,7 +49,7 @@ export interface SharePermissionMenuSection {
     label: string;
     /** A shorter label for the trigger. */
     shortLabel?: string;
-    description?: string | RichStr;
+    description?: string | RichStr | RichNodes;
   }[];
   onChange: (value: string) => void;
 }

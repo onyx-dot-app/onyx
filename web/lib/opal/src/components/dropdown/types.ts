@@ -21,7 +21,8 @@ export interface DropdownOption extends DropdownRowBase {
   kind: "option";
   value: string;
   title: string;
-  description?: string | RichStr;
+  /** Below the title. `richNodes()` puts elements here, such as badges. */
+  description?: string | RichStr | RichNodes;
   /** Muted text beside the title in the list, like "(Default)". */
   suffix?: string;
   /**

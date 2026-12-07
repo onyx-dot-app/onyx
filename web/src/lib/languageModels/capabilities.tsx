@@ -52,6 +52,33 @@ export function CapabilityBadge({ capability, tooltip }: CapabilityBadgeProps) {
   return <Badge {...useCapabilityBadge(capability)} tooltip={tooltip} />;
 }
 
+export interface CapabilityBadgesProps {
+  capabilities: readonly Capability[];
+}
+
+/** Capability badges in a row, in the usual order, for a description slot
+ *  (`richNodes`), such as a model picker row's. */
+export function CapabilityBadges({ capabilities }: CapabilityBadgesProps) {
+  const ordered = CAPABILITY_ORDER.filter((capability) =>
+    capabilities.includes(capability)
+  );
+  if (ordered.length === 0) return null;
+  return (
+    <Section
+      flexDirection="row"
+      justifyContent="start"
+      width="fit"
+      height="fit"
+      gap={0.25}
+      wrap
+    >
+      {ordered.map((capability) => (
+        <CapabilityBadge key={capability} capability={capability} />
+      ))}
+    </Section>
+  );
+}
+
 export interface CapabilityTagsProps {
   badges: BadgeProps[];
 }
