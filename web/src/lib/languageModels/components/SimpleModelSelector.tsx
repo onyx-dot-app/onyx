@@ -458,7 +458,8 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
         // nothing is chosen changes nothing; the family cannot tell, since
         // the select's own value is empty then.
         // While a pick saves, the value is about to change, so a null pick
-        // queues behind it.
+        // queues behind it. A non-nullable field never emits null.
+        if (id === null && !nullable) return;
         if (
           id === null &&
           value === null &&
@@ -467,8 +468,7 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
         )
           return;
         pick.run(() =>
-          // SAFETY: a non-nullable select never emits an empty value,
-          // since its own value is the default option.
+          // SAFETY: a null id returned above unless the field is nullable.
           onChange(id as EmittedModelConfigurationId<Nullable>)
         );
       }}

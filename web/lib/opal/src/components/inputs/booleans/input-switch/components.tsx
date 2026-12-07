@@ -71,7 +71,7 @@ function InputSwitch({
     // wrapper carries that so the button stays the exact track size.
     <InputTooltip tooltip={tooltip}>
       <div className="opal-switch" aria-busy={loading || undefined}>
-        {/* On the start side, so the switch itself does not move. */}
+        {/* On the start side: at the end of a row, the switch does not move. */}
         {loading && <InputLoader />}
         <button
           // Spread first: type/role/aria-checked/disabled/onClick are this

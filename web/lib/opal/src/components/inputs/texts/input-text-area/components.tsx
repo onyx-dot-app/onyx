@@ -104,9 +104,10 @@ function InputTextArea({
     textarea.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
   }, [autoResize, rows, maxRows]);
 
+  // `loading` narrows the field, so wrapping can change.
   React.useEffect(() => {
     adjustHeight();
-  }, [adjustHeight, props.value]);
+  }, [adjustHeight, props.value, loading]);
 
   return (
     <InputTooltip tooltip={tooltip}>

@@ -116,7 +116,7 @@ function InputCheckbox({
   return (
     <InputTooltip tooltip={tooltip}>
       <div className="opal-checkbox" aria-busy={loading || undefined}>
-        {/* On the start side, so the checkbox itself does not move. */}
+        {/* On the start side: at the end of a row, the checkbox does not move. */}
         {loading && <InputLoader />}
         <input
           ref={inputRef}
