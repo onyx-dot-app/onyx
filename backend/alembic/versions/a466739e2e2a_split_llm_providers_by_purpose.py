@@ -131,13 +131,15 @@ def _create_section_row(bind: Connection, provider_id: int, section: str) -> int
             "SELECT CASE WHEN p.name IS NULL THEN NULL "
             "ELSE p.name || :suffix END, p.provider, p.api_key, p.api_secret, "
             "p.api_base, p.api_version, p.custom_config, "
-            "CASE WHEN :section = 'VOICE' THEN p.voice_config END, "
+            "CASE WHEN :keep_voice THEN p.voice_config END, "
             "p.deployment_name, p.is_public, false, :section "
             "FROM llm_provider AS p WHERE p.id = :provider_id RETURNING id"
         ),
         {
             "provider_id": provider_id,
             "section": section,
+            # Not :section again: asyncpg needs one type per parameter.
+            "keep_voice": section == "VOICE",
             "suffix": NAME_SUFFIX[section],
         },
     ).scalar_one()
@@ -251,12 +253,19 @@ def _split_provider(bind: Connection, provider: Any) -> None:
     # voice_config, which the main row then drops when it is not VOICE.
     bind.execute(
         sa.text(
+            # One parameter per type: asyncpg rejects :main as both the
+            # column's value and a text comparison.
             "UPDATE llm_provider SET purpose = :main, voice_config = "
-            "CASE WHEN :main = 'VOICE' THEN voice_config END, is_auto_mode = "
-            "CASE WHEN :main = 'CHAT' THEN is_auto_mode ELSE false END "
+            "CASE WHEN :keep_voice THEN voice_config END, is_auto_mode = "
+            "CASE WHEN :keep_auto_mode THEN is_auto_mode ELSE false END "
             "WHERE id = :id"
         ),
-        {"main": main, "id": provider.id},
+        {
+            "main": main,
+            "keep_voice": main == "VOICE",
+            "keep_auto_mode": main == "CHAT",
+            "id": provider.id,
+        },
     )
     if main == "VOICE":
         bind.execute(
