@@ -34,6 +34,7 @@ from onyx.llm.model_catalog import (
     model_supports_chat,
     model_supports_decisions,
     provider_names,
+    provider_supports_voice_direction,
     voice_catalog_model,
 )
 
@@ -143,10 +144,25 @@ def _static_capabilities(
             }
         )
     entry = find_model_obj(get_model_map(), provider_type, model_name)
-    if entry is None:
+    # An entry with no mode is not a catalog record: the hand-added Ollama
+    # entries and enrichment-only keys carry a few fields, so the model's
+    # stored capabilities stay the source.
+    if entry is None or "mode" not in entry:
         return None
     flows: set[LLMModelFlowType] = set()
-    if (entry.get("mode") or "chat") in CHAT_MODES:
+    mode = entry.get("mode") or "chat"
+    # A catalog audio model on a type with a voice client serves its direction.
+    for audio_mode, flow, direction in (
+        ("audio_transcription", LLMModelFlowType.STT, "stt"),
+        ("audio_speech", LLMModelFlowType.TTS, "tts"),
+    ):
+        if (
+            mode == audio_mode
+            and provider_type in VOICE_MODEL_CATALOG
+            and provider_supports_voice_direction(provider_type, direction)
+        ):
+            flows.add(flow)
+    if mode in CHAT_MODES:
         flows.add(LLMModelFlowType.CHAT)
         if entry.get("supports_vision"):
             flows.add(LLMModelFlowType.VISION)
@@ -161,17 +177,20 @@ def model_capabilities(
     provider_type: str,
     model_name: str,
     stored: Iterable[LLMModelFlowType] = (),
+    type_default: bool = True,
 ) -> frozenset[LLMModelFlowType]:
     """What the model can do, plus its row's image-generation link. `stored`
     is the model's row flows: consulted only when the static map does not
-    know the model, and for the image-generation link."""
+    know the model, and for the image-generation link. Without
+    `type_default`, a model the map does not know and that stores no
+    capability has none: a saved row's empty set is a fact, not a gap."""
     stored_flows = frozenset(stored)
     link = stored_flows & {LLMModelFlowType.IMAGE_GENERATION}
     static = _static_capabilities(provider_type, model_name)
     if static is not None:
         return static | link
     stored_capabilities = stored_flows & CAPABILITY_FLOW_TYPES
-    if stored_capabilities:
+    if stored_capabilities or not type_default:
         return stored_capabilities | link
     default: set[LLMModelFlowType] = set()
     if model_supports_chat(provider_type, model_name):

@@ -553,8 +553,14 @@ def _model_protocol_flows(
         LLMModelFlowType.STT,
         LLMModelFlowType.TTS,
     }
+    # A saved row's stored flows are its facts, even when empty; only a new
+    # model takes the type's default.
     return (
-        set(model_capabilities(provider, name, stored_flows or ()))
+        set(
+            model_capabilities(
+                provider, name, stored_flows or (), type_default=stored_flows is None
+            )
+        )
         & protocol
         & row_flow_types(provider, purpose)
     )
@@ -663,7 +669,17 @@ def _provider_model_capabilities(
             (LLMModelFlowType.VISION, mc_request.supports_image_input),
             (LLMModelFlowType.REASONING, mc_request.supports_reasoning),
         ):
-            keeps = sent if sent is not None else capability_flow in stored_flows
+            # Omitted keeps what the model can do: its stored flow, or the
+            # catalog's, so a held role's check sees the catalog capability.
+            keeps = (
+                sent
+                if sent is not None
+                else capability_flow in stored_flows
+                or capability_flow
+                in model_capabilities(
+                    request.provider, mc_request.name, stored_flows, type_default=False
+                )
+            )
             if keeps:
                 merged.add(capability_flow)
         # Voice capabilities: as sent, else stored, else the catalog's. A
