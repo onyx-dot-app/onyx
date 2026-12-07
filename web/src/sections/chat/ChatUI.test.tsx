@@ -138,6 +138,7 @@ const saved: BackendMessage = {
   is_agentic: null,
   preferred_response_id: null,
   model_display_name: "Test model",
+  is_multi_model_response: false,
   error: "Provider declined the request",
   error_info: {
     error: "Provider declined the request",
@@ -216,12 +217,20 @@ test("multi-model panels render a failed response once with its partial output",
     nodeId: 3,
     messageId: 3,
     modelDisplayName: "Other model",
+    isMultiModelResponse: true,
     errorMessage: "Other failure",
   };
   useChatSessionStore.getState().updateSessionData("session", {
-    messageTree: new Map([
+    messageTree: new Map<number, Message>([
       [1, { ...question, childrenNodeIds: [2, 3], latestChildNodeId: 3 }],
-      [2, { ...failed, modelDisplayName: "Test model" }],
+      [
+        2,
+        {
+          ...failed,
+          modelDisplayName: "Test model",
+          isMultiModelResponse: true,
+        },
+      ],
       [3, second],
     ]),
   });
@@ -345,7 +354,7 @@ test.each([false, true])(
   "accepted instructions remain visible after loading a response (multi-model: %s)",
   async (multiModel) => {
     const restored = processRawChatHistory(
-      [saved],
+      [{ ...saved, is_multi_model_response: multiModel }],
       [
         [
           {
@@ -391,6 +400,7 @@ test.each([false, true])(
         nodeId: 3,
         messageId: 3,
         modelDisplayName: "Other model",
+        isMultiModelResponse: true,
       });
     }
     useChatSessionStore
@@ -401,6 +411,8 @@ test.each([false, true])(
       screen.queryByText("Sent during this response")
     ).not.toBeInTheDocument();
     const input = await screen.findByText("Use the latest report");
+    // The comparison case renders both answers as panels.
+    expect(screen.queryAllByText("Other model").length > 0).toBe(multiModel);
     expect(
       screen.getByText("Earlier answer").compareDocumentPosition(input) &
         Node.DOCUMENT_POSITION_FOLLOWING
@@ -625,6 +637,7 @@ test.each([
       toolCall: null,
       parentNodeId,
       modelDisplayName,
+      isMultiModelResponse: modelDisplayName !== undefined,
       timeSent: "2026-10-27T00:00:00Z",
       packets: [
         {
@@ -677,6 +690,75 @@ test.each([
     }
   }
 );
+
+// A saved answer names its model, regenerated or not.
+const savedAnswer = (
+  nodeId: number,
+  text: string,
+  modelDisplayName: string,
+  isMultiModelResponse: boolean
+): Message => ({
+  nodeId,
+  messageId: nodeId,
+  type: "assistant",
+  message: text,
+  files: [],
+  toolCall: null,
+  parentNodeId: 1,
+  modelDisplayName,
+  isMultiModelResponse,
+  packets: [
+    {
+      placement: { turn_index: 0 },
+      obj: {
+        type: "message_start",
+        id: `answer-${nodeId}`,
+        final_documents: [],
+        content: text,
+      },
+    },
+    { placement: { turn_index: 0 }, obj: { type: "section_end" } },
+    { placement: { turn_index: 0 }, obj: { type: "stop" } },
+  ],
+});
+
+test("reloaded regenerations show as versions of one answer", async () => {
+  useChatSessionStore.getState().updateSessionData("session", {
+    messageTree: new Map<number, Message>([
+      [1, { ...question, childrenNodeIds: [2, 3], latestChildNodeId: 3 }],
+      [2, savedAnswer(2, "First version", "Test model", false)],
+      [3, savedAnswer(3, "Second version", "Test model", false)],
+    ]),
+  });
+  render(<ChatUI {...props} />);
+  await act(async () => {});
+
+  expect(screen.getAllByTestId("onyx-ai-message")).toHaveLength(1);
+  expect(screen.getByText("Second version")).toBeVisible();
+  expect(screen.queryByText("First version")).toBeNull();
+  expect(
+    within(screen.getByTestId("onyx-ai-message")).getByTestId(
+      "MessageSwitcher/container"
+    )
+  ).toHaveTextContent("2/2");
+});
+
+test("a regeneration under a multi-model turn shows as another panel", async () => {
+  useChatSessionStore.getState().updateSessionData("session", {
+    messageTree: new Map<number, Message>([
+      [1, { ...question, childrenNodeIds: [2, 3, 4], latestChildNodeId: 4 }],
+      [2, savedAnswer(2, "First answer", "Test model", true)],
+      [3, savedAnswer(3, "Other answer", "Other model", true)],
+      [4, savedAnswer(4, "Regenerated answer", "Test model", false)],
+    ]),
+  });
+  render(<ChatUI {...props} />);
+  await act(async () => {});
+
+  expect(screen.getByText("First answer")).toBeVisible();
+  expect(screen.getByText("Other answer")).toBeVisible();
+  expect(screen.getByText("Regenerated answer")).toBeVisible();
+});
 
 test("a sent message offers Edit only while the chat is idle", () => {
   render(<ChatUI {...props} onEditMessage={jest.fn()} />);

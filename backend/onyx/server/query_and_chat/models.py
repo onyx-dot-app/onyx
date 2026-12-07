@@ -506,6 +506,8 @@ class ChatMessageDetail(BaseModel):
     processing_duration_seconds: float | None = None
     preferred_response_id: int | None = None
     model_display_name: str | None = None
+    # True for each answer of a multi-model turn, false for a regeneration.
+    is_multi_model_response: bool = False
     # Absent on messages written before this was captured.
     request_params: GenerationRequestParams | None = None
 

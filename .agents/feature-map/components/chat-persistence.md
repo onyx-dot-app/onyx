@@ -164,6 +164,11 @@ those pointers from the root gives the active conversation
 (`db/chat.py:create_chat_history_chain`). A branch switch moves one pointer
 (`db/chat.py:set_as_latest_chat_message`). A multi-model pick sets
 `preferred_response_id` and moves the same pointer (`db/chat.py:set_preferred_response`).
+The answers of a multi-model turn carry `is_multi_model_response`, set when one send
+reserves them together (`db/chat.py:reserve_chat_response_ids`). Regenerated answers
+also name their model but never carry it. The chat shows panels only when 2+ answers of a
+question carry it, and then shows every answer of that question as a panel. Otherwise
+regenerations are versions (`web/src/lib/timeline/chat/message/multiModel.ts:getMultiModelChildren`).
 
 **Child sessions.** When a research or background subagent runs in a
 content-persisting chat, `reserve_child_response__no_commit` creates a

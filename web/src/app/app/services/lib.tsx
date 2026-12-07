@@ -557,6 +557,7 @@ export function processRawChatHistory(
       // Multi-model answer generation
       preferredResponseId: messageInfo.preferred_response_id ?? null,
       modelDisplayName: messageInfo.model_display_name ?? null,
+      isMultiModelResponse: messageInfo.is_multi_model_response,
     };
 
     // Only agent messages carry these fields, so that a reloaded message is

@@ -8,9 +8,10 @@ export function messageModelName(msg: Message): string | null {
   return msg.overridden_model || msg.modelDisplayName || null;
 }
 
-// Model-tagged children (2+) of a multi-model turn, in layout order. The
-// model metadata distinguishes a real multi-model turn from a plain
-// regeneration. Null when the message isn't a multi-model turn.
+// The answers of a multi-model turn, in layout order. A turn is multi-model
+// when 2+ of its answers carry the marker. Its other answers, such as a
+// regeneration of one panel, show as panels too. Without that, regenerations
+// of one answer are versions. Null when the message isn't a multi-model turn.
 export function getMultiModelChildren(
   userMessage: Message,
   messageTree: Map<number, Message>
@@ -18,15 +19,14 @@ export function getMultiModelChildren(
   const childIds = userMessage.childrenNodeIds ?? [];
   if (childIds.length < 2) return null;
 
-  const multiModelChildren = childIds
+  const answers = childIds
     .map((id) => messageTree.get(id))
     .filter(
       (msg): msg is Message =>
-        msg !== undefined &&
-        (msg.type === "assistant" || msg.type === "error") &&
-        Boolean(msg.modelDisplayName || msg.overridden_model)
+        msg !== undefined && (msg.type === "assistant" || msg.type === "error")
     );
-  return multiModelChildren.length >= 2 ? multiModelChildren : null;
+  const markedCount = answers.filter((msg) => msg.isMultiModelResponse).length;
+  return markedCount >= 2 ? answers : null;
 }
 
 // The model label of one answer of a multi-model turn. `modelProviderLookup`
