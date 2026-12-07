@@ -62,9 +62,9 @@ assistant in general.
 
 **"Flow"** means two things.
 - `LLMModelFlowType` (`backend/onyx/db/enums.py`) and the `LLMModelFlow`
-  table (`backend/onyx/db/models.py:LLMModelFlow`): a model capability or a
-  per-task model designation, such as CHAT, VISION or CHAT_NAMING. See
-  [[llm-providers]].
+  table (`backend/onyx/db/models.py:LLMModelFlow`): a model capability, such
+  as CHAT or VISION. `ModelRole` names a job, such as CHAT or CHAT_NAMING, and
+  the `model_role` table assigns one model to each role. See [[llm-providers]].
 - `LLMFlow` (`backend/onyx/tracing/flows.py`): the tag on a tracing span that says
   what an LLM call was for. See [[observability]].
 
@@ -142,7 +142,7 @@ mobile code checks for it. See [[streaming-protocol]].
 | Section (`InferenceSection`) | Adjacent chunks from one document, joined again. The unit the LLM reads. See [[internal-search]]. |
 | Lane | One parallel retrieval job inside `SearchTool.search`. Lanes fuse with weighted RRF. See [[internal-search]]. |
 | Expansion | Two meanings. **Query expansion** rewrites one query into several. **Section expansion** pulls the chunks around a selected section. |
-| Selection | The stage that picks which retrieved sections to expand: one LLM call, or a decision-model rerank when a decision model is set ([[internal-search#decision-path-gate]]). Onyx uses it instead of a cross-encoder. |
+| Selection | The stage that picks which retrieved sections to expand: one LLM call. Onyx uses it instead of a cross-encoder. |
 | Content provider | The web-search backend that fetches page content for `open_url`. It is separate from the search provider that returns result lists. See [[web-search]]. |
 
 ## Ingestion vocabulary

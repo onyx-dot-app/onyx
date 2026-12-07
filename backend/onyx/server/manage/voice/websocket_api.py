@@ -10,10 +10,9 @@ from typing import Any
 import numpy as np
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy.orm import Session
 
 from onyx.auth.users import current_user_from_websocket
-from onyx.db.engine.sql_engine import get_sqlalchemy_engine
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.models import User
 from onyx.db.voice import fetch_default_stt_provider, fetch_default_tts_provider
 from onyx.redis.redis_pool import (
@@ -791,9 +790,8 @@ async def websocket_transcribe(
     try:
         # Get STT provider
         logger.info("WebSocket transcribe: fetching STT provider from database")
-        engine = get_sqlalchemy_engine()
-        with Session(engine) as db_session:
-            provider_db = fetch_default_stt_provider(db_session)
+        with get_session_with_current_tenant() as db_session:
+            provider_db = fetch_default_stt_provider(db_session, _user)
             if provider_db is None:
                 logger.warning(
                     "WebSocket transcribe: no default STT provider configured"
@@ -806,7 +804,7 @@ async def websocket_transcribe(
                 )
                 return
 
-            if not provider_db.api_key:
+            if not provider_db.provider.api_key:
                 logger.warning("WebSocket transcribe: STT provider has no API key")
                 await websocket.send_json(
                     {
@@ -821,7 +819,9 @@ async def websocket_transcribe(
                 provider_db.provider_type,
             )
             try:
-                provider = get_voice_provider(provider_db)
+                provider = get_voice_provider(
+                    provider_db.provider, stt_model=provider_db.model_name
+                )
                 logger.info(
                     "WebSocket transcribe: voice provider created, streaming supported: %s",
                     provider.supports_streaming_stt(),
@@ -1254,9 +1254,8 @@ async def websocket_synthesize(
     try:
         # Get TTS provider
         logger.info("WebSocket synthesize: fetching TTS provider from database")
-        engine = get_sqlalchemy_engine()
-        with Session(engine) as db_session:
-            provider_db = fetch_default_tts_provider(db_session)
+        with get_session_with_current_tenant() as db_session:
+            provider_db = fetch_default_tts_provider(db_session, _user)
             if provider_db is None:
                 logger.warning(
                     "WebSocket synthesize: no default TTS provider configured"
@@ -1269,7 +1268,7 @@ async def websocket_synthesize(
                 )
                 return
 
-            if not provider_db.api_key:
+            if not provider_db.provider.api_key:
                 logger.warning("WebSocket synthesize: TTS provider has no API key")
                 await websocket.send_json(
                     {
@@ -1284,7 +1283,9 @@ async def websocket_synthesize(
                 provider_db.provider_type,
             )
             try:
-                provider = get_voice_provider(provider_db)
+                provider = get_voice_provider(
+                    provider_db.provider, tts_model=provider_db.model_name
+                )
                 logger.info(
                     "WebSocket synthesize: voice provider created, streaming TTS supported: %s",
                     provider.supports_streaming_tts(),

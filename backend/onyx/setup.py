@@ -24,15 +24,15 @@ from onyx.db.connector_credential_pair import (
 )
 from onyx.db.credentials import create_initial_public_credential
 from onyx.db.document import check_docs_exist
-from onyx.db.enums import LLMModelFlowType
+from onyx.db.enums import ModelRole
 from onyx.db.index_attempt import (
     cancel_indexing_attempts_past_model,
     expire_index_attempts,
 )
 from onyx.db.llm import (
-    fetch_default_model,
     fetch_existing_llm_provider,
-    update_default_model,
+    fetch_role_model,
+    set_role_model,
     upsert_llm_provider,
 )
 from onyx.db.models import SearchSettings
@@ -323,10 +323,7 @@ def setup_postgres(db_session: Session) -> None:
     create_initial_default_connector(db_session)
     associate_default_cc_pair(db_session)
 
-    if (
-        GEN_AI_API_KEY
-        and fetch_default_model(db_session, LLMModelFlowType.CHAT) is None
-    ):
+    if GEN_AI_API_KEY and fetch_role_model(db_session, ModelRole.CHAT) is None:
         # Only for dev flows
         logger.notice("Setting up default OpenAI LLM for dev.")
 
@@ -358,11 +355,11 @@ def setup_postgres(db_session: Session) -> None:
         except ValueError as e:
             logger.warning("Failed to upsert LLM provider during setup: %s", e)
             return
-        update_default_model(
-            provider_id=new_llm_provider.id,
-            model=llm_model,
+        set_role_model(
             db_session=db_session,
-            flow_type=LLMModelFlowType.CHAT,
+            role=ModelRole.CHAT,
+            provider_id=new_llm_provider.id,
+            model_name=llm_model,
         )
 
 
@@ -391,7 +388,7 @@ def update_default_multipass_indexing(db_session: Session) -> None:
         # Shares the settings write lock so a concurrent writer cannot merge
         # onto a stale snapshot.
         with settings_write_lock():
-            settings = load_settings()
+            settings = load_settings(raise_on_error=True)
             settings.gpu_enabled = gpu_available
             store_settings(settings)
         logger.notice("Updated settings with GPU availability: %s", gpu_available)

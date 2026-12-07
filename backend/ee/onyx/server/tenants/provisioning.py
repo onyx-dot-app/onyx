@@ -52,12 +52,12 @@ from onyx.db.engine.sql_engine import (
     get_session_with_shared_schema,
     get_session_with_tenant,
 )
-from onyx.db.enums import LLMModelFlowType
+from onyx.db.enums import LLMProviderPurpose, ModelRole
 from onyx.db.image_generation import create_default_image_gen_config_from_api_key
 from onyx.db.llm import (
     fetch_existing_llm_provider_by_name_and_type,
     fetch_existing_llm_provider_by_type_nameless,
-    update_default_model,
+    set_role_model,
     upsert_cloud_embedding_provider,
     upsert_llm_provider,
 )
@@ -87,6 +87,7 @@ from onyx.server.manage.embedding.models import CloudEmbeddingProviderCreationRe
 from onyx.server.manage.llm.models import (
     LLMProviderUpsertRequest,
     ModelConfigurationUpsertRequest,
+    ModelConfigurationView,
 )
 from onyx.setup import setup_onyx
 from onyx.utils.logger import setup_logger
@@ -446,10 +447,17 @@ async def rollback_tenant_provisioning(tenant_id: str) -> None:
         logger.info("Tenant rollback completed successfully for tenant %s", tenant_id)
 
 
+def _is_voice_model(model_configuration: ModelConfigurationView) -> bool:
+    return model_configuration.supports_stt or model_configuration.supports_tts
+
+
 def _build_model_configuration_upsert_requests(
     provider_name: str,
     recommendations: LLMRecommendations,
 ) -> list[ModelConfigurationUpsertRequest]:
+    """The chat models a seeded provider gets. Its list also ends with the
+    provider's voice models, which a chat provider refuses; those go on a
+    voice row of their own (`_build_voice_model_upsert_requests`)."""
     model_configurations = model_configurations_for_provider(
         provider_name, recommendations
     )
@@ -468,6 +476,28 @@ def _build_model_configuration_upsert_requests(
             supports_image_input=model_configuration.supports_image_input,
         )
         for model_configuration in model_configurations
+        if not _is_voice_model(model_configuration)
+    ]
+
+
+def _build_voice_model_upsert_requests(
+    provider_name: str,
+    recommendations: LLMRecommendations,
+) -> list[ModelConfigurationUpsertRequest]:
+    """The voice models a seeded provider's voice row gets, all selected: the
+    catalog recommends none, and the row's first save makes its first speech
+    to text and text to speech models the tenant's speech defaults."""
+    return [
+        ModelConfigurationUpsertRequest(
+            name=model_configuration.name,
+            is_visible=True,
+            supports_stt=model_configuration.supports_stt,
+            supports_tts=model_configuration.supports_tts,
+        )
+        for model_configuration in model_configurations_for_provider(
+            provider_name, recommendations
+        )
+        if _is_voice_model(model_configuration)
     ]
 
 
@@ -519,11 +549,11 @@ def configure_default_api_keys(db_session: Session) -> None:
                 request.id = existing.id
             provider = upsert_llm_provider(request, db_session)
             if not has_set_default_provider and default_model is not None:
-                update_default_model(
-                    provider_id=provider.id,
-                    model=default_model,
+                set_role_model(
                     db_session=db_session,
-                    flow_type=LLMModelFlowType.CHAT,
+                    role=ModelRole.CHAT,
+                    provider_id=provider.id,
+                    model_name=default_model,
                 )
                 has_set_default_provider = True
         except Exception as e:
@@ -546,6 +576,24 @@ def configure_default_api_keys(db_session: Session) -> None:
             is_auto_mode=True,
         )
         _upsert(openai_provider, default_model_name)
+
+        # The voice models go on a voice row of their own. Its first save
+        # makes them the tenant's speech defaults.
+        voice_models = _build_voice_model_upsert_requests(
+            OPENAI_PROVIDER_NAME, recommendations
+        )
+        if voice_models:
+            _upsert(
+                LLMProviderUpsertRequest(
+                    name="OpenAI (Voice)",
+                    provider=OPENAI_PROVIDER_NAME,
+                    api_key=OPENAI_DEFAULT_API_KEY,
+                    model_configurations=voice_models,
+                    api_key_changed=True,
+                    purpose=LLMProviderPurpose.VOICE,
+                ),
+                None,
+            )
 
         # Create default image generation config using the OpenAI API key
         try:
@@ -583,10 +631,9 @@ def configure_default_api_keys(db_session: Session) -> None:
             "(ANTHROPIC_DEFAULT_API_KEY unset or AUTO_PROVISION_DEFAULT_LLM_PROVIDERS=false)"
         )
 
-    # Configure Vertex AI provider. Not on the playground: Vertex calls use
-    # credentials, not an API key, so their cost is not counted toward the
-    # playground's spend limit.
-    if VERTEXAI_DEFAULT_CREDENTIALS and not IS_PLAYGROUND:
+    # Configure Vertex AI provider. Its credentials, not an API key, mark it
+    # as Onyx's on the playground (usage_limits.is_onyx_managed_provider).
+    if VERTEXAI_DEFAULT_CREDENTIALS:
         default_model_name = _default_model_name(
             VERTEXAI_PROVIDER_NAME, recommendations, "gemini-2.5-pro"
         )
@@ -611,7 +658,7 @@ def configure_default_api_keys(db_session: Session) -> None:
     else:
         logger.info(
             "Skipping Vertex AI provider configuration "
-            "(VERTEXAI_DEFAULT_CREDENTIALS unset, or this is the playground)"
+            "(VERTEXAI_DEFAULT_CREDENTIALS unset)"
         )
 
     # Configure OpenRouter provider

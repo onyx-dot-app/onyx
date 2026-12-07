@@ -8,7 +8,6 @@ import {
 } from "@opal/navigation";
 import { SourceMetadata, ValidSources } from "@/lib/connectors/types/source";
 import { loginPath } from "@/lib/auth/paths";
-import { getUserAddressedName } from "@/lib/users/svc";
 import { endIncognitoSession } from "@/app/app/services/lib";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
@@ -95,9 +94,11 @@ import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { useSuggestedQuestions } from "@/lib/suggestedQuestions/hooks";
 import { isFilePending, resendFiles } from "@/lib/projects/utils";
 import { OnboardingFlow } from "@/lib/onboarding/components";
-import { OnboardingStep } from "@/lib/onboarding/types";
-import { STEP_CONFIG } from "@/lib/onboarding/constants";
-import { useShowOnboarding } from "@/lib/onboarding/hooks";
+import {
+  useOnboardingInputLock,
+  useOnboardingLayout,
+  useShowOnboarding,
+} from "@/lib/onboarding/hooks";
 import { SvgChevronDown } from "@opal/icons";
 import { Button, Presence, ShadowDiv, Spacer } from "@opal/components";
 import { ChatInputLoader, PageLoader } from "@opal/loaders";
@@ -292,7 +293,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     onboardingDismissed,
     onboardingState,
     onboardingActions,
-    isLoadingOnboarding,
     isOnboardingResolved,
     finishOnboarding,
     hideOnboarding,
@@ -830,8 +830,18 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const onboardingVisible =
     isWelcomeFocus &&
     isOnboardingResolved &&
-    (showOnboarding || !getUserAddressedName(user)) &&
+    showOnboarding &&
     !onboardingDismissed;
+  const { laidOut: onboardingLaidOut, onExited: handleOnboardingExited } =
+    useOnboardingLayout(onboardingVisible, isReady);
+  const noProvider =
+    !llmManager.isLoadingProviders && llmManager.hasAnyProvider === false;
+  const onboardingLocksInput = useOnboardingInputLock({
+    visible: onboardingVisible,
+    noProvider,
+    userId: user?.id,
+    stepIndex: onboardingState.stepIndex,
+  });
 
   // In a chat, the messages scroll under the composer row, so the scrollbar
   // spans the page. The row's height keeps the last message clear of it.
@@ -847,17 +857,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const hasAgentStarterMessages =
     (activeAgent?.starter_messages?.length ?? 0) > 0;
   // The input bar's disabled rule; suggestion clicks send like it, so they
-  // share it. Intentionally enabled during name-only onboarding
-  // (showOnboarding=false), since LLM providers are already configured and
-  // the user can chat.
-  const composerDisabled =
-    (!llmManager.isLoadingProviders && llmManager.hasAnyProvider === false) ||
-    // Only while the onboarding steps are on screen.
-    (onboardingVisible &&
-      showOnboarding &&
-      !isLoadingOnboarding &&
-      onboardingState.stepIndex <
-        STEP_CONFIG[OnboardingStep.OptionalSetup].index);
+  // share it.
+  const composerDisabled = noProvider || onboardingLocksInput;
   const hasSuggestedQuestions =
     activeAgent?.id === DEFAULT_AGENT_ID &&
     (suggestions?.questions.length ?? 0) > 0;
@@ -882,7 +883,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     // row in search mode, as `ChatInputLoader`), so the bar is centered as on
     // the plain welcome screen: no onboarding step, earlier layout or load
     // order can move it.
-    gridTemplateRows: onboardingVisible
+    gridTemplateRows: onboardingLaidOut
       ? `minmax(min-content, 1fr) minmax(0, max-content) calc(50% - ${isSearchMode ? "1.375rem" : "2.75rem"})`
       : isSearch
         ? "0fr auto 1fr"
@@ -1170,7 +1171,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     "row-start-2 col-start-1 flex flex-col items-center px-2 sm:px-4",
                     // Over the chat's scroll area, which keeps its scrollbar
                     appPosition.isChat() && "relative z-10 pointer-events-none",
-                    onboardingVisible && "min-h-0",
+                    onboardingLaidOut && "min-h-0",
                     sessionFetchError && "hidden"
                   )}
                 >
@@ -1179,7 +1180,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       "relative w-full flex flex-col pointer-events-auto",
                       appPosition.isChat() &&
                         (hasBackground ? "backdrop-blur-md" : "bg-background"),
-                      onboardingVisible && "min-h-0",
+                      onboardingLaidOut && "min-h-0",
                       "md:max-w-(--app-chat-column-width)",
                       CHAT_WIDTH_TRANSITION
                     )}
@@ -1215,20 +1216,31 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       )}
 
                     {/* OnboardingUI */}
-                    {onboardingVisible && (
+                    {onboardingLaidOut && (
+                      // The scroll container stays the column's flex child, so
+                      // a short screen scrolls the steps instead of overflowing.
                       <ShadowDiv
                         variant="mask"
                         // 8px of side room: onboarding steps slide in from the
                         // end side without being clipped or scrolling sideways.
                         className="overscroll-contain -mx-2 px-2 overflow-x-hidden"
                       >
-                        <OnboardingFlow
-                          showOnboarding={showOnboarding}
-                          handleHideOnboarding={hideOnboarding}
-                          handleFinishOnboarding={finishOnboarding}
-                          state={onboardingState}
-                          actions={onboardingActions}
-                        />
+                        <Presence
+                          show={onboardingVisible}
+                          // The height opens before the fade-in and closes
+                          // after the fade-out, so the greeting moves smoothly.
+                          grow
+                          onExited={handleOnboardingExited}
+                        >
+                          <OnboardingFlow
+                            handleHideOnboarding={hideOnboarding}
+                            handleFinishOnboarding={finishOnboarding}
+                            state={onboardingState}
+                            actions={onboardingActions}
+                          />
+                          {/* Inside the panel, so `grow` closes it too. */}
+                          <Spacer rem={1.5} />
+                        </Presence>
                       </ShadowDiv>
                     )}
 
@@ -1250,7 +1262,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       `AppChrome.tsx` that explains why the Footer removes its
                       top padding during chat to compensate for this extra space.
                     */}
-                    <div className={cn(onboardingVisible && "shrink-0 pt-6")}>
+                    <div className={cn(onboardingLaidOut && "shrink-0")}>
                       <div
                         className={cn(
                           "transition-all duration-150 ease-in-out overflow-hidden",
@@ -1319,7 +1331,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     "row-start-3 min-h-0 flex flex-col items-center w-full px-2 sm:px-4",
                     // The onboarding row has a fixed height, so the agent's
                     // description and starters scroll when they do not fit.
-                    onboardingVisible ? "overflow-y-auto" : "overflow-hidden"
+                    onboardingLaidOut ? "overflow-y-auto" : "overflow-hidden"
                   )}
                 >
                   {/* Agent description below input */}

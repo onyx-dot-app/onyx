@@ -634,6 +634,12 @@ describe("ShareSkillModal", () => {
     expect(
       await screen.findByText(/stays private until an admin approves/)
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Everyone in the organization can use this skill after an admin approves it."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Published\./)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(mockToast.info).toHaveBeenCalledWith(
@@ -641,6 +647,35 @@ describe("ShareSkillModal", () => {
       )
     );
     expect(mockToast.success).not.toHaveBeenCalled();
+  });
+
+  it("shows a pending publish request when the dialog opens again", async () => {
+    mockIsAdmin = false;
+    mockPublishing = "REQUIRES_REVIEW";
+    mockLoadSkill.mockResolvedValue(
+      customFixture({
+        user_permission: "OWNER",
+        public_permission: null,
+        pending_version_number: 1,
+      })
+    );
+    render(
+      <ShareSkillModal
+        mode="edit"
+        skillId="custom-1"
+        open
+        onClose={jest.fn()}
+        onSaved={jest.fn()}
+      />
+    );
+    expect(
+      await screen.findByText("Waiting for admin review")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "An admin is reviewing the request to publish v1 to the organization. Until then, it stays private."
+      )
+    ).toBeInTheDocument();
   });
 
   it("shows no review notice to a non-admin with organization-wide manage:plugins", async () => {

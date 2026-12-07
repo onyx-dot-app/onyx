@@ -1,9 +1,4 @@
-import {
-  makeProvider,
-  render,
-  screen,
-  setupUser,
-} from "@tests/setup/test-utils";
+import { render, screen, setupUser } from "@tests/setup/test-utils";
 import LanguageModelsPage from "@/views/admin/LanguageModelsPage";
 import type {
   LLMProviderFormProps,
@@ -16,7 +11,7 @@ jest.mock("next/navigation", () => ({
     "@tests/setup/mocks/nextNavigation"
   ).nextNavigationMock,
   useRouter: () => ({ back: jest.fn() }),
-  usePathname: () => "/admin/language-models",
+  usePathname: () => "/admin/default-models",
 }));
 
 jest.mock("@/lib/adminNavLabels", () => ({
@@ -29,6 +24,11 @@ jest.mock("@/lib/settings/hooks", () => ({
     hide_provider_grouping: false,
     model_routing_enabled: false,
   }),
+}));
+
+// Not a full admin: voice providers are managed like any other provider.
+jest.mock("@/providers/UserProvider", () => ({
+  useUser: () => ({ isAdmin: false }),
 }));
 
 jest.mock("@/lib/analytics/hooks", () => ({
@@ -92,19 +92,6 @@ jest.mock("@/sections/modals/languageModels/OpenAIModal", () => ({
 
 let currentProviders = providers;
 
-const typesafeProvider: LLMProviderView = {
-  ...makeProvider({ id: 22, provider: "typesafe", model_configurations: [] }),
-  api_key: null,
-  api_base: null,
-  api_version: null,
-  custom_config: null,
-  is_public: true,
-  is_auto_mode: false,
-  groups: [],
-  personas: [],
-  deployment_name: null,
-};
-
 providers.push({
   id: 8,
   name: "Search provider",
@@ -152,45 +139,22 @@ describe("LanguageModelsPage", () => {
         );
       }
       if (input === SWR_KEYS.llmRouterModels) return new Response("[]");
+      // The defaults confirmation waits for its candidate list.
+      if (input === SWR_KEYS.adminLlmProvidersWithImageModels) {
+        return new Response(JSON.stringify({ providers: currentProviders }));
+      }
+      if (input === SWR_KEYS.imageGenConfig) return new Response("[]");
       throw new Error(`Unexpected request: ${String(input)}`);
     });
   });
   afterEach(() => jest.restoreAllMocks());
 
-  test("TypeSafe does not prevent the first chat provider becoming default", async () => {
-    currentProviders = [typesafeProvider];
-    const user = setupUser();
-    render(<LanguageModelsPage />);
-    await user.click(await screen.findByLabelText("Add OpenAI GPT"));
-    expect(screen.getByTestId("chat-provider-setup")).toHaveAttribute(
-      "data-default",
-      "true"
-    );
-  });
-
-  test("TypeSafe does not prevent deleting the last chat provider", async () => {
-    const chatProvider = providers[0];
-    if (!chatProvider) throw new Error("Missing chat provider fixture");
-    currentProviders = [chatProvider, typesafeProvider];
-    const user = setupUser();
-    render(<LanguageModelsPage />);
-    await user.click(await screen.findByRole("button", { name: "Delete GPT" }));
-    expect(screen.getByRole("button", { name: "Delete" })).toBeEnabled();
-    expect(
-      screen.getByText("Connect another provider to continue using chats.")
-    ).toBeInTheDocument();
-  });
-
-  test("keeps task model settings out of Language Models and hidden models out of chat defaults", async () => {
+  test("keeps hidden models out of chat defaults", async () => {
     const user = setupUser();
     render(<LanguageModelsPage />);
     await screen.findByDisplayValue("GPT-6 Sol");
     expect(screen.queryByText("Task-specific models")).not.toBeInTheDocument();
     expect(screen.queryByText("Optional task models")).not.toBeInTheDocument();
-    expect(screen.queryByText("Chat Naming Model")).not.toBeInTheDocument();
-    expect(
-      screen.queryByText("Search Selection Model")
-    ).not.toBeInTheDocument();
     expect(screen.queryByText("Fast background model")).not.toBeInTheDocument();
     await user.click(screen.getByDisplayValue("GPT-6 Sol"));
     expect(
