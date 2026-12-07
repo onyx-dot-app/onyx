@@ -15171,8 +15171,9 @@
       }
     },
     "memory": {
-      "editButton": {
-        "label": "تعديل الذاكرة"
+      "editInput": {
+        "placeholder": "أخبر {appName} بما يجب تغييره",
+        "send": "إرسال"
       },
       "editPrompt": {
         "any": "حدّث ذاكرتي: ",

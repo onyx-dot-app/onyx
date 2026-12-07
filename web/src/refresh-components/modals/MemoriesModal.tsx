@@ -9,15 +9,14 @@ import {
   Text,
   useModalClose,
 } from "@opal/components";
-import { SvgBrain, SvgEdit, SvgFileText } from "@opal/icons";
+import { SvgBrain, SvgFileText } from "@opal/icons";
 import { SvgEmpty } from "@opal/illustrations";
 import { IllustrationContent, Section, SplitCard } from "@opal/layouts";
-import { useNavigation } from "@opal/navigation";
 import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
-import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import type { MemoryFile } from "@/lib/types";
 import MemoryFileLines from "@/sections/settings/MemoryFileLines";
+import MemoryEditInput from "@/sections/settings/MemoryEditInput";
 import MemoryFileTree from "@/sections/settings/MemoryFileTree";
 
 const MEMORY_INDEX = "MEMORY.md";
@@ -31,21 +30,6 @@ export function sortMemoryFiles(files: MemoryFile[]): MemoryFile[] {
         ? 1
         : a.path.localeCompare(b.path)
   );
-}
-
-/** A chat link whose composer is filled with a request to change memory. It
- * does not send, so the user finishes the request. */
-export function useEditMemoryLink(): (path: string | null) => void {
-  const t = useTranslations("settings.memory");
-  const navigation = useNavigation();
-  return (path) => {
-    const params = new URLSearchParams({
-      [SEARCH_PARAM_NAMES.USER_PROMPT]: path
-        ? t("editPrompt.file", { path })
-        : t("editPrompt.any"),
-    });
-    navigation.go(`/app?${params.toString()}`);
-  };
 }
 
 interface MemoriesModalProps {
@@ -64,7 +48,6 @@ export default function MemoriesModal({
   const { appName } = useSettings();
   const close = useModalClose(onClose);
   const { user, refreshUser } = useUser();
-  const editMemory = useEditMemoryLink();
   const [selected, setSelected] = useState(initialPath ?? MEMORY_INDEX);
 
   // Once per open: refreshUser is a new function on every provider render.
@@ -176,17 +159,12 @@ export default function MemoriesModal({
         </Modal.Body>
         {canEdit && (
           <Modal.Footer>
-            <Button
-              icon={SvgEdit}
-              onClick={() => {
-                close?.();
-                editMemory(
-                  shown && shown.path !== MEMORY_INDEX ? shown.path : null
-                );
-              }}
-            >
-              {t("editButton.label")}
-            </Button>
+            <Section height="auto">
+              <MemoryEditInput
+                path={shown && shown.path !== MEMORY_INDEX ? shown.path : null}
+                onSend={() => close?.()}
+              />
+            </Section>
           </Modal.Footer>
         )}
       </Modal.Content>

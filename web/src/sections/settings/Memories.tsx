@@ -1,15 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { SvgBrain, SvgEdit } from "@opal/icons";
-import { Button, SelectCard, Text, useCreateModal } from "@opal/components";
+import { SvgBrain } from "@opal/icons";
+import { Button, Card, Text, useCreateModal } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { useTranslations } from "next-intl";
 import FileTile from "@/refresh-components/tiles/FileTile";
 import MemoriesModal, {
   sortMemoryFiles,
-  useEditMemoryLink,
 } from "@/refresh-components/modals/MemoriesModal";
+import MemoryEditInput from "@/sections/settings/MemoryEditInput";
 import type { MemoryFile } from "@/lib/types";
 import { withoutMetadata } from "@/sections/settings/MemoryFileLines";
 import { useSettings } from "@/lib/settings/hooks";
@@ -33,7 +33,6 @@ export default function Memories({ memories }: MemoriesProps) {
   const t = useTranslations("settings.memory");
   const { appName } = useSettings();
   const memoriesModal = useCreateModal();
-  const editMemory = useEditMemoryLink();
   const [targetPath, setTargetPath] = useState<string | undefined>();
   const files = sortMemoryFiles(memories);
   const { user } = useUser();
@@ -43,36 +42,16 @@ export default function Memories({ memories }: MemoriesProps) {
   return (
     <>
       {files.length === 0 ? (
-        <SelectCard
-          border="dashed"
-          padding={2}
-          rounding={3}
-          onClick={() => {
-            setTargetPath(undefined);
-            memoriesModal.toggle(true);
-          }}
-        >
-          <Section flexDirection="row" gap={1} justifyContent="between">
-            <Section padding={1} width="full" alignItems="start">
+        <Card border="dashed" padding={2} rounding={3}>
+          <Section gap={0.5} alignItems="stretch" height="auto">
+            <Section padding={1} width="full" alignItems="start" height="auto">
               <Text as="p" font="secondary-body" color="text-03">
                 {t("empty.description", { appName })}
               </Text>
             </Section>
-            {canEdit && (
-              <Button
-                prominence="tertiary"
-                icon={SvgEdit}
-                size="md"
-                aria-label={t("editButton.label")}
-                tooltip={t("editButton.label")}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  editMemory(null);
-                }}
-              />
-            )}
+            {canEdit && <MemoryEditInput path={null} />}
           </Section>
-        </SelectCard>
+        </Card>
       ) : (
         <Section
           flexDirection="row"

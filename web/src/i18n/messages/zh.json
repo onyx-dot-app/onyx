@@ -15171,8 +15171,9 @@
       }
     },
     "memory": {
-      "editButton": {
-        "label": "编辑记忆"
+      "editInput": {
+        "placeholder": "告诉 {appName} 要更改什么",
+        "send": "发送"
       },
       "editPrompt": {
         "any": "更新我的记忆：",

@@ -15171,8 +15171,9 @@
       }
     },
     "memory": {
-      "editButton": {
-        "label": "Edit Memory"
+      "editInput": {
+        "placeholder": "Tell {appName} what to change",
+        "send": "Send"
       },
       "editPrompt": {
         "any": "Update my memory: ",

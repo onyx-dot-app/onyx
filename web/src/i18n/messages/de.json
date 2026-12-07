@@ -15171,8 +15171,9 @@
       }
     },
     "memory": {
-      "editButton": {
-        "label": "Erinnerungen bearbeiten"
+      "editInput": {
+        "placeholder": "Sag {appName}, was geändert werden soll",
+        "send": "Senden"
       },
       "editPrompt": {
         "any": "Aktualisiere meine Erinnerungen: ",

@@ -15171,8 +15171,9 @@
       }
     },
     "memory": {
-      "editButton": {
-        "label": "메모리 편집"
+      "editInput": {
+        "placeholder": "{appName}에 변경할 내용을 알려주세요",
+        "send": "보내기"
       },
       "editPrompt": {
         "any": "내 메모리를 업데이트해 줘: ",

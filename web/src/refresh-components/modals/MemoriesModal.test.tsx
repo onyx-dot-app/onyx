@@ -1,7 +1,13 @@
-import { render, screen } from "@tests/setup/test-utils";
+import { fireEvent, render, screen } from "@tests/setup/test-utils";
 import MemoriesModal from "@/refresh-components/modals/MemoriesModal";
 
 const mockUseUser = jest.fn();
+const mockGo = jest.fn();
+
+jest.mock("@opal/navigation", () => ({
+  ...jest.requireActual<typeof import("@opal/navigation")>("@opal/navigation"),
+  useNavigation: () => ({ go: mockGo }),
+}));
 
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => mockUseUser(),
@@ -21,14 +27,45 @@ function renderModal(enableMemoryTool: boolean) {
   render(<MemoriesModal />);
 }
 
-test("With no files, the window explains memory and offers Edit Memory", () => {
+const EDIT_INPUT = "Tell Onyx what to change";
+
+test("With no files, the window explains memory and offers the edit input", () => {
   renderModal(true);
-  expect(screen.getByText("Edit Memory")).toBeInTheDocument();
+  expect(screen.getByPlaceholderText(EDIT_INPUT)).toBeInTheDocument();
 });
 
-test("Edit Memory is hidden while the memory tool is off", () => {
+test("The edit input is hidden while the memory tool is off", () => {
   renderModal(false);
-  expect(screen.queryByText("Edit Memory")).not.toBeInTheDocument();
+  expect(screen.queryByPlaceholderText(EDIT_INPUT)).not.toBeInTheDocument();
+});
+
+test("Sending a request opens a chat that sends it about the open file", async () => {
+  mockUseUser.mockReturnValue({
+    user: {
+      personalization: {
+        memories: [
+          {
+            path: "travel.md",
+            content: "- Likes trains",
+            updated_at: "2026-12-01T00:00:00Z",
+            sources: [],
+          },
+        ],
+        enable_memory_tool: true,
+      },
+    },
+    refreshUser: jest.fn(),
+  });
+  render(<MemoriesModal initialPath="travel.md" />);
+  const input = screen.getByPlaceholderText(EDIT_INPUT);
+  fireEvent.change(input, { target: { value: "I prefer planes now" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  const url = new URL(mockGo.mock.calls[0][0], "http://x");
+  expect(url.pathname).toBe("/app");
+  expect(url.searchParams.get("user-prompt")).toBe(
+    "In my memory file travel.md, change: I prefer planes now"
+  );
+  expect(url.searchParams.get("send-on-load")).toBe("true");
 });
 
 test("A file opened by name that is gone shows as missing", () => {
