@@ -3,7 +3,10 @@ import { User } from "@/lib/types";
 import { getCurrentUserSS } from "@/lib/users/svcSS";
 import { getAuthTypeMetadataSS, getAuthUrlSS } from "@/lib/auth/svcSS";
 import { AuthTypeMetadata } from "@/lib/auth/types";
-import { validateInternalRedirect } from "@/lib/auth/utils";
+import {
+  showsPlaygroundCard,
+  validateInternalRedirect,
+} from "@/lib/auth/utils";
 import { SSO_AUTO_REDIRECT_PARAM } from "@/lib/auth/paths";
 import type { Route } from "next";
 import AuthFlowContainer from "@/components/auth/AuthFlowContainer";
@@ -76,8 +79,7 @@ export default async function Page(props: PageProps) {
     }
   }
 
-  // The card offers only Google and the email link, so it needs the link on.
-  if (authTypeMetadata?.isPlayground && authTypeMetadata.magicLinkEnabled) {
+  if (showsPlaygroundCard(authTypeMetadata)) {
     return (
       <PlaygroundSignInCard>
         <PlaygroundSignInForm

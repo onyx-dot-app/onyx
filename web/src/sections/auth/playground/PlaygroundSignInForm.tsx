@@ -16,6 +16,11 @@ interface PlaygroundSignInFormProps {
   nextUrl: string | null;
   /** The visitor just verified their email. */
   verified?: boolean;
+  /** Sign-up: the person chose "start a new team". */
+  startNewTeam?: boolean;
+  defaultEmail?: string | null;
+  /** Fields shown above the email link, such as the sign-up questions. */
+  children?: React.ReactNode;
 }
 
 /** First half of the sign-in card: Google, the email link and the terms line. Below lg it also shows the facts and the long-term links. */
@@ -23,6 +28,9 @@ export default function PlaygroundSignInForm({
   authUrl,
   nextUrl,
   verified,
+  startNewTeam,
+  defaultEmail,
+  children,
 }: PlaygroundSignInFormProps) {
   const t = useTranslations("auth");
   useSendAuthRequiredMessage();
@@ -60,7 +68,12 @@ export default function PlaygroundSignInForm({
       <Section alignItems="stretch" gap={4} height="fit">
         {authUrl && <SignInButton authorizeUrl={authUrl} />}
         <AuthLayouts.OrSeparator title={t("login.orDivider.text")} />
-        <MagicLinkSignIn nextUrl={nextUrl} />
+        {children}
+        <MagicLinkSignIn
+          nextUrl={nextUrl}
+          startNewTeam={startNewTeam}
+          defaultEmail={defaultEmail}
+        />
         <Text as="p" font="secondary-body" color="text-03">
           {markdown(t("playground.terms.text", { url: PLAYGROUND_TERMS_URL }))}
         </Text>
