@@ -9,13 +9,8 @@ import pytest
 from onyx.server.features.sandbox.harness_base import HarnessSandbox
 from onyx.server.features.sandbox.models import HarnessSandboxRef, HookCommandResult
 from onyx.skills import hook_runtime
-from onyx.skills.hook_runtime import (
-    ActivePluginHook,
-    HookRun,
-    hook_matches,
-    run_plugin_hooks,
-)
-from onyx.skills.models import PluginHook
+from onyx.skills.hook_runtime import hook_matches, run_plugin_hooks
+from onyx.skills.models import ActivePluginHook, HookRun, PluginHook
 
 _REF = HarnessSandboxRef(tenant_id="public", sandbox_id=uuid4(), session_id=uuid4())
 
@@ -188,3 +183,40 @@ def test_a_hook_that_cannot_run_is_an_error_not_a_crash(
     assert run.exit_code is None
     assert run.error == "The hook could not run: sandbox is gone"
     assert not run.blocks
+
+
+def test_a_plugin_that_cannot_install_runs_no_hook(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        hook_runtime,
+        "load_stored_custom_skill_bundle",
+        MagicMock(side_effect=RuntimeError("file store is down")),
+    )
+    sandbox = MagicMock()
+    (run,) = run_plugin_hooks(
+        sandbox, _REF, [_active(block_on_failure=True)], "PreToolUse", {}
+    )
+    sandbox.run_hook_command.assert_not_called()
+    assert run.error == "Onyx could not put the plugin's files in the sandbox."
+    assert run.blocks
+
+
+def test_cut_json_output_is_an_error_not_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(hook_runtime, "load_stored_custom_skill_bundle", MagicMock())
+    monkeypatch.setattr(hook_runtime, "open_bundle_zip", MagicMock())
+    cut = HookCommandResult(
+        completion="exited",
+        exit_code=0,
+        stdout='{"additionalContext": "abc',
+        stderr="",
+        truncated=True,
+    )
+    sandbox = _FakeSandbox({"check.sh": cut})
+    (run,) = run_plugin_hooks(
+        cast(HarnessSandbox, sandbox), _REF, [_active()], "PreToolUse", {}
+    )
+    assert run.error == "The hook's output was longer than 64 KiB."
+    assert run.output is None and run.context is None

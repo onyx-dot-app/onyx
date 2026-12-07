@@ -18,7 +18,7 @@ from collections.abc import Mapping, Sequence
 from typing import Final
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, JsonValue
+from pydantic import JsonValue
 from sqlalchemy.orm import Session
 
 from onyx.db.plugin import get_versions_hooks
@@ -31,7 +31,7 @@ from onyx.server.features.sandbox.models import (
     session_workspace,
 )
 from onyx.skills.bundle import PLUGIN_BUNDLE_LAYOUT, open_bundle_zip
-from onyx.skills.models import PluginHook
+from onyx.skills.models import ActivePluginHook, HookRun, PluginHook
 from onyx.skills.plugin_hooks import DEFAULT_HOOK_TIMEOUT_SECONDS
 from onyx.skills.validation import load_stored_custom_skill_bundle
 from onyx.utils.logger import setup_logger
@@ -43,64 +43,6 @@ logger = setup_logger()
 HOOK_OUTPUT_MAX_BYTES: Final = 64 * 1024
 # Hooks of one event that run at the same time.
 _HOOK_WORKERS: Final = 8
-# Exit code 2 blocks the event (spec).
-BLOCKING_EXIT_CODE: Final = 2
-
-
-class ActivePluginHook(BaseModel):
-    """A hook that runs for a user, with the plugin version it comes from."""
-
-    model_config = ConfigDict(frozen=True)
-
-    plugin_id: UUID
-    plugin_name: str
-    version_id: UUID
-    bundle_file_id: str
-    hook: PluginHook
-
-
-class HookRun(BaseModel):
-    """The end of one hook run."""
-
-    model_config = ConfigDict(frozen=True)
-
-    hook: ActivePluginHook
-    exit_code: int | None
-    stdout: str = ""
-    stderr: str = ""
-    # Why the hook did not finish: a timeout, a signal, or a sandbox error.
-    error: str | None = None
-
-    @property
-    def blocks(self) -> bool:
-        """Exit code 2, or an error of a hook with ``onFailure: "block"``."""
-        if self.exit_code == BLOCKING_EXIT_CODE:
-            return True
-        failed = self.error is not None or self.exit_code not in (0, None)
-        return failed and self.hook.hook.block_on_failure
-
-    @property
-    def block_reason(self) -> str:
-        reason = self.stderr.strip() or self.error or self.stdout.strip()
-        return reason or f"A hook of the {self.hook.plugin_name} plugin blocked this."
-
-    @property
-    def output(self) -> dict[str, JsonValue] | None:
-        """The JSON object on stdout of a hook that exited 0, else None."""
-        if self.exit_code != 0:
-            return None
-        try:
-            value = json.loads(self.stdout)
-        except ValueError:
-            return None
-        return value if isinstance(value, dict) else None
-
-    @property
-    def context(self) -> str | None:
-        """The plain text on stdout of a hook that exited 0, else None."""
-        if self.exit_code != 0 or self.output is not None:
-            return None
-        return self.stdout.strip() or None
 
 
 def active_plugin_hooks(user_id: UUID, db_session: Session) -> list[ActivePluginHook]:
@@ -210,6 +152,11 @@ def _run_one(
             else f"The hook ended with {result.completion}."
         )
     )
+    if error is None and result.truncated and result.stdout.lstrip().startswith("{"):
+        # Cut JSON is neither output nor context.
+        error = (
+            f"The hook's output was longer than {HOOK_OUTPUT_MAX_BYTES // 1024} KiB."
+        )
     return HookRun(
         hook=hook,
         exit_code=result.exit_code,
@@ -240,14 +187,16 @@ def run_plugin_hooks(
     if not matching:
         return []
     installed: set[UUID] = set()
+    failed: set[UUID] = set()
     for hook in matching:
-        if hook.plugin_id in installed:
+        if hook.plugin_id in installed or hook.plugin_id in failed:
             continue
-        installed.add(hook.plugin_id)
         try:
             _install_plugin(sandbox, ref, hook)
+            installed.add(hook.plugin_id)
         except Exception:
-            # The hook's command then fails, which its onFailure handles.
+            # The sandbox can still hold an older version: do not run it.
+            failed.add(hook.plugin_id)
             logger.warning(
                 "plugin_hook_install_failed plugin=%s", hook.plugin_name, exc_info=True
             )
@@ -260,7 +209,22 @@ def run_plugin_hooks(
             **payload,
         }
     ).encode()
-    return run_functions_tuples_in_parallel(
-        [(_run_one, (sandbox, ref, hook, stdin)) for hook in matching],
+    runs = run_functions_tuples_in_parallel(
+        [
+            (_run_one, (sandbox, ref, hook, stdin))
+            for hook in matching
+            if hook.plugin_id in installed
+        ],
         max_workers=_HOOK_WORKERS,
     )
+    by_hook = iter(runs)
+    return [
+        next(by_hook)
+        if hook.plugin_id in installed
+        else HookRun(
+            hook=hook,
+            exit_code=None,
+            error="Onyx could not put the plugin's files in the sandbox.",
+        )
+        for hook in matching
+    ]
