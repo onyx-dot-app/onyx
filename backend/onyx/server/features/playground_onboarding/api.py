@@ -15,7 +15,8 @@ from onyx.server.features.playground_onboarding.models import (
 )
 from onyx.server.features.playground_onboarding.store import (
     load_onboarding,
-    save_company_lookup,
+    lookup_company_once,
+    read_onboarding,
     update_onboarding,
 )
 from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
@@ -34,7 +35,7 @@ def get_onboarding(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
 ) -> PlaygroundOnboarding | None:
     """None when the workspace has no onboarding, such as one made before it."""
-    return load_onboarding()
+    return read_onboarding()
 
 
 def _owned_record(user: User) -> PlaygroundOnboarding:
@@ -67,5 +68,4 @@ def lookup_company(
     record = _owned_record(user)
     if record.lookup_done:
         return record
-    # Outside the record lock: the control plane can take a few seconds.
-    return save_company_lookup(_lookup_company(user.email))
+    return lookup_company_once(lambda: _lookup_company(user.email))
