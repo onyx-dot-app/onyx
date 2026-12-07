@@ -23,9 +23,21 @@ import type { WithoutStyles } from "@opal/types";
 // state here, which is app-wide and true even outside a sidebar.
 // ---------------------------------------------------------------------------
 
+export interface SetFoldedOptions {
+  /**
+   * `false` for a change the app makes for a while, which `onFoldedChange`
+   * does not report, so the saved fold state stays the user's choice.
+   * @default true
+   */
+  persist?: boolean;
+}
+
 export interface SidebarStateContextType {
   folded: boolean;
-  setFolded: Dispatch<SetStateAction<boolean>>;
+  setFolded: (
+    value: SetStateAction<boolean>,
+    options?: SetFoldedOptions
+  ) => void;
 }
 
 export const SidebarStateContext = createContext<
@@ -52,11 +64,17 @@ export function SidebarStateProvider({
     onFoldedChangeRef.current = onFoldedChange;
   }, [onFoldedChange]);
 
-  const setFolded: Dispatch<SetStateAction<boolean>> = useCallback((value) => {
-    setFoldedInternal((prev) =>
-      typeof value === "function" ? value(prev) : value
-    );
-  }, []);
+  // Whether the fold state shown now is a temporary one that is not saved.
+  const temporaryRef = useRef(false);
+  const setFolded = useCallback(
+    (value: SetStateAction<boolean>, options?: SetFoldedOptions) => {
+      temporaryRef.current = options?.persist === false;
+      setFoldedInternal((prev) =>
+        typeof value === "function" ? value(prev) : value
+      );
+    },
+    []
+  );
 
   const isMounted = useRef(false);
   useEffect(() => {
@@ -64,6 +82,7 @@ export function SidebarStateProvider({
       isMounted.current = true;
       return;
     }
+    if (temporaryRef.current) return;
     onFoldedChangeRef.current?.(folded);
   }, [folded]);
 
